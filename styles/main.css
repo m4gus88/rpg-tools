@@ -1553,6 +1553,75 @@ body {
   box-shadow: 0 0 0 1px var(--accent-border);
 }
 
+/* Phase 6A: Era Continuity Timeline Switcher Bar */
+.era-timeline-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(6px);
+  max-width: calc(100% - 280px);
+}
+
+.era-timeline-bar[hidden] {
+  display: none;
+}
+
+.era-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.era-tab-btn:hover {
+  background: var(--bg-muted);
+  color: var(--ink-primary);
+}
+
+.era-tab-btn.is-active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.era-advance-btn {
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.era-advance-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.era-timeline-arrow {
+  font-size: 11px;
+  color: var(--ink-muted);
+  user-select: none;
+}
+
 @media (max-width: 1080px) {
   .app-shell {
     grid-template-columns: 260px minmax(0, 1fr) 330px;

@@ -14,8 +14,11 @@ require('../src/core/namespace.js');
 require('../src/core/rng.js');
 require('../src/core/geom.js');
 require('../data/eras/classical.js');
+require('../data/eras/medieval.js');
 require('../data/cultures/classical.js');
+require('../data/cultures/medieval.js');
 require('../data/naming/classical.js');
+require('../data/naming/medieval.js');
 require('../src/sim/demographics.js');
 require('../src/sim/region.js');
 require('../src/sim/terrain.js');
@@ -25,6 +28,7 @@ require('../src/sim/buildings.js');
 require('../src/sim/population.js');
 require('../src/sim/factions.js');
 require('../src/sim/interior.js');
+require('../src/sim/continuity.js');
 require('../src/sim/search.js');
 require('../src/ui/themes.js');
 require('../src/ui/storage.js');
@@ -1509,6 +1513,164 @@ test('Multi-story floorplans are deterministic, align stairwells vertically, pla
   }
 
   console.log('  [FLOORPLAN-5C] Verified shape parity, function-specific layouts across all trades/services, aligned stairwells & VTT SVG');
+});
+
+test('Phase 6A: Medieval Era profile & all 5 Medieval cultures generate believable cities, guilds, pluralism & floorplans', () => {
+  const medievalEra = CityGen.getEra('medieval');
+  assert.ok(medievalEra, 'Medieval era must be registered');
+  assert.strictEqual(medievalEra.order, 2);
+
+  const medCultures = CityGen.listCulturesForEra('medieval');
+  assert.strictEqual(medCultures.length, 5, 'Should have 5 distinct Medieval cultures');
+
+  for (const cult of medCultures) {
+    const snap = CityGen.sim.generateCitySnapshot({
+      seed: `MED-${cult.id.toUpperCase()}-4K`,
+      eraId: 'medieval',
+      cultureId: cult.id,
+      settlementAge: 'established',
+      heritage: 'crossroads',
+      targetPopulation: 4200,
+      terrainFeatures: ['hills', 'river', 'seashore'],
+      role: 'auto'
+    });
+
+    assert.strictEqual(snap.manifest.meta.eraId, 'medieval');
+    assert.strictEqual(snap.manifest.meta.cultureId, cult.id);
+    assert.ok(snap.buildingData.settlementName.length >= 3, `${cult.id} should have a grounded settlement name`);
+    assert.ok(snap.buildingData.buildings.length >= 40, `${cult.id} should place >= 40 buildings`);
+    assert.ok(snap.populationData.notables.length >= 3, `${cult.id} should generate notable citizens`);
+    assert.ok(snap.factionData.factions.length >= 3, `${cult.id} should generate guilds/factions/gangs`);
+    assert.ok(snap.region.pluralism && snap.region.pluralism.culturalMakeup.length >= 2, `${cult.id} crossroads should have pluralism`);
+    if (snap.layout.bridges.length > 0) {
+      assert.ok(snap.layout.bridges[0].name && snap.layout.bridges[0].details, `${cult.id} bridges must be named & described`);
+    }
+
+    // Check Medieval-specific floorplan styles (monastery & armorer_fletcher)
+    const monDummy = {
+      id: `mon-${cult.id}`,
+      name: `Abbey of ${cult.shortName}`,
+      typeId: 'monastery',
+      typeName: 'Monastery / Abbey',
+      category: 'religious',
+      shape: 'courtyard',
+      width: 21,
+      depth: 18,
+      households: 0,
+      workers: 12,
+      originEra: 'medieval',
+      streetName: 'Cloister Lane',
+      districtName: 'Cathedral Ward'
+    };
+    const monFp = CityGen.sim.generateFloorplan({ building: monDummy, manifest: snap.manifest });
+    assert.strictEqual(monFp.archetype, 'monastery');
+    assert.strictEqual(monFp.originEra, 'medieval');
+    assert.strictEqual(monFp.floors.length, 3, 'Monastery must have Crypt, Cloister 1F, and Dormitory 2F');
+    assert.ok(monFp.floors[1].rooms.some((r) => /Cloister/i.test(r.name) && r.isOpenAir), 'Monastery 1F must have open Cloister Garth');
+
+    const armDummy = {
+      id: `arm-${cult.id}`,
+      name: 'Master Armorer',
+      typeId: 'armorer_fletcher',
+      typeName: 'Armorer & Fletcher',
+      category: 'craft',
+      shape: 'rect',
+      width: 12,
+      depth: 10,
+      households: 1,
+      workers: 4,
+      originEra: 'medieval',
+      streetName: 'Smiths Row',
+      districtName: 'Guild Ward'
+    };
+    const armFp = CityGen.sim.generateFloorplan({ building: armDummy, manifest: snap.manifest });
+    assert.strictEqual(armFp.originEra, 'medieval');
+    assert.ok(armFp.floors[0].rooms.some((r) => /Armory Forge|Fletching/i.test(r.name)), 'Armorer floorplan must have armory forge room');
+  }
+  console.log('  [MEDIEVAL-6A] Verified all 5 Medieval cultures, buildings, factions, pluralism & monastery/armorer floorplans');
+});
+
+test('Phase 6A: Classical -> Medieval continuity engine preserves immutable terrain, wall rings, road spines, ruins & surnames deterministically', () => {
+  const params = {
+    seed: 'CONTINUITY-AURELIA-9K',
+    eraId: 'medieval',
+    foundingEraId: 'classical',
+    cultureId: 'feudal_west',
+    settlementAge: 'ancient',
+    heritage: 'auto',
+    targetPopulation: 9500,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'port'
+  };
+
+  const tl1 = CityGen.sim.generateEraTimeline(params);
+  const tl2 = CityGen.sim.generateEraTimeline(params);
+
+  assert.strictEqual(tl1.snapshots.length, 2, 'Classical-founded Medieval timeline must produce 2 snapshots');
+  assert.strictEqual(tl1.activeIndex, 1);
+
+  const classical = tl1.snapshots[0];
+  const medieval = tl1.snapshots[1];
+  const medieval2 = tl2.snapshots[1];
+
+  // 1. Determinism
+  assert.strictEqual(medieval.buildingData.settlementName, medieval2.buildingData.settlementName);
+  assert.strictEqual(medieval.buildingData.buildings.length, medieval2.buildingData.buildings.length);
+  assert.strictEqual(JSON.stringify(medieval.continuity), JSON.stringify(medieval2.continuity));
+
+  // 2. Pixel-identical immutable terrain shared across eras
+  assert.strictEqual(classical.terrain, medieval.terrain, 'Medieval snapshot must share the exact immutable terrain instance');
+  assert.strictEqual(classical.terrain.sampleElevation(120, -85), medieval.terrain.sampleElevation(120, -85));
+
+  // 3. Historic wall ring, road spines, ruins, repurposed sites & enduring surnames
+  assert.ok(medieval.layout.historicWallRings.length >= 1, 'Must carry forward Classical wall ring');
+  assert.ok(medieval.layout.historicRoadSpines.length >= 1, 'Must carry forward Classical arterial road spines');
+  assert.ok(medieval.layout.roads.some((r) => r.originEra === 'classical'), 'Medieval road graph must tag inherited Classical spines');
+  assert.ok(medieval.layout.historicRuins.length >= 1, 'Large Classical city evolved to Medieval must preserve Classical ruins');
+  assert.ok(medieval.continuity && medieval.continuity.chronicle.length >= 3, 'Continuity chronicle must record multi-era history');
+  assert.ok(medieval.continuity.inheritedSurnames.length >= 3, 'Must carry forward Classical notable surnames');
+
+  // 4. Zero Medieval buildings overlap any Classical ruin!
+  for (const ruin of medieval.layout.historicRuins) {
+    for (const b of medieval.buildingData.buildings) {
+      const d = G.dist({ x: b.x, y: b.y }, ruin.point);
+      assert.ok(d >= ruin.radius * 0.85, `Medieval building ${b.id} overlaps Classical ruin ${ruin.name} (${d.toFixed(1)}m)`);
+    }
+  }
+
+  // 5. Repurposed sacred/civic foundation check
+  const repurposedBld = medieval.buildingData.buildings.find((b) => b.repurposedFrom);
+  assert.ok(repurposedBld, 'At least one Medieval landmark building should be repurposed atop Classical foundations');
+  assert.strictEqual(repurposedBld.originEra, 'classical');
+
+  // 6. Test in-place advanceTimelineToNextEra from a standalone Classical city
+  const classicOnly = CityGen.sim.generateEraTimeline({
+    seed: 'BYZ-ADVANCE-5K',
+    eraId: 'classical',
+    cultureId: 'greek',
+    settlementAge: 'established',
+    targetPopulation: 5000,
+    terrainFeatures: ['seashore', 'hills'],
+    role: 'port'
+  });
+  assert.strictEqual(classicOnly.snapshots.length, 1);
+  const advanced = CityGen.sim.advanceTimelineToNextEra(classicOnly);
+  assert.strictEqual(advanced.snapshots.length, 2);
+  assert.strictEqual(advanced.snapshots[1].manifest.meta.eraId, 'medieval');
+  assert.strictEqual(advanced.snapshots[1].manifest.meta.cultureId, 'byzantine', 'Greek Classical city should evolve by default to Byzantine Medieval');
+
+  // 7. SVG, Markdown & JSON Save Payload continuity integration
+  const svg = CityGen.exporter.generateMapSVG(medieval, { themeId: 'parchment' });
+  assert.ok(svg.includes('id="historic-wall-rings"'), 'SVG export must include historic wall rings layer');
+  const md = CityGen.exporter.generateMarkdownNotes(medieval);
+  assert.ok(md.includes('## Historical Continuity & Ancient Ruins'), 'Markdown GM notes must include Historical Continuity section');
+  const payload = CityGen.storage.buildSavePayload(medieval, { foundingEraId: 'classical' });
+  const checked = CityGen.storage.validateSavePayload(payload);
+  assert.strictEqual(checked.ok, true);
+  assert.strictEqual(checked.payload.params.eraId, 'medieval');
+  assert.strictEqual(checked.payload.params.foundingEraId, 'classical');
+
+  console.log(`  [CONTINUITY-6A] Verified Classical (${classical.buildingData.settlementName}) -> Medieval (${medieval.buildingData.settlementName}): ${medieval.layout.historicWallRings.length} wall ring, ${medieval.layout.historicRuins.length} ruins, ${medieval.continuity.inheritedSurnames.length} lineages`);
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

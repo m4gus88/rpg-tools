@@ -24,6 +24,15 @@
       cookCounter: 'Masonry Dolia Counter',
       vaultDoor: 'bars',
       roofNote: 'Terracotta tile or flat mudbrick roof'
+    },
+    medieval: {
+      id: 'medieval',
+      label: 'Medieval Timber-Frame & Cut Stone',
+      storageContainers: 'Oak Barrels & Grain Sacks',
+      scrollOrBook: 'Chained Manuscript Shelves',
+      cookCounter: 'Timber Ale & Pie Counter',
+      vaultDoor: 'bars',
+      roofNote: 'Steep slate, thatch, or wooden shingle roof with jettied eaves'
     }
   };
 
@@ -51,6 +60,7 @@
     if (tid === 'cottage') return 'cottage';
     if (tid === 'thermopolium') return 'cookshop';
     if (tid === 'inn' || tid === 'caravanserai') return 'tavern';
+    if (tid === 'monastery') return 'monastery';
     if (tid === 'major_temple' || tid === 'neighborhood_shrine') return 'temple';
     if (tid === 'barracks' || tid === 'watch_station') return 'military';
     if (tid === 'school_rhetoric') return 'school';
@@ -254,10 +264,21 @@
 
     if (kind === 'workshop') {
       const tid = building.typeId;
-      if (tid === 'blacksmith') {
-        room.props.push(makeProp('hearth', x + 0.4, y + 0.4, 1.4, 1.0, 'Smithy Forge & Bellows'));
-        room.props.push(makeProp('anvil', x + w * 0.5 - 0.35, y + h * 0.5 - 0.35, 0.7, 0.7, 'Wrought-Iron Anvil'));
-        if (w >= 4) room.props.push(makeProp('pool', x + w - 1.3, y + h - 1.1, 0.9, 0.7, 'Quenching Trough'));
+      if (tid === 'blacksmith' || tid === 'armorer_fletcher') {
+        room.props.push(makeProp('hearth', x + 0.4, y + 0.4, 1.4, 1.0, tid === 'armorer_fletcher' ? 'Armorer\'s Coal Forge & Bellows' : 'Smithy Forge & Bellows'));
+        room.props.push(makeProp('anvil', x + w * 0.5 - 0.35, y + h * 0.5 - 0.35, 0.7, 0.7, tid === 'armorer_fletcher' ? 'Armor-Shaping Stake & Anvil' : 'Wrought-Iron Anvil'));
+        if (w >= 4) {
+          room.props.push(
+            makeProp(
+              tid === 'armorer_fletcher' ? 'weapon_rack' : 'pool',
+              x + w - 1.3,
+              y + h - 1.1,
+              0.9,
+              0.7,
+              tid === 'armorer_fletcher' ? 'Bowyer & Maille Rack' : 'Quenching Trough'
+            )
+          );
+        }
       } else if (tid === 'bakery') {
         room.props.push(makeProp('hearth', x + 0.4, y + 0.4, 1.6, 1.2, 'Domed Brick Bread Oven'));
         room.props.push(makeProp('millstone', x + w - 1.5, y + 0.4, 1.1, 1.1, 'Rotary Grain Millstone'));
@@ -866,6 +887,56 @@
       ];
       if (hasCrypt) gDoors.push(makeDoor(cols - stairW, 1, 'v', 'wood'));
       buildFloor(0, 'Sanctuary Floor (1F)', 'Portico, Cella & Temple Treasury', gRooms, gDoors, [], false);
+    } else if (archetype === 'monastery') {
+      // Medieval Abbey / Priory / Sufi Ribat: Cloister Courtyard, Abbey Chapel, Scriptorium, Refectory + Upper Dormitory + Crypt
+      const leftW = Math.max(3, Math.floor(cols * 0.28));
+      const rightW = Math.max(3, Math.floor(cols * 0.28));
+      const midW = Math.max(3, cols - leftW - rightW);
+      const topH = Math.max(3, Math.floor(rows * 0.32));
+      const botH = Math.max(2, Math.floor(rows * 0.24));
+      const midH = Math.max(3, rows - topH - botH);
+
+      // Under-Crypt / Reliquary (-1)
+      const cRooms = [
+        makeRoom('c-stair', 'Crypt Steps', 'stairwell', stairX, stairY, stairW, topH),
+        makeRoom('c-crypt', 'Abbey Reliquary & Vaulted Crypt', 'sanctuary', 0, 0, cols - stairW, rows)
+      ];
+      cRooms[0].props.push(makeProp('stairs_up', stairX + 0.2, 0.2, 1.6, 1.4, 'Up to Cloister'));
+      buildFloor(-1, 'Under-Crypt (-1)', 'Vaulted Reliquary & Founder Tombs', cRooms, [makeDoor(stairX, 1, 'v', 'bars')], [], false);
+
+      // Ground Floor (1F): Cloister Courtyard, Chapel, Scriptorium, Refectory, Gatehouse
+      const gRooms = [
+        makeRoom('g-stair', 'Cloister Stair', 'stairwell', stairX, stairY, stairW, topH),
+        makeRoom('g-cloister', 'Open Cloister Garth & Herb Garden', 'courtyard', leftW, topH, midW, midH, { isOpenAir: true }),
+        makeRoom('g-chapel', cultureId === 'islamic_caliphate' ? 'Ribat Prayer Hall' : 'Abbey Chapel & Choir', 'sanctuary', leftW, 0, cols - leftW - stairW, topH),
+        makeRoom('g-script', 'Scriptorium & Manuscript Library', 'office', 0, 0, leftW, topH + Math.floor(midH * 0.5)),
+        makeRoom('g-refect', 'Monastic Refectory & Kitchen', 'kitchen', 0, topH + Math.floor(midH * 0.5), leftW, rows - (topH + Math.floor(midH * 0.5))),
+        makeRoom('g-chapter', 'Chapter House & Almonry', 'hall', leftW, topH + midH, cols - leftW, botH),
+        makeRoom('g-cellar', 'Brewery, Larder & Infirmary', 'storage', leftW + midW, topH, rightW, midH)
+      ];
+      gRooms[0].props.push(makeProp('stairs_up', stairX + 0.2, 0.2, 1.6, 1.2, 'Up to Dormitory'));
+      gRooms[0].props.push(makeProp('stairs_down', stairX + 0.2, topH - 1.3, 1.6, 1.1, 'Down to Crypt'));
+      buildFloor(0, 'Cloister Floor (1F)', 'Cloister Garth, Abbey Chapel, Scriptorium & Refectory', gRooms, [
+        makeDoor(leftW + Math.floor(midW * 0.5), rows, 'h', 'main'),
+        makeDoor(leftW + Math.floor(midW * 0.5), topH + midH, 'h', 'arch'),
+        makeDoor(leftW + Math.floor(midW * 0.5), topH, 'h', 'arch'),
+        makeDoor(leftW, topH + 1, 'v', 'wood'),
+        makeDoor(leftW, rows - 1, 'v', 'wood'),
+        makeDoor(leftW + midW, topH + 1, 'v', 'wood'),
+        makeDoor(stairX, topH, 'h', 'wood')
+      ], [], false);
+
+      // 2nd Floor (2F): Monks' / Nuns' Dormitory & Abbot's Study
+      const uRooms = [
+        makeRoom('u-stair', 'Upper Landing', 'stairwell', stairX, stairY, stairW, topH),
+        makeRoom('u-abbot', 'Abbot / Prior\'s Chamber', 'office', 0, 0, cols - stairW, topH),
+        makeRoom('u-dorm', 'Cloister Dormitory & Cells', 'bedroom', 0, topH, cols, rows - topH)
+      ];
+      uRooms[0].props.push(makeProp('stairs_down', stairX + 0.2, 0.2, 1.6, 1.4, 'Down to Cloister'));
+      buildFloor(1, '2nd Floor (2F)', 'Monastic Dormitory & Abbot\'s Study', uRooms, [
+        makeDoor(stairX, topH, 'h', 'wood'),
+        makeDoor(Math.floor((cols - stairW) * 0.5), topH, 'h', 'wood')
+      ], [{ x: 1, y: rows, orientation: 'h' }, { x: cols - 2, y: rows, orientation: 'h' }], false);
     } else if (archetype === 'military') {
       const topH = Math.max(3, Math.floor(rows * 0.36));
       const leftW = Math.max(3, Math.floor(cols * 0.34));
@@ -1330,6 +1401,7 @@
 
       const workRoomTitles = {
         blacksmith: 'Forge & Anvil Smithy Floor',
+        armorer_fletcher: 'Armory Forge, Maille & Fletching Floor',
         bakery: 'Millstone & Brick Oven Floor',
         butcher: 'Slaughter & Salting Floor',
         oil_wine_press: 'Beam Press & Crushing Floor',
@@ -1343,6 +1415,7 @@
         glass_jeweler: 'Glass Furnace & Goldsmith Bench'
       };
       const shopTitles = {
+        armorer_fletcher: 'Arms, Helm & Bowyer Showroom',
         bakery: 'Warm Bread & Pastry Counter',
         butcher: 'Hanging-Rail Meat Counter',
         oil_wine_press: 'Wine & Olive Oil Tasting Counter',
@@ -1353,6 +1426,7 @@
       };
       const storeTitles = {
         blacksmith: 'Charcoal & Iron Ingot Store',
+        armorer_fletcher: 'Steel Plate, Yew Staves & Arrow Store',
         bakery: 'Flour Sack & Grain Store',
         tanner: 'Raw Hides & Lime Store',
         fuller_dyer: 'Dye Pigments & Alum Store',

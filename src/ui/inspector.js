@@ -523,6 +523,7 @@
           <div class="stat-list">
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
             <div class="stat-row"><span class="stat-key">Status</span><span class="stat-val">${escapeHtml(item.status)}</span></div>
+            ${item.repurposedFrom ? `<div class="stat-row"><span class="stat-key">Repurposed From</span><span class="stat-val">${escapeHtml(item.repurposedFrom)}</span></div>` : ''}
             <div class="stat-row"><span class="stat-key">Structural Endurance</span><span class="stat-val">${escapeHtml(endurance)}</span></div>
             <div class="stat-row"><span class="stat-key">Ruin Potential</span><span class="stat-val">${ruinTxt}</span></div>
           </div>
@@ -604,6 +605,27 @@
             <div class="stat-row"><span class="stat-key">Elevation</span><span class="stat-val">${elev} m</span></div>
             <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
+            ${item.repurposedFrom ? `<div class="stat-row"><span class="stat-key">Built Atop</span><span class="stat-val">${escapeHtml(item.repurposedFrom)}</span></div>` : ''}
+          </div>
+          ${item.historicalNote ? `<p class="section-desc" style="margin-top:8px;margin-bottom:0">${escapeHtml(item.historicalNote)}</p>` : ''}
+        </section>
+      `;
+    } else if (type === 'ruin') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · Historic Ruin`;
+      const elev = Math.round(terrain.sampleElevation(item.point.x, item.point.y));
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(item.name)}</h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            <span class="tag tag-accent">${escapeHtml(item.eraName || item.originEra)} Ruin</span>
+            <span class="tag">Status: Ruined</span>
+          </div>
+          <p class="section-desc">${escapeHtml(item.description || 'Weathered ancient stonework preserved from an earlier era.')}</p>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Original Structure</span><span class="stat-val">${escapeHtml(item.originalName || 'Ancient Monument')}</span></div>
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.eraName || item.originEra)}</span></div>
+            <div class="stat-row"><span class="stat-key">Elevation</span><span class="stat-val">${elev} m</span></div>
+            <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
           </div>
         </section>
       `;
@@ -815,6 +837,13 @@
           if (f) onNavigate('faction', f);
         });
       });
+      container.querySelectorAll('[data-nav-ruin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rid = btn.getAttribute('data-nav-ruin');
+          const ru = layout && Array.isArray(layout.historicRuins) && layout.historicRuins.find((x) => x.id === rid);
+          if (ru) onNavigate('ruin', ru);
+        });
+      });
     }
   }
 
@@ -829,7 +858,8 @@
     callbacks,
     geoLabels,
     populationData,
-    factionData
+    factionData,
+    continuity
   ) {
     if (!manifest) {
       container.innerHTML = '<p class="empty-state">No settlement generated yet.</p>';
@@ -1192,6 +1222,59 @@
         `;
       })()}
 
+      ${(() => {
+        const cont = continuity || null;
+        if (!cont) return '';
+        const chronRows = (cont.chronicle || [])
+          .map(
+            (c) => `
+              <div class="stat-row" style="align-items:flex-start;gap:8px">
+                <span class="stat-key" style="min-width:96px;font-weight:600">${escapeHtml(c.era)}</span>
+                <span class="stat-val" style="text-align:right;font-weight:400">${escapeHtml(c.event)}</span>
+              </div>
+            `
+          )
+          .join('');
+        const ruinsList = (layout && Array.isArray(layout.historicRuins) ? layout.historicRuins : [])
+          .map(
+            (r) => `
+              <button type="button" class="link-row" data-nav-ruin="${escapeHtml(r.id)}">
+                <span><strong>${escapeHtml(r.name)}</strong> <span class="result-sub">Formerly ${escapeHtml(r.originalName)}</span></span>
+                <span class="mod-pill">Ruin</span>
+              </button>
+            `
+          )
+          .join('');
+        const repList = (cont.repurposedSites || [])
+          .filter((rs) => rs.buildingId)
+          .map(
+            (rs) => `
+              <button type="button" class="link-row" data-nav-building="${escapeHtml(rs.buildingId)}">
+                <span><strong>${escapeHtml(rs.name)}</strong> <span class="result-sub">Atop ${escapeHtml(rs.originalName)}</span></span>
+                <span class="mod-pill">Repurposed</span>
+              </button>
+            `
+          )
+          .join('');
+        return `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>Historical Continuity Chronicle</span>
+              <span class="mono" style="font-weight:500">${escapeHtml(cont.eraChain.join(' → '))}</span>
+            </h3>
+            <div class="meta-tags" style="margin-bottom:8px">
+              <span class="tag tag-accent">Founded: ${escapeHtml(cont.foundingEraName)}</span>
+              ${cont.originalSettlementName !== cont.evolvedSettlementName ? `<span class="tag">Formerly ${escapeHtml(cont.originalSettlementName)}</span>` : '<span class="tag">Original Name Retained</span>'}
+              ${cont.inheritedSurnames && cont.inheritedSurnames.length ? `<span class="tag">${cont.inheritedSurnames.length} Enduring Lineages</span>` : ''}
+            </div>
+            <div class="stat-list" style="margin-bottom:8px">${chronRows}</div>
+            ${cont.inheritedSurnames && cont.inheritedSurnames.length ? `<p class="section-desc" style="margin-bottom:8px"><strong>Surviving Classical Family Names:</strong> ${escapeHtml(cont.inheritedSurnames.join(', '))}</p>` : ''}
+            ${repList ? `<h4 class="trade-subheading">Repurposed Foundations</h4><div class="stat-list" style="margin-bottom:8px">${repList}</div>` : ''}
+            ${ruinsList ? `<h4 class="trade-subheading">Classical Ruins on Map (Click to Focus)</h4><div class="stat-list">${ruinsList}</div>` : ''}
+          </section>
+        `;
+      })()}
+
       ${factionsHtml}
 
       ${notablesHtml}
@@ -1314,6 +1397,20 @@
           const fid = btn.getAttribute('data-nav-faction');
           const f = factionData && factionData.factionsById.get(fid);
           if (f) onNavigate('faction', f);
+        });
+      });
+      container.querySelectorAll('[data-nav-ruin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rid = btn.getAttribute('data-nav-ruin');
+          const ru = layout && Array.isArray(layout.historicRuins) && layout.historicRuins.find((x) => x.id === rid);
+          if (ru) onNavigate('ruin', ru);
+        });
+      });
+      container.querySelectorAll('[data-nav-building]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bid = btn.getAttribute('data-nav-building');
+          const b = buildingData && buildingData.buildings.find((x) => x.id === bid);
+          if (b) onNavigate('building', b);
         });
       });
     }

@@ -25,13 +25,15 @@
     const m = state.manifest;
     const settlementName = (state.buildingData && state.buildingData.settlementName) || m.meta.seed;
     const opts = viewOpts || {};
+    const foundingEraId =
+      opts.foundingEraId || (state.continuity && state.continuity.foundingEraId) || m.meta.foundingEraId || m.meta.eraId;
     const id =
       opts.id ||
-      `city-${m.meta.seedHash || '0'}-${m.meta.eraId}-${m.meta.cultureId}-${m.meta.settlementAge}-${m.meta.heritageId || 'auto'}-${m.meta.requestedPopulation}`;
+      `city-${m.meta.seedHash || '0'}-${m.meta.eraId}-${foundingEraId}-${m.meta.cultureId}-${m.meta.settlementAge}-${m.meta.heritageId || 'auto'}-${m.meta.requestedPopulation}`;
 
     return {
       schemaVersion: SCHEMA_VERSION,
-      appVersion: '0.5b',
+      appVersion: '0.6a',
       id,
       name: opts.name || settlementName,
       savedAt: opts.savedAt || new Date().toISOString(),
@@ -42,7 +44,7 @@
         cultureId: m.meta.cultureId,
         settlementAge: m.meta.settlementAge,
         heritage: m.meta.heritageId || 'auto',
-        foundingEraId: m.meta.foundingEraId || m.meta.eraId,
+        foundingEraId,
         targetPopulation: m.meta.requestedPopulation,
         terrainFeatures: (m.meta.terrainFeatures || []).slice(),
         role: m.meta.requestedRole || 'auto'

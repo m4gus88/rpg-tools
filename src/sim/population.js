@@ -28,6 +28,7 @@
     school_rhetoric: { lead: 'Master Rhetorician', staff: 'Tutor' },
     physician: { lead: 'Master Physician', staff: 'Apothecary Assistant' },
     major_temple: { lead: 'High Priest', staff: 'Temple Acolyte' },
+    monastery: { lead: 'Abbot / Prior', staff: 'Monk / Scribe' },
     neighborhood_shrine: { lead: 'Shrine Keeper', staff: 'Attendant' },
     watch_station: { lead: 'Watch Sergeant', staff: 'Watchman' },
     barracks: { lead: 'Garrison Officer', staff: 'Soldier' },
@@ -42,6 +43,7 @@
     weaver_tailor: { lead: 'Master Weaver', staff: 'Loom Hand' },
     potter_kiln: { lead: 'Master Potter', staff: 'Kiln Worker' },
     blacksmith: { lead: 'Master Blacksmith', staff: 'Hammerhand' },
+    armorer_fletcher: { lead: 'Master Armorer', staff: 'Fletcher & Polisher' },
     carpenter_mason: { lead: 'Master Builder', staff: 'Carpenter' },
     tanner: { lead: 'Master Tanner', staff: 'Hide Worker' },
     glass_jeweler: { lead: 'Master Goldsmith', staff: 'Artisan Apprentice' },
@@ -108,6 +110,7 @@
     granary: 'heavy_labor',
     tanner: 'heavy_labor',
     blacksmith: 'craft_metal_wood',
+    armorer_fletcher: 'craft_metal_wood',
     carpenter_mason: 'craft_metal_wood',
     weaver_tailor: 'craft_textile',
     fuller_dyer: 'craft_general',
@@ -127,6 +130,7 @@
     moneychanger: 'trade',
     macellum: 'trade',
     major_temple: 'religious',
+    monastery: 'religious',
     neighborhood_shrine: 'religious',
     physician: 'medical',
     school_rhetoric: 'civic_leader'
@@ -135,6 +139,8 @@
   function localizeRoleBySex(roleTitle, sex) {
     if (sex !== 'F' || !roleTitle) return roleTitle;
     return roleTitle
+      .replace(/\bAbbot \/ Prior\b/g, 'Abbess / Prioress')
+      .replace(/\bMonk \/ Scribe\b/g, 'Nun / Scribe')
       .replace(/\bHigh Priest\b/g, 'High Priestess')
       .replace(/\bPriest\b/g, 'Priestess')
       .replace(/\bMaster Physician\b/g, 'Midwife & Physician')
@@ -150,7 +156,12 @@
       greek: { civic: 'Archon (Chief Magistrate)', watch: 'Chief Astynomos', military: 'Strategos (Garrison Commander)', religious: 'Hiereus (High Priest)' },
       persian: { civic: 'Satrapal Governor', watch: 'Captain of the Bazaar Watch', military: 'Arg Citadel Commander', religious: 'Chief Magus' },
       egyptian: { civic: 'Nomarch (District Governor)', watch: 'Captain of the Medjay', military: 'Royal Garrison Commander', religious: 'First Prophet (High Priest)' },
-      celtic: { civic: 'Vergobret (High Chieftain)', watch: 'Master of the Gates', military: 'Warband Captain', religious: 'Arch-Druid' }
+      celtic: { civic: 'Vergobret (High Chieftain)', watch: 'Master of the Gates', military: 'Warband Captain', religious: 'Arch-Druid' },
+      feudal_west: { civic: 'Lord Mayor / Alderman', watch: 'Town Bailiff & Watch Captain', military: 'Castellan of the Keep', religious: 'Bishop / Cathedral Dean' },
+      byzantine: { civic: 'Imperial Eparch', watch: 'Captain of the Vigla', military: 'Thematic Strategos', religious: 'Metropolitan Bishop' },
+      islamic_caliphate: { civic: 'Wali / Qadi (Governor-Judge)', watch: 'Sahib al-Shurta (Watch Chief)', military: 'Qasbah Garrison Emir', religious: 'Chief Imam & Mufti' },
+      norse_north: { civic: 'Jarl / Lawspeaker', watch: 'Master of the Quay-Watch', military: 'Hird Captain (Hersir)', religious: 'Bishop / Gothi' },
+      eastern_frontier: { civic: 'Posadnik (Elected Mayor)', watch: 'Tysyatsky (Watch Commander)', military: 'Voivode of the Detinets', religious: 'Archbishop / Hegumen' }
     };
     return map[cultureId] || map.roman;
   }
@@ -161,6 +172,12 @@
     }
     if (cultureId === 'greek') {
       return `${given} of ${surname}`;
+    }
+    if (cultureId === 'norse_north') {
+      return sex === 'F' ? `${given} ${surname}dottir` : `${given} ${surname}son`;
+    }
+    if (cultureId === 'islamic_caliphate') {
+      return `${given} ${surname}`;
     }
     return `${given} ${surname}`;
   }
@@ -223,7 +240,8 @@
     const baseNaming = getCultureNaming(cultureId);
     const maleNames = baseNaming.maleNames;
     const femaleNames = baseNaming.femaleNames;
-    const surnames = baseNaming.surnames;
+    const inheritedSurnames = Array.isArray(params.inheritedSurnames) ? params.inheritedSurnames : [];
+    const surnames = inheritedSurnames.length > 0 ? inheritedSurnames.concat(baseNaming.surnames) : baseNaming.surnames;
 
     const pluralism = (region && region.pluralism) || null;
     const rulingCultureObj = CityGen.getCulture(cultureId);

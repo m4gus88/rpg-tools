@@ -437,6 +437,36 @@
         arterial: isLarge ? 'Gravel Metalled Track with Timber Kerbs' : 'Compacted Dirt & Gravel Track',
         secondary: 'Packed Dirt & Wheel-Rutted Gravel',
         lane: 'Winding Dirt & Turf Path'
+      },
+      feudal_west: {
+        highway: isSmall ? 'Rutted Cart Track & Gravel' : 'Cobbled King\'s Highway',
+        arterial: isSmall ? 'Packed Gravel & Fieldstone' : 'Cobbled Guild Street with Central Gutter',
+        secondary: isLarge ? 'Cobbles & Packed Earth' : 'Hard-Packed Mud, Gravel & Straw',
+        lane: 'Narrow Half-Timbered Shambles Alley'
+      },
+      byzantine: {
+        highway: isSmall ? 'Repaired Imperial Gravel Road' : 'Stone-Paved Imperial Highway',
+        arterial: isLarge ? 'Colonnaded Marble & Flagstone Avenue (Mese)' : 'Dressed Stone & Brick Street',
+        secondary: 'Fitted Cobbles & Packed Earth',
+        lane: 'Stepped Stone & Brick Alley'
+      },
+      islamic_caliphate: {
+        highway: isSmall ? 'Compacted Caravan Track' : 'Flagstone & Gravel Caravan Highway',
+        arterial: isLarge ? 'Shaded Stone-Paved Suq Avenue' : 'Fired-Brick & Packed Earth Street',
+        secondary: 'Hard-Packed Brick & Plaster Lane',
+        lane: 'Narrow Shaded Cul-de-Sac (Darb)'
+      },
+      norse_north: {
+        highway: 'Corduroy Timber & Gravel Track',
+        arterial: isLarge ? 'Split-Log Plank Road (Bryggja)' : 'Compacted Gravel & Timber Curb Way',
+        secondary: 'Packed Gravel & Earth Lane',
+        lane: 'Winding Mud & Plank Footpath'
+      },
+      eastern_frontier: {
+        highway: 'Corduroy Log Highway & Packed Earth',
+        arterial: isLarge ? 'Layered Split-Log Plank Street (Mostovaya)' : 'Packed Gravel & Log-Curb Road',
+        secondary: 'Plank-Laid & Packed Dirt Lane',
+        lane: 'Narrow Timber-Fenced Back Lane'
       }
     };
 
@@ -534,12 +564,36 @@
       };
     }
 
-    if (cultureId === 'persian' || cultureId === 'egyptian') {
+    if (cultureId === 'persian' || cultureId === 'egyptian' || cultureId === 'islamic_caliphate') {
       return {
-        kind: isDouble ? 'Double Mudbrick & Stone Curtain Walls' : 'Battered Mudbrick & Stone Curtain Wall',
-        material: 'Massive sun-baked mudbrick core resting on stone foundations with crenellated parapet',
-        heightMeters: isDouble ? 9.5 : 7.4,
+        kind: isDouble ? 'Double Curtain Walls & Fortified Qasbah' : 'Battered Masonry & Mudbrick Curtain Wall',
+        material: 'Thick stone-footed masonry and fired-brick/mudbrick curtain wall with merlons and corner bastions',
+        heightMeters: isDouble ? 10.2 : 8.0,
         thicknessMeters: isDouble ? 4.4 : 3.4,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    if (cultureId === 'feudal_west' || cultureId === 'byzantine') {
+      return {
+        kind: isDouble ? 'Concentric Stone Curtain Walls & Moat' : 'Crenellated Ashlar Stone Curtain Wall',
+        material: 'Mortared rubble core faced in dressed stone with machicolations, arrow-slit drum towers, and parapet wall-walk',
+        heightMeters: isDouble ? 10.5 : 8.2,
+        thicknessMeters: isDouble ? 3.8 : 2.8,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    if (cultureId === 'norse_north' || cultureId === 'eastern_frontier') {
+      return {
+        kind: isDouble ? 'Stone Detinets & Outer Timber-Earth Ramparts' : 'Timber-Cribbed Earth Rampart & Stone Towers',
+        material: 'Earth-filled log cribs (gorodnya) faced with stone bastions, wooden hoarding galleries, and a deep ditch',
+        heightMeters: isDouble ? 8.8 : 6.6,
+        thicknessMeters: 3.6,
         hasDitch: true,
         hasWalkway: true,
         condition
@@ -575,6 +629,22 @@
         doors: 'Massive timber gate leaves beneath an overhead fighting gallery',
         customs: 'Tribal gate wardens levying cattle and metal tariffs',
         hours: 'Guarded continuously; narrowed to foot passage at dusk'
+      };
+    }
+    if (cultureId === 'feudal_west') {
+      return {
+        structure: population >= 4000 ? 'Twin-Drum Barbican Gatehouse & Drawbridge' : 'Crenellated Stone Gatehouse with Flanking Drum Towers',
+        doors: 'Iron-shod oak portcullis, murder-holes, and heavy iron-bound oak leaves',
+        customs: population >= 1200 ? 'Bailiff\'s tollgate (octroi) collecting market and cart dues' : 'Watchroom checking incoming merchants',
+        hours: 'Open at prime bell; barred at curfew bell until dawn'
+      };
+    }
+    if (cultureId === 'islamic_caliphate') {
+      return {
+        structure: 'Bent-Entrance Stone Gatehouse (Bab) with Flanking Towers',
+        doors: 'Iron-plated cedar double gates behind an angled defensive passage',
+        customs: 'Muhtasib customs booth inspecting caravan bales and weights',
+        hours: 'Open dawn to sunset prayers; guarded continuously by shurta watch'
       };
     }
     return {
@@ -634,6 +704,51 @@
         artisan: 'Smiths & Wheelwrights',
         residential: index === 0 ? 'Roundhouse Quarter' : 'Timber Compounds',
         extramural: index === 0 ? 'Pastures & Nemeton' : 'Outer Kraals'
+      },
+      feudal_west: {
+        forum: 'Market & Cathedral Square',
+        acropolis: 'Castle Ward',
+        harbor: 'River Wharves & Quays',
+        patrician: 'Aldermen\'s & Manors Ward',
+        artisan: 'Guilds & Shambles Quarter',
+        residential: index === 0 ? 'Old Borough Lanes' : 'Timber-Frame Ward',
+        extramural: index === 0 ? 'Outer Faubourg' : 'Abbey Meadows'
+      },
+      byzantine: {
+        forum: 'Mese & Forum Quarter',
+        acropolis: 'Kastron Citadel',
+        harbor: 'Emporion & Sea Wall',
+        patrician: 'Dynatoi Mansions',
+        artisan: 'Silk & Copper Ergasteria',
+        residential: index === 0 ? 'Lower Polis' : 'Cistern Quarter',
+        extramural: index === 0 ? 'Outer Proasteion' : 'Monastic Gardens'
+      },
+      islamic_caliphate: {
+        forum: 'Grand Suq & Friday Mosque',
+        acropolis: 'Qasbah Citadel',
+        harbor: 'Customs Quay & Arsenal',
+        patrician: 'Riad Courtyard Quarter',
+        artisan: 'Brass, Dye & Carpet Suq',
+        residential: index === 0 ? 'Inner Medina (Mahalla)' : 'South Mahalla',
+        extramural: index === 0 ? 'Caravanserai Suburb (Rabad)' : 'Orchard & Qanat Grounds'
+      },
+      norse_north: {
+        forum: 'Thing-Field & Market',
+        acropolis: 'Jarl\'s Hill-Fort',
+        harbor: 'Bryggja Longship Wharves',
+        patrician: 'Hersir & Merchant Halls',
+        artisan: 'Shipwrights & Smiths Row',
+        residential: index === 0 ? 'Timber Yard Quarter' : 'North Garths',
+        extramural: index === 0 ? 'Outer Steading' : 'Pasture & Burial Mounds'
+      },
+      eastern_frontier: {
+        forum: 'Torg & Cathedral Square',
+        acropolis: 'Kremlin (Detinets)',
+        harbor: 'River Wharves & Fur Quays',
+        patrician: 'Boyar Sloboda',
+        artisan: 'Blacksmiths & Furriers Sloboda',
+        residential: index === 0 ? 'Inner Posad' : 'Plank-Road Quarter',
+        extramural: index === 0 ? 'Outer Zarechye Suburb' : 'Monastery Woods'
       }
     };
 
@@ -1415,6 +1530,27 @@
       }
     }
 
+    const historicSkeleton = params.historicSkeleton || null;
+    const historicWallRings = (historicSkeleton && historicSkeleton.historicWallRings) || [];
+    const historicRoadSpines = (historicSkeleton && historicSkeleton.historicRoadSpines) || [];
+    const historicRuins = (historicSkeleton && historicSkeleton.historicRuins) || [];
+
+    // Tag Medieval arterial roads that closely follow an inherited Classical road spine
+    if (historicRoadSpines.length > 0) {
+      let taggedSpines = 0;
+      for (let i = 0; i < roads.length && taggedSpines < historicRoadSpines.length; i++) {
+        const rd = roads[i];
+        if (rd.tier !== 'arterial' && rd.tier !== 'highway') continue;
+        const spine = historicRoadSpines[taggedSpines];
+        rd.originEra = spine.originEra || 'classical';
+        rd.historicalNote = `Follows the stone alignment of the ${spine.eraName || 'Classical'} ${spine.originalName}`;
+        if (!rd.label) {
+          rd.label = spine.evolvedName || rd.label;
+        }
+        taggedSpines++;
+      }
+    }
+
     return {
       meta: {
         eraId,
@@ -1436,7 +1572,10 @@
       externalRoutes,
       roads,
       districts,
-      landmarks
+      landmarks,
+      historicWallRings,
+      historicRoadSpines,
+      historicRuins
     };
   }
 

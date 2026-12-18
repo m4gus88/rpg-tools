@@ -242,6 +242,17 @@
       out.push(`</g>`);
     }
 
+    // 2.5 Historic Wall Rings (from earlier eras)
+    if (layers.walls && Array.isArray(layout.historicWallRings) && layout.historicWallRings.length > 0) {
+      const hRingCol = theme.id === 'blueprint' ? 'rgba(253,224,71,0.55)' : 'rgba(180,83,9,0.48)';
+      out.push(`<g id="historic-wall-rings" fill="none">`);
+      for (const ring of layout.historicWallRings) {
+        if (!ring.polygon || ring.polygon.length < 3) continue;
+        out.push(`<polygon points="${ptsStr(ring.polygon)}" stroke="${hRingCol}" stroke-width="2.6" stroke-dasharray="9,6"/>`);
+      }
+      out.push(`</g>`);
+    }
+
     // 3. Roads, Sea Lanes & Bridges
     if (layers.roads) {
       out.push(`<g id="roads" fill="none" stroke-linecap="round" stroke-linejoin="round">`);
@@ -303,6 +314,12 @@
         } else if (lm.kind === 'necropolis') {
           out.push(`<circle cx="${num(p.x)}" cy="${num(p.y)}" r="${num(rr * 0.85)}" fill="${escXml(lmc.necropolisFill)}" stroke="${escXml(lmc.necropolisStroke)}" stroke-width="1.4" stroke-dasharray="4,4"/>`);
         }
+      }
+      for (const ruin of layout.historicRuins || []) {
+        if (!ruin.point) continue;
+        const p = toS(ruin.point.x, ruin.point.y);
+        const rr = (ruin.radius || 14) * zoom;
+        out.push(`<ellipse cx="${num(p.x)}" cy="${num(p.y)}" rx="${num(rr)}" ry="${num(rr * 0.76)}" fill="rgba(180,83,9,0.16)" stroke="#92400e" stroke-width="1.6" stroke-dasharray="5,4"/>`);
       }
       out.push(`</g>`);
     }
@@ -511,6 +528,31 @@
     lines.push('');
     lines.push(m.meta.ageSummary);
     lines.push('');
+
+    // Historical Continuity & Ancient Ruins (Phase 6)
+    if (state.continuity) {
+      const cont = state.continuity;
+      lines.push('## Historical Continuity & Ancient Ruins');
+      lines.push('');
+      lines.push(`- **Era Lineage:** ${cont.eraChain.join(' → ')} (Founded in **${cont.foundingEraName}**)`);
+      lines.push(`- **Name History:** ${cont.originalSettlementName}${cont.originalSettlementName !== cont.evolvedSettlementName ? ` → **${cont.evolvedSettlementName}**` : ' *(Original name preserved)*'}`);
+      lines.push(`- **Former Wall Ring:** ${cont.wallFate}`);
+      if (cont.inheritedSurnames && cont.inheritedSurnames.length > 0) {
+        lines.push(`- **Enduring Classical Family Lineages:** ${cont.inheritedSurnames.join(', ')}`);
+      }
+      lines.push('');
+      for (const ch of cont.chronicle || []) {
+        lines.push(`- **${ch.era}:** ${ch.event}`);
+      }
+      if (layout && Array.isArray(layout.historicRuins) && layout.historicRuins.length > 0) {
+        lines.push('');
+        lines.push('**Surviving Ruins:**');
+        for (const r of layout.historicRuins) {
+          lines.push(`- **${r.name}** *(formerly ${r.originalName})* — ${r.description}`);
+        }
+      }
+      lines.push('');
+    }
 
     // Fortifications & Security
     lines.push('## Defenses & Security');

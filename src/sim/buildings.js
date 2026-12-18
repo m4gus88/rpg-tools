@@ -17,51 +17,57 @@
     amphitheatre: 1,
     theatre: 2,
     major_temple: 3,
-    curia: 4,
-    basilica: 5,
-    macellum: 6,
-    public_baths: 7,
-    barracks: 8,
-    aqueduct_cistern: 9,
-    lighthouse: 10,
-    docks_wharf: 11,
-    shipwright: 12,
-    granary: 13,
-    caravanserai: 14,
-    quarry_mine: 15,
-    timber_yard: 16,
-    salt_works: 17,
-    tanner: 18,
-    potter_kiln: 19,
-    fuller_dyer: 20,
-    inn: 21,
-    watch_station: 22,
-    merchant_house: 23,
-    moneychanger: 24,
-    school_rhetoric: 25,
-    physician: 26,
-    fishmonger: 27,
-    bakery: 28,
-    blacksmith: 29,
-    carpenter_mason: 30,
-    oil_wine_press: 31,
-    weaver_tailor: 32,
-    butcher: 33,
-    glass_jeweler: 34,
-    thermopolium: 35,
-    shoemaker: 36,
-    neighborhood_shrine: 37,
-    public_fountain: 38
+    monastery: 4,
+    curia: 5,
+    basilica: 6,
+    macellum: 7,
+    public_baths: 8,
+    barracks: 9,
+    aqueduct_cistern: 10,
+    lighthouse: 11,
+    docks_wharf: 12,
+    shipwright: 13,
+    granary: 14,
+    caravanserai: 15,
+    quarry_mine: 16,
+    timber_yard: 17,
+    salt_works: 18,
+    tanner: 19,
+    potter_kiln: 20,
+    fuller_dyer: 21,
+    inn: 22,
+    watch_station: 23,
+    merchant_house: 24,
+    moneychanger: 25,
+    school_rhetoric: 26,
+    physician: 27,
+    fishmonger: 28,
+    bakery: 29,
+    blacksmith: 30,
+    armorer_fletcher: 31,
+    carpenter_mason: 32,
+    oil_wine_press: 33,
+    weaver_tailor: 34,
+    butcher: 35,
+    glass_jeweler: 36,
+    thermopolium: 37,
+    shoemaker: 38,
+    neighborhood_shrine: 39,
+    public_fountain: 40
   };
 
   function getFootprintSpec(typeId, isResidential, cultureId, rng) {
     const isCeltic = cultureId === 'celtic';
+    const isNorse = cultureId === 'norse_north';
 
     if (isResidential) {
       if (typeId === 'domus') {
         if (isCeltic) {
           const r = rng.float(11, 15);
           return { width: r, depth: r, shape: 'round' };
+        }
+        if (isNorse) {
+          return { width: rng.float(15, 20), depth: rng.float(8.5, 11.5), shape: 'rect' };
         }
         return { width: rng.float(13, 18), depth: rng.float(11, 16), shape: 'courtyard' };
       }
@@ -87,6 +93,10 @@
           depth: rng.float(12, 17),
           shape: isCeltic ? 'round' : 'rect'
         };
+      case 'monastery':
+        return { width: rng.float(18, 25), depth: rng.float(15, 21), shape: 'courtyard' };
+      case 'armorer_fletcher':
+        return { width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' };
       case 'curia':
       case 'basilica':
       case 'macellum':
@@ -740,9 +750,20 @@
       if (!isFootprintDry(testPts, terrain)) {
         return null;
       }
-      // 2. Exact clearance against Forum box, Citadel perimeter, Harbor piers, and Necropolis
+      // 2. Exact clearance against Forum box, Citadel perimeter, Harbor piers, Necropolis & Historic Ruins
       if (!isFootprintClearOfLandmarks(testPts, lot, layout.landmarks)) {
         return null;
+      }
+      if (Array.isArray(layout.historicRuins) && layout.historicRuins.length > 0) {
+        const G = CityGen.core.geom;
+        for (let rIdx = 0; rIdx < layout.historicRuins.length; rIdx++) {
+          const ruin = layout.historicRuins[rIdx];
+          if (ruin.status !== 'ruin' || !ruin.point) continue;
+          const minR = (ruin.radius || 16) + 3.5;
+          for (let p = 0; p < testPts.length; p++) {
+            if (G.dist(testPts[p], ruin.point) < minR) return null;
+          }
+        }
       }
       // 3. Exact clearance against all streets & bridge decks
       if (!isFootprintClearOfRoads(testPts, lot.x, lot.y, boundRadius, roadHash, layout.bridges)) {

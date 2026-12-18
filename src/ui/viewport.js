@@ -376,7 +376,7 @@
         }
         this.camera.x = x;
         this.camera.y = y;
-        if ((type === 'building' || type === 'gate' || type === 'bridge') && this.camera.zoom < 1.35) {
+        if ((type === 'building' || type === 'gate' || type === 'bridge' || type === 'ruin') && this.camera.zoom < 1.35) {
           this.camera.zoom = 1.6;
         }
       }
@@ -528,8 +528,17 @@
         }
       }
 
-      // 6. Landmarks (open Forum plaza, Citadel terrace, Harbor piers, Necropolis)
+      // 6. Landmarks & Historic Classical Ruins
       if (this.layers.landmarks) {
+        if (Array.isArray(this.layout.historicRuins)) {
+          for (const ruin of this.layout.historicRuins) {
+            if (!ruin.point) continue;
+            const hitR = Math.max(ruin.radius || 14, 18 / this.camera.zoom);
+            if (G.dist(worldPt, ruin.point) <= hitR) {
+              return { type: 'ruin', item: ruin };
+            }
+          }
+        }
         for (const lm of this.layout.landmarks) {
           const hitR = Math.max(lm.radius, 18 / this.camera.zoom);
           if (G.dist(worldPt, lm.point) <= hitR) {
@@ -577,6 +586,8 @@
         el.textContent = `${item.name} · ${st}`;
       } else if (type === 'bridge') {
         el.textContent = `${item.name} · River Crossing`;
+      } else if (type === 'ruin') {
+        el.textContent = `${item.name} · ${item.eraName || 'Ancient'} Ruin (formerly ${item.originalName})`;
       }
     }
 
@@ -1170,6 +1181,21 @@
         }
       }
 
+      // Priority 3.5: Historic Classical Ruins
+      if (this.layers.landmarks && Array.isArray(this.layout.historicRuins)) {
+        for (const ruin of this.layout.historicRuins) {
+          if (!ruin.point) continue;
+          const sp = this.worldToScreen(ruin.point.x, ruin.point.y - (ruin.radius || 14) - 6 / this.camera.zoom);
+          const isSel = this._selected && this._selected.type === 'ruin' && this._selected.item.id === ruin.id;
+          tryDraw(ruin.name.toUpperCase(), sp.x, sp.y, {
+            font: `700 9.5px ${fontFamily}`,
+            fontSize: 9.5,
+            color: isSel ? lbl.districtSelected : '#92400e',
+            nudges: [0, 14, -14]
+          });
+        }
+      }
+
       // Priority 4: District Labels
       if (this.layers.districts) {
         for (const dist of this.layout.districts) {
@@ -1692,6 +1718,69 @@
       ctx.restore();
     }
 
+    _drawHistoricWallRingsWorld(ctx) {
+      if (!this.layout || !this.layers.walls || !Array.isArray(this.layout.historicWallRings) || this.layout.historicWallRings.length === 0) {
+        return;
+      }
+      const theme = this.getTheme();
+      const ringColor = theme.id === 'blueprint' ? 'rgba(253, 224, 71, 0.55)' : theme.id === 'parchment' ? 'rgba(146, 64, 14, 0.48)' : 'rgba(180, 83, 9, 0.44)';
+      ctx.save();
+      ctx.lineJoin = 'round';
+      for (const ring of this.layout.historicWallRings) {
+        if (!ring.polygon || ring.polygon.length < 3) continue;
+        ctx.beginPath();
+        ring.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = Math.max(2.0, 3.2 / this.camera.zoom);
+        ctx.setLineDash([8 / this.camera.zoom, 6 / this.camera.zoom]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    _drawHistoricRuinsWorld(ctx) {
+      if (!this.layout || !this.layers.landmarks || !Array.isArray(this.layout.historicRuins) || this.layout.historicRuins.length === 0) {
+        return;
+      }
+      const theme = this.getTheme();
+      const fillCol = theme.id === 'blueprint' ? 'rgba(253, 224, 71, 0.14)' : 'rgba(180, 83, 9, 0.16)';
+      const strokeCol = theme.id === 'blueprint' ? '#fde047' : '#92400e';
+      ctx.save();
+      for (const ruin of this.layout.historicRuins) {
+        if (!ruin.point) continue;
+        const isSel = this._selected && this._selected.type === 'ruin' && this._selected.item.id === ruin.id;
+        const isHov = this._hovered && this._hovered.type === 'ruin' && this._hovered.item.id === ruin.id;
+        const r = ruin.radius || 14;
+        ctx.save();
+        ctx.translate(ruin.point.x, ruin.point.y);
+        ctx.beginPath();
+        if (ruin.shape === 'oval') {
+          ctx.ellipse(0, 0, r, r * 0.76, 0, 0, Math.PI * 2);
+        } else if (ruin.shape === 'rect') {
+          ctx.rect(-r * 0.9, -r * 0.72, r * 1.8, r * 1.44);
+        } else {
+          ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = fillCol;
+        ctx.fill();
+        ctx.strokeStyle = isSel || isHov ? theme.selectedBuildingStroke : strokeCol;
+        ctx.lineWidth = (isSel ? 2.6 : 1.7) / this.camera.zoom;
+        ctx.setLineDash([5 / this.camera.zoom, 3.5 / this.camera.zoom]);
+        ctx.stroke();
+
+        // Inner broken masonry ring for antique ruin silhouette
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.56, r * 0.42, 0, 0.3, Math.PI * 1.72);
+        ctx.lineWidth = 1.2 / this.camera.zoom;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     _drawCompass(ctx) {
       const theme = this.getTheme();
       const c = theme.compass;
@@ -1816,8 +1905,10 @@
 
       this._drawTerrainWorld(ctx);
       this._drawDistrictsWorld(ctx);
+      this._drawHistoricWallRingsWorld(ctx);
       this._drawRoadsWorld(ctx);
       this._drawLandmarkGroundsWorld(ctx);
+      this._drawHistoricRuinsWorld(ctx);
       this._drawBuildingsWorld(ctx);
       this._drawWallsWorld(ctx);
       this._drawFactionFocusOverlayWorld(ctx);

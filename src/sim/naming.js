@@ -38,6 +38,17 @@
     if (cultureId === 'egyptian') {
       return `${p}-${s}`;
     }
+    if (cultureId === 'islamic_caliphate') {
+      return `${p} ${s}`;
+    }
+    if (cultureId === 'feudal_west' || cultureId === 'norse_north' || cultureId === 'eastern_frontier') {
+      if (cultureId === 'feudal_west' && tSet.has('river') && rng.chance(0.35)) return `${p}ford`;
+      if (cultureId === 'norse_north' && (tSet.has('seashore') || tSet.has('island')) && rng.chance(0.35)) return `${p}vik`;
+      return `${p}${s.toLowerCase()}`;
+    }
+    if (cultureId === 'byzantine') {
+      return `${p}${s.toLowerCase()}`;
+    }
     // Compound Classical town name (Greek, Persian, Celtic)
     return `${p}${s.toLowerCase()}`;
   }
@@ -183,33 +194,52 @@
     if (building.isResidential) {
       if (id === 'domus') {
         if (manifest.meta.cultureId === 'roman') return `Domus of Gens ${surname}`;
-        if (manifest.meta.cultureId === 'greek') return `Oikos of ${surname}`;
+        if (manifest.meta.cultureId === 'greek' || manifest.meta.cultureId === 'byzantine') return `Oikos of ${surname}`;
         if (manifest.meta.cultureId === 'persian') return `Garden Compound of ${surname}`;
         if (manifest.meta.cultureId === 'egyptian') return `Villa of ${surname}`;
+        if (manifest.meta.cultureId === 'feudal_west') return `House of ${surname}`;
+        if (manifest.meta.cultureId === 'islamic_caliphate') return `Dar ${surname}`;
+        if (manifest.meta.cultureId === 'norse_north') return `${surname}'s Longhouse`;
+        if (manifest.meta.cultureId === 'eastern_frontier') return `Boyar Manor of ${surname}`;
         return `Hall of Clan ${surname}`;
       }
       if (id === 'insula') {
-        return manifest.meta.cultureId === 'roman'
-          ? `Insula ${surname}`
-          : `${surname} Tenement Block`;
+        if (manifest.meta.cultureId === 'roman') return `Insula ${surname}`;
+        if (manifest.meta.cultureId === 'feudal_west') return `${surname} Timber Tenement`;
+        if (manifest.meta.cultureId === 'islamic_caliphate') return `${surname} Courtyard Quarters`;
+        return `${surname} Tenement Block`;
       }
       return `${surname} Household`;
     }
 
-    // Temples & Shrines
-    if (id === 'major_temple' || id === 'neighborhood_shrine') {
+    // Temples, Cathedrals, Mosques, Monasteries & Shrines
+    if (id === 'major_temple' || id === 'neighborhood_shrine' || id === 'monastery') {
       let pool = pack.deities.civic;
       if (districtZone === 'harbor') pool = pack.deities.water;
       else if (districtZone === 'artisan') pool = pack.deities.craft;
       else if (districtZone === 'acropolis' && rng.chance(0.4)) pool = pack.deities.war;
       const deity = rng.pick(pool);
-      if (id === 'major_temple') {
-        return manifest.meta.cultureId === 'persian'
-          ? `Fire Temple of ${deity}`
-          : manifest.meta.cultureId === 'celtic'
-            ? `Sacred Grove of ${deity}`
-            : `Temple of ${deity}`;
+      const cid = manifest.meta.cultureId;
+      if (id === 'monastery') {
+        if (cid === 'islamic_caliphate') return `Sufi Ribat of ${deity}`;
+        if (cid === 'byzantine' || cid === 'eastern_frontier') return `Monastery of ${deity}`;
+        if (cid === 'norse_north') return `Cloister of ${deity}`;
+        return `Abbey of ${deity}`;
       }
+      if (id === 'major_temple') {
+        if (cid === 'persian') return `Fire Temple of ${deity}`;
+        if (cid === 'celtic') return `Sacred Grove of ${deity}`;
+        if (cid === 'feudal_west') return `Cathedral of ${deity}`;
+        if (cid === 'byzantine') return `Basilica of ${deity}`;
+        if (cid === 'islamic_caliphate') return `Great Mosque of ${deity}`;
+        if (cid === 'norse_north') return `Great Stave Church of ${deity}`;
+        if (cid === 'eastern_frontier') return `Cathedral of ${deity}`;
+        return `Temple of ${deity}`;
+      }
+      if (cid === 'feudal_west' || cid === 'byzantine' || cid === 'eastern_frontier' || cid === 'norse_north') {
+        return `Chapel of ${deity}`;
+      }
+      if (cid === 'islamic_caliphate') return `Mosque of ${deity}`;
       return `Shrine of ${deity}`;
     }
 
@@ -522,12 +552,58 @@
         timber: 'Great Oak-Pile Bridge',
         structure: pop >= 3500 ? 'Heavy Oak-Pile Timber Bridge with Stone Abutments' : 'Mortised Oak-Pile & Turf-Deck Bridge',
         toll: pop >= 2000 ? 'Chieftain\'s livestock & wagon crossing toll' : 'Tribal watch crossing'
+      },
+      feudal_west: {
+        prefix: 'Old',
+        old: 'Old Stone Bridge',
+        harbor: 'Quayside Bridge',
+        market: 'Chapel & Market Bridge',
+        timber: 'Timber Mill Bridge',
+        structure: pop >= 2000 ? 'Pointed-Arch Stone Bridge with Bridge Chapel & Tollhouse' : 'Cut-Stone Piers with Heavy Oak Span',
+        toll: pop >= 1500 ? 'Lord\'s pontage tollgate & bailiff\'s watch' : 'Borough crossing watch'
+      },
+      byzantine: {
+        prefix: 'Gephyra',
+        old: 'Old Imperial Bridge',
+        harbor: 'Harbor Chain Bridge',
+        market: 'Emporion Arch Bridge',
+        timber: 'Timber Pier Bridge',
+        structure: pop >= 2000 ? 'Brick-and-Ashlar Ribbed Arch Bridge' : 'Stone Pier & Cedar Span Bridge',
+        toll: pop >= 2000 ? 'Imperial kommerkiarios customs gate' : 'Thematic watch post'
+      },
+      islamic_caliphate: {
+        prefix: 'Qantara',
+        old: 'Al-Qantara al-Qadima',
+        harbor: 'Quay Arch Bridge',
+        market: 'Suq River Bridge',
+        timber: 'Bridge of Boats',
+        structure: pop >= 2000 ? 'Pointed-Arch Dressed Stone Qantara with Cutwaters' : 'Brick-Arch & Timber Span Bridge',
+        toll: pop >= 2000 ? 'Muhtasib customs & caravan crossing post' : 'Open civic river crossing'
+      },
+      norse_north: {
+        prefix: 'Bryggja',
+        old: 'Old Runestone Bridge',
+        harbor: 'Longship Quay Bridge',
+        market: 'Kaupang Market Bridge',
+        timber: 'Great Pine-Timber Bridge',
+        structure: pop >= 2500 ? 'Stone-Crib Pier & Heavy Oak Beam Bridge' : 'Heavy Pine-Pile Timber Bridge',
+        toll: pop >= 1800 ? 'Jarl\'s wagon & trade-pack toll' : 'Open Thing-way crossing'
+      },
+      eastern_frontier: {
+        prefix: 'Most',
+        old: 'Old Kremlin Bridge',
+        harbor: 'River Wharf Bridge',
+        market: 'Torg Market Bridge',
+        timber: 'Great Log-Pile Bridge',
+        structure: pop >= 2500 ? 'Stone-Abutment & Heavy Timber Truss Bridge' : 'Log-Crib & Plank Timber Bridge',
+        toll: pop >= 1800 ? 'Prince\'s bridge-toll & gatehouse watch' : 'Posad river crossing'
       }
     };
 
     const cfg = cultureBridgeTemplates[cultureId] || cultureBridgeTemplates.roman;
     const surnames = (pack && pack.surnames) || ['Aurelius', 'Valerius'];
-    const deities = (pack && pack.deities) || ['Neptune', 'Apollo'];
+    const deitiesRaw = (pack && pack.deities) || ['Neptune', 'Apollo'];
+    const deities = Array.isArray(deitiesRaw) ? deitiesRaw : (deitiesRaw.civic || deitiesRaw.water || ['St. Nicholas']);
 
     // Sort bridges by distance to civic center so the central bridge gets the primary name
     const ordered = layout.bridges.slice().sort((a, b) => G.dist(a.center, civic) - G.dist(b.center, civic));

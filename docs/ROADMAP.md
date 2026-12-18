@@ -119,19 +119,24 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ---
 
 ## Phase 6 — Historical Continuity & Forward Era Progression
-**Goal:** Advance an existing town forward through history while preserving its identity.
+**Goal:** Advance an existing town forward through history while preserving its identity, split by historical era.
 
-- [ ] Build `src/sim/continuity.js`: snapshot transition engine that takes a city in Era N and evolves it into Era N+1:
-  - Preserves immutable terrain and historic road spines.
-  - Carries forward landmarks (surviving, repurposed, or turned into ruins).
-  - Converts obsolete walls into ring roads/boulevards or historic remnants.
-  - Expands urban footprint outward for new population growth.
-  - Retains selected street names, district names, and multi-generational family surnames.
-- [ ] Add Era Timeline switcher UI and **Founding Era → Target Era** generator flow (e.g., generating a Modern city founded in the Classical or Medieval era runs the continuity pipeline forward automatically).
-- [ ] Add subsequent Era Profiles sequentially:
-  1. Classical → Medieval continuity (first continuity pair!)
-  2. Early Modern / Renaissance (`early_modern.json`)
-  3. Industrial / 19th Century (`industrial.json`)
-  4. Modern (`modern.json`)
+### Phase 6A — Medieval Era & Classical → Medieval Continuity
+- [x] Create Medieval era profile (`data/eras/medieval.js`), 5 Medieval culture overlays (`data/cultures/medieval.js`: Western Feudal, Byzantine, Islamic Caliphate, Norse/Northern, Eastern Frontier), and Medieval naming packs (`data/naming/medieval.js`).
+- [x] Build `src/sim/continuity.js`: snapshot transition engine that evolves a Classical city into a Medieval settlement:
+  - Preserves immutable terrain, hydrology, and ancient road spines (with evolved names).
+  - Preserves former Classical wall rings as visible inner boulevards / historic remnants when the city expands (or repairs/reuses them if compact).
+  - Carries forward landmarks as surviving, repurposed (e.g., Temple → Cathedral/Great Mosque, Acropolis → Castle Keep), or ruined structures (e.g., Ruined Amphitheatre / Aqueduct Arches).
+  - Retains multi-generational family surnames and generates a readable **Historical Chronicle** of what endured, changed, or fell to ruin.
+- [x] Add **Founding Era** control (`Same as Era` or `Classical Foundation`) + interactive **Era Timeline Switcher** (`Classical ↔ Medieval`) in the viewport, render historic wall rings & ruins cleanly on the map, and register Medieval interior floorplan styles.
 
-**Definition of Done:** A user can generate a Classical settlement, advance it to Medieval (and later eras), toggle between eras in the timeline, and visibly trace how the ancient bones shaped the later city.
+### Phase 6B — Early Modern / Renaissance Era
+- [ ] Add `early_modern` era profile, cultures, naming, bastion star-forts (*trace italienne*), printing houses, coffeehouses, guild bourses, universities, and `Medieval → Early Modern` continuity.
+
+### Phase 6C — Industrial / 19th Century Era
+- [ ] Add `industrial` era profile, cultures, naming, rail corridors & stations, factories, tenement blocks, police precincts, demolished medieval wall ring boulevards, and `Early Modern → Industrial` continuity.
+
+### Phase 6D — Modern Era
+- [ ] Add `modern` era profile, cultures, naming, highways/arterials, commercial downtown, hospitals, civic districts, historic preserved old-town core & ruins, and full `Classical → Medieval → Early Modern → Industrial → Modern` progression.
+
+**Definition of Done:** A user can generate a Classical settlement, advance it through Medieval (and later eras), toggle between eras in the timeline, and visibly trace how the ancient bones shaped the later city.

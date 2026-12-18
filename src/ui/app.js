@@ -93,6 +93,9 @@
     const seedInput = document.getElementById('seed-input');
     const randomSeedBtn = document.getElementById('randomize-seed-btn');
     const eraSelect = document.getElementById('era-select');
+    const foundingEraGroup = document.getElementById('founding-era-group');
+    const foundingEraSelect = document.getElementById('founding-era-select');
+    const eraTimelineBar = document.getElementById('era-timeline-bar');
     const cultureSelect = document.getElementById('culture-select');
     const ageSelect = document.getElementById('age-select');
     const heritageSelect = document.getElementById('heritage-select');
@@ -119,6 +122,7 @@
     const modeHideBtn = document.getElementById('mode-hide-btn');
     const searchFitBtn = document.getElementById('search-fit-btn');
 
+    let currentTimeline = null;
     let currentState = null;
     let currentSearch = null;
     let hideNonMatches = false;
@@ -129,6 +133,15 @@
       .map((era) => `<option value="${era.id}">${era.name} (${era.periodLabel})</option>`)
       .join('');
 
+    function syncFoundingEraVisibility() {
+      if (!foundingEraGroup || !foundingEraSelect) return;
+      const isMedieval = eraSelect.value === 'medieval';
+      foundingEraGroup.hidden = !isMedieval;
+      if (!isMedieval) {
+        foundingEraSelect.value = 'same';
+      }
+    }
+
     function syncCulturesForEra() {
       const cultures = CityGen.listCulturesForEra(eraSelect.value);
       const prev = cultureSelect.value;
@@ -138,6 +151,7 @@
       if (cultures.some((c) => c.id === prev)) {
         cultureSelect.value = prev;
       }
+      syncFoundingEraVisibility();
     }
     syncCulturesForEra();
 
@@ -227,6 +241,9 @@
       } else if (type === 'faction') {
         const f = currentState.factionData && currentState.factionData.factionsById.get(id);
         if (f) openSelection('faction', f, true);
+      } else if (type === 'ruin') {
+        const ru = (currentState.layout.historicRuins || []).find((x) => x.id === id);
+        if (ru) openSelection('ruin', ru, true);
       } else if (type === 'geo') {
         const g = (currentState.geoLabels || []).find((x) => x.id === id);
         if (g) {
@@ -350,7 +367,8 @@
         },
         currentState.geoLabels,
         currentState.populationData,
-        currentState.factionData
+        currentState.factionData,
+        currentState.continuity
       );
     }
 
@@ -537,16 +555,125 @@
       return Array.from(terrainGrid.querySelectorAll('input[name="terrain"]:checked')).map((el) => el.value);
     }
 
+    function renderEraTimelineBar() {
+      if (!eraTimelineBar) return;
+      if (!currentTimeline || !Array.isArray(currentTimeline.snapshots) || currentTimeline.snapshots.length === 0) {
+        eraTimelineBar.hidden = true;
+        return;
+      }
+      const snaps = currentTimeline.snapshots;
+      const activeIdx = currentTimeline.activeIndex || 0;
+      const parts = [];
+      snaps.forEach((snap, idx) => {
+        if (idx > 0) parts.push('<span class="era-timeline-arrow" aria-hidden="true">→</span>');
+        const eraLabel = snap.manifest.meta.eraId === 'classical' ? 'Classical' : snap.manifest.meta.eraId === 'medieval' ? 'Medieval' : snap.manifest.meta.eraName;
+        const cLabel = snap.manifest.meta.cultureShortName || '';
+        const popShort = Number(snap.manifest.summary.population).toLocaleString('en-US');
+        parts.push(
+          `<button type="button" class="era-tab-btn${idx === activeIdx ? ' is-active' : ''}" data-era-idx="${idx}" title="Switch to ${eraLabel} snapshot (${cLabel}, Pop. ${popShort})">${eraLabel} (${cLabel})</button>`
+        );
+      });
+
+      const lastSnap = snaps[snaps.length - 1];
+      if (lastSnap && lastSnap.manifest.meta.eraId === 'classical' && CityGen.sim.advanceTimelineToNextEra) {
+        parts.push(
+          `<button type="button" class="era-advance-btn" id="era-advance-btn" title="Evolve this Classical settlement into the Medieval Era on the same terrain">Advance to Medieval →</button>`
+        );
+      }
+
+      eraTimelineBar.innerHTML = parts.join('');
+      eraTimelineBar.hidden = false;
+
+      eraTimelineBar.querySelectorAll('[data-era-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-era-idx'));
+          if (!Number.isNaN(idx) && snaps[idx]) {
+            activateTimelineSnapshot(idx, true);
+          }
+        });
+      });
+
+      const advBtn = document.getElementById('era-advance-btn');
+      if (advBtn) {
+        advBtn.addEventListener('click', () => {
+          if (!currentTimeline || !CityGen.sim.advanceTimelineToNextEra) return;
+          currentTimeline = CityGen.sim.advanceTimelineToNextEra(currentTimeline);
+          activateTimelineSnapshot(currentTimeline.activeIndex, false);
+          showIoStatus('Evolved settlement from Classical Antiquity into the Medieval Era!');
+        });
+      }
+    }
+
+    function activateTimelineSnapshot(index, preserveCamera) {
+      if (!currentTimeline || !currentTimeline.snapshots[index]) return;
+      const prevCam = preserveCamera ? Object.assign({}, viewport.camera) : null;
+      currentTimeline.activeIndex = index;
+      currentState = currentTimeline.snapshots[index];
+      CityGen.currentState = currentState;
+      CityGen.currentTimeline = currentTimeline;
+
+      viewport.setScene(currentState);
+      if (prevCam) {
+        viewport.camera.x = prevCam.x;
+        viewport.camera.y = prevCam.y;
+        viewport.camera.zoom = prevCam.zoom;
+        viewport.render();
+      }
+      syncFilterDropdowns();
+      showCityOverview();
+      renderEraTimelineBar();
+
+      if (searchInput.value.trim() || filterCategorySelect.value !== 'all') {
+        applySearchFilter(true);
+      } else {
+        currentSearch = null;
+        viewport.setFilterState(null);
+        searchClearBtn.hidden = true;
+        searchStatusBar.hidden = true;
+      }
+
+      if (CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
+        CityGen.storage.saveActiveSession(
+          CityGen.storage.buildSavePayload(currentState, {
+            themeId: viewport.themeId,
+            layers: viewport.layers,
+            foundingEraId: currentTimeline.foundingEraId
+          })
+        );
+      }
+    }
+
     function generateAndRender() {
       const pop = Math.max(50, Math.min(250000, Math.round(Number(popInput.value) || 3500)));
       updatePopHint(pop);
 
       const seed = seedInput.value.trim() || 'AURELIA-142';
       const terrainFeatures = getSelectedTerrains();
+      const eraId = eraSelect.value;
+      const foundingEraId =
+        foundingEraSelect && eraId === 'medieval' && foundingEraSelect.value === 'classical'
+          ? 'classical'
+          : eraId;
+
+      if (CityGen.sim.generateEraTimeline) {
+        currentTimeline = CityGen.sim.generateEraTimeline({
+          seed,
+          eraId,
+          foundingEraId,
+          cultureId: cultureSelect.value,
+          settlementAge: ageSelect.value,
+          heritage: heritageSelect ? heritageSelect.value : 'auto',
+          targetPopulation: pop,
+          terrainFeatures,
+          role: roleSelect.value
+        });
+        activateTimelineSnapshot(currentTimeline.activeIndex, false);
+        return;
+      }
 
       const manifest = CityGen.sim.generateDemographics({
         seed,
-        eraId: eraSelect.value,
+        eraId,
         cultureId: cultureSelect.value,
         settlementAge: ageSelect.value,
         heritage: heritageSelect ? heritageSelect.value : 'auto',
@@ -594,29 +721,8 @@
       });
 
       currentState = { manifest, region, terrain, layout, buildingData, geoLabels, populationData, factionData };
-      CityGen.currentState = currentState;
-      viewport.setScene(currentState);
-      syncFilterDropdowns();
-      showCityOverview();
-      // Re-apply active text/category filter across the freshly generated city if any
-      if (searchInput.value.trim() || filterCategorySelect.value !== 'all') {
-        applySearchFilter(true);
-      } else {
-        currentSearch = null;
-        viewport.setFilterState(null);
-        searchClearBtn.hidden = true;
-        searchStatusBar.hidden = true;
-      }
-
-      // Auto-persist active session to localStorage so refreshing the tab preserves the current city
-      if (CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
-        CityGen.storage.saveActiveSession(
-          CityGen.storage.buildSavePayload(currentState, {
-            themeId: viewport.themeId,
-            layers: viewport.layers
-          })
-        );
-      }
+      currentTimeline = { foundingEraId: eraId, activeIndex: 0, snapshots: [currentState] };
+      activateTimelineSnapshot(0, false);
     }
 
     // Wire Search & Filter bar events
@@ -668,6 +774,7 @@
       syncCulturesForEra();
       generateAndRender();
     });
+    if (foundingEraSelect) foundingEraSelect.addEventListener('change', generateAndRender);
     cultureSelect.addEventListener('change', generateAndRender);
     ageSelect.addEventListener('change', generateAndRender);
     if (heritageSelect) heritageSelect.addEventListener('change', generateAndRender);
@@ -738,6 +845,9 @@
       if (CityGen.getEra(p.eraId)) {
         eraSelect.value = p.eraId;
         syncCulturesForEra();
+      }
+      if (foundingEraSelect) {
+        foundingEraSelect.value = p.eraId === 'medieval' && p.foundingEraId === 'classical' ? 'classical' : 'same';
       }
       if (Array.from(cultureSelect.options).some((o) => o.value === p.cultureId)) {
         cultureSelect.value = p.cultureId;

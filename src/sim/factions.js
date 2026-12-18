@@ -38,6 +38,26 @@
       celtic: [
         { name: 'Chieftain\'s Hearth-Council', agenda: 'Hold tribal oaths, maintain the Murus Gallicus ramparts, and levy warband tribute.', secret: 'Split internally over whether to trade with or raid southern neighbors.' },
         { name: 'Young Nobles & Traders', agenda: 'Expand amber, iron, and wine trade routes and challenge elder monopolies.', secret: 'Hosting foreign envoys in secret outside the main oppidum ramparts.' }
+      ],
+      feudal_west: [
+        { name: 'Castellan\'s Baronial Court', agenda: 'Enforce feudal tolls, knight-service levies, and noble jurisdiction over the borough.', secret: 'Quietly plotting to revoke the city\'s royal charter rights next tax season.' },
+        { name: 'Burghers\' Guild Council', agenda: 'Defend free-city charter privileges, lower bridge pontage, and curb noble interference.', secret: 'Pooling silver in a secret chest to buy a direct charter renewal from the Crown.' }
+      ],
+      byzantine: [
+        { name: 'Dynatoi Landed Houses', agenda: 'Preserve noble estates, thematic command appointments, and imperial court patronage.', secret: 'Quietly absorbing smallholders\' vineyards in violation of imperial land law.' },
+        { name: 'Guilds of the Eparch', agenda: 'Protect silk-weaving monopolies, maritime customs privileges, and regulated market prices.', secret: 'Leaking customs ledgers to rival foreign merchants in exchange for gold hyperpyra.' }
+      ],
+      islamic_caliphate: [
+        { name: 'Qasbah Court & Jurists', agenda: 'Uphold Sharia courts, waqf charitable endowments, and caliphal customs revenues.', secret: 'Concealing a succession dispute inside the Emir\'s inner household.' },
+        { name: 'Grand Suq Merchant Syndics', agenda: 'Expand overland caravan routes, credit letters (suftaja), and artisan guild self-rule.', secret: 'Operating an unlicensed silver-exchange syndicate behind the spice caravanserai.' }
+      ],
+      norse_north: [
+        { name: 'Jarl\'s Hird & Thing-Elders', agenda: 'Uphold Thing law, levy ship-duty (leidang), and guard fjord tollways.', secret: 'Quietly settling a blood-feud payout to avoid an open clash at the next Thing.' },
+        { name: 'Kaupang Sea-Merchants', agenda: 'Open northern amber, fur, and silver voyages and expand winter dockyards.', secret: 'Trading prohibited iron blades to coastal raiders in unmarked casks.' }
+      ],
+      eastern_frontier: [
+        { name: 'Boyar Duma & Prince\'s Druzhina', agenda: 'Hold Kremlin walls, tribute fur quotas, and river-port tolls.', secret: 'Quietly negotiating with rival steppe envoys to secure border trade.' },
+        { name: 'Veche Merchants\' Hundred', agenda: 'Defend popular assembly rights, wax-and-fur trade contracts, and river freedoms.', secret: 'Stockpiling grain and silver in monastery cellars ahead of a feared winter siege.' }
       ]
     };
     return map[cultureId] || map.roman;
@@ -49,7 +69,12 @@
       greek: 'Synodos of',
       persian: 'Bazaar Guild of',
       egyptian: 'House of',
-      celtic: 'Brotherhood of'
+      celtic: 'Brotherhood of',
+      feudal_west: 'Worshipful Guild of',
+      byzantine: 'Systema of',
+      islamic_caliphate: 'Suq Guild of',
+      norse_north: 'Fellowship of',
+      eastern_frontier: 'Artel of'
     };
     return map[cultureId] || 'Guild of';
   }
@@ -60,7 +85,12 @@
       greek: ['Eleusinian Devotees', 'Orphic Circle', 'Mysteries of Samothrace'],
       persian: ['Keepers of the Hidden Flame', 'Anahita Water-Bearers', 'Mithraic Initiates'],
       egyptian: ['Seekers of Thoth\'s Scroll', 'Serapis Confraternity', 'Night-Watchers of Anubis'],
-      celtic: ['Circle of the Black Oak', 'Whisperers of the Spring', 'Antlered Kin']
+      celtic: ['Circle of the Black Oak', 'Whisperers of the Spring', 'Antlered Kin'],
+      feudal_west: ['Flagellant Confraternity', 'Alchemical Hermetic Circle', 'Waldensian Lay Brotherhood'],
+      byzantine: ['Hesychast Hermit Circle', 'Bogomil Whisperers', 'Keepers of the Hidden Icon'],
+      islamic_caliphate: ['Whirling Dervish Tariqa', 'Brethren of Purity Circle', 'Night-Watchers of the Ribat'],
+      norse_north: ['Keepers of the Old Blot', 'Seidr-Weavers Circle', 'Odin\'s Raven-Kin'],
+      eastern_frontier: ['Forest Old-Faith Keepers', 'Strigolniki Dissidents', 'Silent Monks of the Catacomb']
     };
     return map[cultureId] || map.roman;
   }
@@ -72,7 +102,12 @@
         greek: ['The Harbor-Chain Crew', 'Wine-Dark Smugglers', 'Dockside Cutpurses'],
         persian: ['The Night-Caravan Ring', 'Quay-Shadow Syndicate', 'Red-Lantern Touts'],
         egyptian: ['The Reed-Marsh Smugglers', 'West-Bank Tomb-Runners', 'Nile-Barge Bandits'],
-        celtic: ['The Weir-Runners', 'Iron-Knife Kin', 'Fog-Bank Raiders']
+        celtic: ['The Weir-Runners', 'Iron-Knife Kin', 'Fog-Bank Raiders'],
+        feudal_west: ['The Quayside Cutpurses', 'Black-Barge Smugglers', 'Shambles Knives'],
+        byzantine: ['The Chain-Tower Smugglers', 'Harbor-Ditch Crew', 'Golden-Horn Cutpurses'],
+        islamic_caliphate: ['The Arsenal Wharf-Rats', 'Night-Dhow Smugglers', 'Alleyway Ayyarun'],
+        norse_north: ['The Fog-Fjord Smugglers', 'Bryggja Bilge-Rats', 'Red-Oar Raiders'],
+        eastern_frontier: ['The River-Ushkuiniki', 'Fur-Barge Smugglers', 'Wharfside Knives']
       };
       return coastal[cultureId] || coastal.roman;
     }
@@ -81,7 +116,12 @@
       greek: ['The Alley Dice-Sharks', 'Outer-Wall Burglars', 'Kerameikos Knives'],
       persian: ['The Back-Bazaar Syndicate', 'Caravan-Gate Touts', 'Saffron-Alley Cutpurses'],
       egyptian: ['The Mudbrick Shadows', 'Necropolis Plunderers', 'Granary-Wall Thieves'],
-      celtic: ['The Ditch-Runners', 'Raven-Cloak Thieves', 'Hearth-Shadow Crew']
+      celtic: ['The Ditch-Runners', 'Raven-Cloak Thieves', 'Hearth-Shadow Crew'],
+      feudal_west: ['The Shambles Cutpurses', 'Barbican Gate-Runners', 'Crooked-Lantern Crew'],
+      byzantine: ['The Cistern-Vault Thieves', 'Mese Pickpockets', 'Old-Wall Smugglers'],
+      islamic_caliphate: ['The Back-Suq Ayyarun', 'Caravan-Gate Runners', 'Saffron-Alley Thieves'],
+      norse_north: ['The Timber-Yard Thieves', 'Night-Mead Crew', 'Ditch-Walkers'],
+      eastern_frontier: ['The Posad Cutpurses', 'Zarechye Night-Crew', 'Cellar-Runners']
     };
     return inland[cultureId] || inland.roman;
   }
@@ -248,8 +288,8 @@
         secret: 'Quietly enforcing an unofficial dockworker boycott against rival foreign vessels.'
       },
       {
-        title: `${guildPrefix} Smiths & Builders`,
-        typeIds: ['blacksmith', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
+        title: `${guildPrefix} Smiths, Armorers & Builders`,
+        typeIds: ['blacksmith', 'armorer_fletcher', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
         agenda: 'Guarantee steady iron, timber, and cut stone contracts for walls and public works.',
         secret: 'Hoarding high-grade iron ingots to drive up tool and weapon prices before winter.'
       },
@@ -302,17 +342,23 @@
       });
     }
 
-    // 3. RELIGIOUS PRIESTHOOD & OPTIONAL MYSTERY CULT
-    const temples = buildings.filter((b) => b.typeId === 'major_temple' || b.typeId === 'neighborhood_shrine');
+    // 3. RELIGIOUS PRIESTHOOD / DIOCESE / ORDER & OPTIONAL MYSTERY CULT
+    const temples = buildings.filter((b) => b.typeId === 'major_temple' || b.typeId === 'monastery' || b.typeId === 'neighborhood_shrine');
     if (temples.length > 0) {
-      const mainTemple = temples.find((b) => b.typeId === 'major_temple') || temples[0];
-      const deityPart = mainTemple.name.replace(/^(Temple|Fire Temple|Sacred Grove|Shrine) of /i, '');
+      const mainTemple = temples.find((b) => b.typeId === 'major_temple') || temples.find((b) => b.typeId === 'monastery') || temples[0];
+      const deityPart = mainTemple.name.replace(/^(Temple|Fire Temple|Sacred Grove|Shrine|Cathedral|Basilica|Great Mosque|Great Stave Church|Chapel|Mosque|Abbey|Monastery|Sufi Ribat|Cloister) of /i, '');
       const orderName =
         cultureId === 'celtic'
           ? `Druidic Circle of ${deityPart}`
           : cultureId === 'persian'
             ? `Magi of ${deityPart}`
-            : `Priesthood of ${deityPart}`;
+            : cultureId === 'feudal_west' || cultureId === 'norse_north'
+              ? `Chapter & Diocese of ${deityPart}`
+              : cultureId === 'byzantine' || cultureId === 'eastern_frontier'
+                ? `Metropolis & Clergy of ${deityPart}`
+                : cultureId === 'islamic_caliphate'
+                  ? `Ulama & Mosque Council of ${deityPart}`
+                  : `Priesthood of ${deityPart}`;
       const highPriest =
         notables.find((n) => n.workplaceBuildingId === mainTemple.id) ||
         (populationData ? populationData.getBuildingOccupants(mainTemple.id).staff[0] : null);
