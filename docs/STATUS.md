@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0 through Phase 5A Complete (Ready for **Phase 5B — Offline Save/Load & Export Suite**)
+- **Active Phase:** Phase 0 through Phase 5B Complete (Ready for **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 31 automated tests (including Cultural & Religious Pluralism across Homeland/Crossroads/Conquered Provinces, Phase 5A map theme registry & palette completeness, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, social classes, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 32 automated tests (including Phase 5B portable JSON save round-trip, multi-theme Vector SVG & Obsidian Markdown GM Notes export, Cultural & Religious Pluralism, named cultural bridges, Phase 5A map theme registry, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, social classes, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -34,6 +34,12 @@
   - Extended `data/cultures/classical.js` with per-culture `religion` profiles (`stateFaith`, `folkFaith`, `militaryCult`, `syncreticPrefix`, `diasporaFaiths`, `conqueredSubstrates`) and `src/sim/demographics.js` with `HERITAGE_CATALOG` (`auto`, `homeland`, `crossroads`, `conquered`).
   - Added `computePluralism()` in `src/sim/region.js` to compute exact population-reconciled `culturalMakeup[]` and `religiousMakeup[]` driven by era, ruling culture, size, role, heritage mode, and actual foreign regional neighbors.
   - Upgraded `src/sim/population.js`, `src/sim/factions.js`, `src/sim/search.js`, and `src/ui/inspector.js` so every citizen carries a contextually weighted `cultureId`/`cultureName` (skewed by social class, occupation, and foreign-quarter/extramural clustering), authentic naming from their own culture's naming pack, context-aware `religion` (including garrison *Mithraic Mysteries*, urban diaspora/mystery cults, and provincial syncretism), minority enclave / conquered *Elders' Circle* factions, and full search/inspector display.
+- **Named Cultural Bridges & Structural Details:**
+  - Added `nameBridges()` in `src/sim/naming.js` (called from `src/sim/buildings.js`) with unique cultural names (*Pons*, *Gephyra*, *Pol-e*, *Bridge of*, *Briva*), architectural details (masonry arches vs. oak-pile bays, span, tollhouse, condition), collision-free map labels in `src/ui/viewport.js`, and search/inspector integration.
+- **Phase 5B — Offline Save/Load & Export Suite:**
+  - `src/ui/storage.js` — Compact deterministic `.city.json` save format (`schemaVersion: 1`, < 1 KB), automatic active-session `localStorage` persistence across tab refreshes (`saveActiveSession` / `loadActiveSession`), and offline **Saved Cities Library** backed by IndexedDB with automatic `localStorage` fallback.
+  - `src/ui/export.js` & `viewport.renderToCanvas()` — High-DPI **PNG** (`2400 × 1800`) and crisp zero-DOM **Vector SVG** (`1600 × 1200`) city map exports honoring the active theme (`Clean` / `Parchment` / `Blueprint`) and visible layers with Title Cartouche, 8-Point Compass Rose, and Segmented Scale Bar; plus **Obsidian-ready Markdown GM Notes** (YAML frontmatter, callouts, collapsible GM Secrets, pluralism tables, factions, notables, districts, bridges/gates, regional trade & civic inventory).
+  - Added **Offline Library & Save** / **Export Map & GM Notes** controls and the **Saved Cities Library** modal to `index.html`, `styles/main.css`, and `src/ui/app.js`.
 
 ---
 
@@ -53,8 +59,8 @@
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html` and test switching between **Clean**, **Parchment**, and **Blueprint**, opening the **Map Legend**, and toggling **Contours** / **Routes** / **Grid**.
-2. Execute **Phase 5B — Offline Save/Load & Export Suite**:
-   - Offline Save / Load (`.json` export/import + IndexedDB local city library).
-   - High-DPI **PNG** and crisp **SVG** city map export (honoring the active map theme & visible layers) + **Obsidian-ready Markdown GM Notes** export.
-3. Follow with **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans** (`src/sim/interior.js`) with floor tabs (`Cellar` / `Ground` / `2F+` / `Roof`), aligned stairwells, toggleable 5-ft/1.5 m combat grid, and VTT PNG/SVG export.
+1. Have the user refresh `index.html` and try saving a city to the **Offline Library**, importing/exporting `.city.json`, and downloading **PNG**, **SVG**, and **Obsidian Markdown (`MD`)** exports across themes.
+2. Execute **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans**:
+   - Build headless `src/sim/interior.js` generating deterministic single- and multi-story building floorplans (shared aligned stairwells, floor tabs `Cellar` / `Ground` / `2F+` / `Roof`, cultural archetypes like *domus* atrium/peristyle, inns, temples, watchhouses, workshops, *insulae* tenements, furniture/props, doors & windows).
+   - Add an interactive Floorplan Modal viewer opened from any clicked building with toggleable **5-ft / 1.5 m combat grid**, occupant room placement, and **VTT-ready PNG/SVG export** reusing `CityGen.exporter.triggerDownload`.
+3. Follow with **Phase 6 — Historical Continuity & Forward Era Progression** (`src/sim/continuity.js` + Classical → Medieval → Early Modern → Industrial → Modern).

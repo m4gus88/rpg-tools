@@ -1849,6 +1849,144 @@
 
       ctx.restore();
     }
+
+    /**
+     * Render a clean High-DPI snapshot of the full settlement onto an offscreen canvas
+     * (used by Phase 5B PNG export without disturbing the user's live pan/zoom/selection).
+     */
+    renderToCanvas(targetCanvas, width, height, opts) {
+      const options = opts || {};
+      const prevCtx = this.ctx;
+      const prevW = this._width;
+      const prevH = this._height;
+      const prevDpr = this._dpr;
+      const prevCam = Object.assign({}, this.camera);
+      const prevHover = this._hovered;
+      const prevSel = this._selected;
+      const prevFilter = this.filterState;
+      const prevPerson = this.focusedPersonLinks;
+      const prevFac = this.focusedFaction;
+
+      try {
+        this.ctx = targetCanvas.getContext('2d');
+        this._width = width;
+        this._height = height;
+        this._dpr = 1;
+        this._hovered = null;
+        this._selected = null;
+        this.filterState = null;
+        this.focusedPersonLinks = null;
+        this.focusedFaction = null;
+
+        if (this.terrain && this.layout) {
+          const civic = this.terrain.anchors.civicCenter;
+          this.camera.x = civic.x;
+          this.camera.y = civic.y;
+          const r = Math.max(this.layout.meta.urbanRadius * 1.48, 190);
+          const minDim = Math.min(width, height);
+          this.camera.zoom = CityGen.core.geom.clamp((minDim * 0.43) / r, this.camera.minZoom, this.camera.maxZoom);
+        }
+
+        this.render();
+
+        const ctx = this.ctx;
+        const theme = this.getTheme();
+        const cc = theme.compass;
+        const ff = theme.fontFamily;
+
+        // Crisp export border frame
+        ctx.save();
+        ctx.strokeStyle = theme.mapBorder;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(20, 20, width - 40, height - 40);
+        if (theme.doubleFrame) {
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(27, 27, width - 54, height - 54);
+        }
+
+        // Title Cartouche (top-left)
+        if (options.includeCartouche !== false && this.manifest) {
+          const cityName = (this.buildingData && this.buildingData.settlementName) || this.manifest.meta.seed;
+          const subLine = `${this.manifest.meta.cultureShortName} · ${this.manifest.summary.tierLabel.split(' (')[0]} · Pop. ${Number(this.manifest.summary.population).toLocaleString('en-US')} · ~${Number(this.manifest.meta.ageYears).toLocaleString('en-US')} yrs`;
+          ctx.font = `700 26px ${ff}`;
+          const w1 = ctx.measureText(cityName).width;
+          ctx.font = `500 14px ${ff}`;
+          const w2 = ctx.measureText(subLine).width;
+          const boxW = Math.max(360, Math.max(w1, w2) + 44);
+          const boxH = 78;
+
+          ctx.fillStyle = cc.bg;
+          ctx.strokeStyle = cc.ring;
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(42, 42, boxW, boxH);
+          ctx.strokeRect(42, 42, boxW, boxH);
+
+          ctx.fillStyle = cc.text;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.font = `700 26px ${ff}`;
+          ctx.fillText(cityName, 62, 54);
+          ctx.globalAlpha = 0.84;
+          ctx.font = `500 14px ${ff}`;
+          ctx.fillText(subLine, 62, 90);
+          ctx.globalAlpha = 1;
+        }
+
+        // Alternating Scale Bar (bottom-left)
+        if (options.includeScaleBar !== false) {
+          const niceMeters = [20, 50, 100, 200, 500, 1000, 2000];
+          let chosenM = 100;
+          for (const m of niceMeters) {
+            const px = m * this.camera.zoom;
+            if (px >= 120 && px <= 280) {
+              chosenM = m;
+              break;
+            }
+            if (px < 120) chosenM = m;
+          }
+          const barW = Math.max(110, Math.min(280, Math.round(chosenM * this.camera.zoom)));
+          const segW = barW / 4;
+          const fmtD = (v) => (v >= 1000 ? `${v / 1000} km` : `${v} m`);
+          const bx = 42;
+          const by = height - 92;
+
+          ctx.fillStyle = cc.bg;
+          ctx.strokeStyle = cc.ring;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(bx, by, barW + 38, 48);
+          ctx.strokeRect(bx, by, barW + 38, 48);
+
+          for (let s = 0; s < 4; s++) {
+            ctx.fillStyle = s % 2 === 0 ? cc.text : cc.bg;
+            ctx.strokeStyle = cc.text;
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(bx + 19 + s * segW, by + 12, segW, 9);
+            ctx.strokeRect(bx + 19 + s * segW, by + 12, segW, 9);
+          }
+          ctx.fillStyle = cc.text;
+          ctx.font = `600 12px ${ff}`;
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+          ctx.fillText('0', bx + 19, by + 26);
+          ctx.textAlign = 'center';
+          ctx.fillText(fmtD(chosenM / 2), bx + 19 + barW * 0.5, by + 26);
+          ctx.textAlign = 'right';
+          ctx.fillText(fmtD(chosenM), bx + 19 + barW, by + 26);
+        }
+        ctx.restore();
+      } finally {
+        this.ctx = prevCtx;
+        this._width = prevW;
+        this._height = prevH;
+        this._dpr = prevDpr;
+        this.camera = prevCam;
+        this._hovered = prevHover;
+        this._selected = prevSel;
+        this.filterState = prevFilter;
+        this.focusedPersonLinks = prevPerson;
+        this.focusedFaction = prevFac;
+      }
+    }
   }
 
   CityGen.ui = CityGen.ui || {};

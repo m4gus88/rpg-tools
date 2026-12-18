@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TTRPG City Generator — Offline Cartographic Workbench</title>
-  <link rel="stylesheet" href="styles/main.css?v=0.5a3" />
+  <link rel="stylesheet" href="styles/main.css?v=0.5b2" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
           <span class="brand-mark" aria-hidden="true">❖</span>
           <div>
             <h1 class="brand-title">Civitas Generator</h1>
-            <p class="brand-subtitle">Offline TTRPG City Builder · v0.5a</p>
+            <p class="brand-subtitle">Offline TTRPG City Builder · v0.5b</p>
           </div>
         </div>
       </header>
@@ -118,6 +118,25 @@
             <button type="submit" id="generate-btn" class="btn btn-primary">
               Generate Settlement
             </button>
+          </div>
+
+          <div class="io-card" aria-label="Save, Load and Export">
+            <div class="io-section-label">Offline Library &amp; Save</div>
+            <div class="io-btn-row io-cols-3">
+              <button type="button" id="save-city-btn" class="btn btn-secondary btn-xs" title="Save current city to browser library">Save City</button>
+              <button type="button" id="open-library-btn" class="btn btn-secondary btn-xs" title="Browse saved cities">Library</button>
+              <button type="button" id="import-json-btn" class="btn btn-secondary btn-xs" title="Load a .json city file">Import</button>
+            </div>
+            <input type="file" id="import-json-input" accept=".json,application/json" hidden />
+
+            <div class="io-section-label" style="margin-top:8px">Export Map &amp; GM Notes</div>
+            <div class="io-btn-row io-cols-4">
+              <button type="button" id="export-png-btn" class="btn btn-secondary btn-xs" title="Download High-DPI PNG map (active theme)">PNG</button>
+              <button type="button" id="export-svg-btn" class="btn btn-secondary btn-xs" title="Download crisp Vector SVG map">SVG</button>
+              <button type="button" id="export-md-btn" class="btn btn-secondary btn-xs" title="Download Obsidian-ready Markdown GM Notes">MD</button>
+              <button type="button" id="export-json-btn" class="btn btn-secondary btn-xs" title="Download portable .json save file">JSON</button>
+            </div>
+            <div id="io-status-msg" class="io-status-msg" hidden></div>
           </div>
         </form>
       </div>
@@ -243,25 +262,47 @@
     </aside>
   </div>
 
+  <!-- Offline Saved Cities Library Modal -->
+  <div id="library-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="library-modal-title" hidden>
+    <div class="modal-dialog">
+      <header class="modal-header">
+        <div>
+          <h2 id="library-modal-title" class="panel-title">Saved Cities Library</h2>
+          <p class="panel-subtitle">Stored locally offline in this browser (portable via JSON)</p>
+        </div>
+        <button type="button" id="library-close-btn" class="legend-close-btn" aria-label="Close Library" title="Close">×</button>
+      </header>
+      <div class="modal-actions-bar">
+        <button type="button" id="library-save-current-btn" class="btn btn-primary btn-sm" style="width:auto">Save Current City</button>
+        <button type="button" id="library-import-btn" class="btn btn-secondary btn-sm">Import .json File</button>
+      </div>
+      <div id="library-list" class="modal-body">
+        <p class="empty-state">No saved settlements yet.</p>
+      </div>
+    </div>
+  </div>
+
   <!-- Zero-server classic scripts in deterministic dependency order -->
-  <script defer src="src/core/namespace.js?v=0.5a3"></script>
-  <script defer src="src/core/rng.js?v=0.5a3"></script>
-  <script defer src="src/core/geom.js?v=0.5a3"></script>
-  <script defer src="data/eras/classical.js?v=0.5a3"></script>
-  <script defer src="data/cultures/classical.js?v=0.5a3"></script>
-  <script defer src="data/naming/classical.js?v=0.5a3"></script>
-  <script defer src="src/sim/demographics.js?v=0.5a3"></script>
-  <script defer src="src/sim/region.js?v=0.5a3"></script>
-  <script defer src="src/sim/terrain.js?v=0.5a3"></script>
-  <script defer src="src/sim/layout.js?v=0.5a3"></script>
-  <script defer src="src/sim/naming.js?v=0.5a3"></script>
-  <script defer src="src/sim/buildings.js?v=0.5a3"></script>
-  <script defer src="src/sim/population.js?v=0.5a3"></script>
-  <script defer src="src/sim/factions.js?v=0.5a3"></script>
-  <script defer src="src/sim/search.js?v=0.5a3"></script>
-  <script defer src="src/ui/themes.js?v=0.5a3"></script>
-  <script defer src="src/ui/viewport.js?v=0.5a3"></script>
-  <script defer src="src/ui/inspector.js?v=0.5a3"></script>
-  <script defer src="src/ui/app.js?v=0.5a3"></script>
+  <script defer src="src/core/namespace.js?v=0.5b2"></script>
+  <script defer src="src/core/rng.js?v=0.5b2"></script>
+  <script defer src="src/core/geom.js?v=0.5b2"></script>
+  <script defer src="data/eras/classical.js?v=0.5b2"></script>
+  <script defer src="data/cultures/classical.js?v=0.5b2"></script>
+  <script defer src="data/naming/classical.js?v=0.5b2"></script>
+  <script defer src="src/sim/demographics.js?v=0.5b2"></script>
+  <script defer src="src/sim/region.js?v=0.5b2"></script>
+  <script defer src="src/sim/terrain.js?v=0.5b2"></script>
+  <script defer src="src/sim/layout.js?v=0.5b2"></script>
+  <script defer src="src/sim/naming.js?v=0.5b2"></script>
+  <script defer src="src/sim/buildings.js?v=0.5b2"></script>
+  <script defer src="src/sim/population.js?v=0.5b2"></script>
+  <script defer src="src/sim/factions.js?v=0.5b2"></script>
+  <script defer src="src/sim/search.js?v=0.5b2"></script>
+  <script defer src="src/ui/themes.js?v=0.5b2"></script>
+  <script defer src="src/ui/storage.js?v=0.5b2"></script>
+  <script defer src="src/ui/export.js?v=0.5b2"></script>
+  <script defer src="src/ui/viewport.js?v=0.5b2"></script>
+  <script defer src="src/ui/inspector.js?v=0.5b2"></script>
+  <script defer src="src/ui/app.js?v=0.5b2"></script>
 </body>
 </html>

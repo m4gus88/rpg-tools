@@ -460,6 +460,14 @@
       } catch (_) {
         // ignore storage restrictions on file://
       }
+      if (currentState && CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
+        CityGen.storage.saveActiveSession(
+          CityGen.storage.buildSavePayload(currentState, {
+            themeId: viewport.themeId,
+            layers: viewport.layers
+          })
+        );
+      }
     }
 
     document.querySelectorAll('.theme-switcher [data-theme]').forEach((btn) => {
@@ -504,6 +512,14 @@
         const layer = btn.getAttribute('data-layer');
         const active = viewport.toggleLayer(layer);
         btn.classList.toggle('is-active', active);
+        if (currentState && CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
+          CityGen.storage.saveActiveSession(
+            CityGen.storage.buildSavePayload(currentState, {
+              themeId: viewport.themeId,
+              layers: viewport.layers
+            })
+          );
+        }
       });
     });
 
@@ -590,6 +606,16 @@
         searchClearBtn.hidden = true;
         searchStatusBar.hidden = true;
       }
+
+      // Auto-persist active session to localStorage so refreshing the tab preserves the current city
+      if (CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
+        CityGen.storage.saveActiveSession(
+          CityGen.storage.buildSavePayload(currentState, {
+            themeId: viewport.themeId,
+            layers: viewport.layers
+          })
+        );
+      }
     }
 
     // Wire Search & Filter bar events
@@ -658,6 +684,295 @@
       generateAndRender();
     });
 
+    // --- Phase 5B: Offline Save, Local Library, JSON Import & PNG/SVG/MD/JSON Export ---
+    const saveCityBtn = document.getElementById('save-city-btn');
+    const openLibraryBtn = document.getElementById('open-library-btn');
+    const importJsonBtn = document.getElementById('import-json-btn');
+    const importJsonInput = document.getElementById('import-json-input');
+    const exportPngBtn = document.getElementById('export-png-btn');
+    const exportSvgBtn = document.getElementById('export-svg-btn');
+    const exportMdBtn = document.getElementById('export-md-btn');
+    const exportJsonBtn = document.getElementById('export-json-btn');
+    const ioStatusMsg = document.getElementById('io-status-msg');
+
+    const libraryModal = document.getElementById('library-modal');
+    const libraryCloseBtn = document.getElementById('library-close-btn');
+    const librarySaveCurrentBtn = document.getElementById('library-save-current-btn');
+    const libraryImportBtn = document.getElementById('library-import-btn');
+    const libraryListEl = document.getElementById('library-list');
+
+    let ioStatusTimer = null;
+    function showIoStatus(msg, isError) {
+      if (!ioStatusMsg) return;
+      ioStatusMsg.hidden = false;
+      ioStatusMsg.classList.toggle('is-error', Boolean(isError));
+      ioStatusMsg.textContent = msg;
+      if (ioStatusTimer) clearTimeout(ioStatusTimer);
+      ioStatusTimer = setTimeout(() => {
+        ioStatusMsg.hidden = true;
+      }, 4200);
+    }
+
+    function escapeHtmlLocal(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function refreshLibraryCount() {
+      if (!openLibraryBtn || !CityGen.storage) return;
+      try {
+        const list = await CityGen.storage.listSavedCities();
+        openLibraryBtn.textContent = list.length > 0 ? `Library (${list.length})` : 'Library';
+      } catch (_) {
+        openLibraryBtn.textContent = 'Library';
+      }
+    }
+
+    function applyLoadedPayload(payload, opts) {
+      const p = payload.params;
+      seedInput.value = p.seed;
+      if (CityGen.getEra(p.eraId)) {
+        eraSelect.value = p.eraId;
+        syncCulturesForEra();
+      }
+      if (Array.from(cultureSelect.options).some((o) => o.value === p.cultureId)) {
+        cultureSelect.value = p.cultureId;
+      }
+      if (Array.from(ageSelect.options).some((o) => o.value === p.settlementAge)) {
+        ageSelect.value = p.settlementAge;
+      }
+      if (heritageSelect && Array.from(heritageSelect.options).some((o) => o.value === p.heritage)) {
+        heritageSelect.value = p.heritage;
+      }
+      popInput.value = String(p.targetPopulation);
+      popSlider.value = String(popToSlider(p.targetPopulation));
+
+      const featSet = new Set(p.terrainFeatures || []);
+      terrainGrid.querySelectorAll('input[name="terrain"]').forEach((cb) => {
+        cb.checked = featSet.has(cb.value);
+        const chip = cb.closest('.terrain-chip');
+        if (chip) chip.classList.toggle('is-checked', cb.checked);
+      });
+
+      if (Array.from(roleSelect.options).some((o) => o.value === p.role)) {
+        roleSelect.value = p.role;
+      }
+
+      if (payload.view) {
+        if (payload.view.themeId) {
+          applyMapTheme(payload.view.themeId);
+        }
+        if (payload.view.layers && typeof payload.view.layers === 'object') {
+          Object.keys(payload.view.layers).forEach((k) => {
+            if (viewport.layers[k] !== undefined) {
+              viewport.layers[k] = Boolean(payload.view.layers[k]);
+            }
+          });
+          document.querySelectorAll('.viewport-layers [data-layer]').forEach((btn) => {
+            const k = btn.getAttribute('data-layer');
+            if (viewport.layers[k] !== undefined) {
+              btn.classList.toggle('is-active', viewport.layers[k]);
+            }
+          });
+        }
+      }
+
+      generateAndRender();
+      if (!opts || !opts.silent) {
+        showIoStatus(`Loaded "${payload.name}" (${p.seed}).`);
+      }
+    }
+
+    async function renderLibraryModal() {
+      if (!libraryListEl || !CityGen.storage) return;
+      const list = await CityGen.storage.listSavedCities();
+      if (list.length === 0) {
+        libraryListEl.innerHTML =
+          '<p class="empty-state">No saved settlements yet. Click "Save Current City" or import a .json file.</p>';
+        return;
+      }
+      libraryListEl.innerHTML = list
+        .map((entry) => {
+          const sum = entry.summary || {};
+          const p = entry.params || {};
+          const popTxt = sum.population ? Number(sum.population).toLocaleString('en-US') : Number(p.targetPopulation || 0).toLocaleString('en-US');
+          const dateTxt = entry.savedAt ? new Date(entry.savedAt).toLocaleDateString() : '';
+          return `
+            <div class="library-item">
+              <div class="library-item-info">
+                <div class="library-item-title">${escapeHtmlLocal(entry.name || p.seed)}</div>
+                <div class="library-item-meta">
+                  ${escapeHtmlLocal(sum.cultureShortName || p.cultureId || '')} · Pop. ${popTxt} · Seed <span class="mono">${escapeHtmlLocal(p.seed || '')}</span>${dateTxt ? ` · Saved ${escapeHtmlLocal(dateTxt)}` : ''}
+                </div>
+              </div>
+              <div class="library-item-actions">
+                <button type="button" class="btn btn-primary btn-xs" style="width:auto" data-lib-load="${escapeHtmlLocal(entry.id)}">Load</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-lib-json="${escapeHtmlLocal(entry.id)}" title="Download portable .json">JSON</button>
+                <button type="button" class="btn btn-danger-ghost btn-xs" data-lib-del="${escapeHtmlLocal(entry.id)}" title="Delete from browser library">Del</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const byId = new Map(list.map((e) => [e.id, e]));
+      libraryListEl.querySelectorAll('[data-lib-load]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = byId.get(btn.getAttribute('data-lib-load'));
+          if (item) {
+            applyLoadedPayload(item);
+            if (libraryModal) libraryModal.hidden = true;
+          }
+        });
+      });
+      libraryListEl.querySelectorAll('[data-lib-json]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = byId.get(btn.getAttribute('data-lib-json'));
+          if (item && CityGen.exporter) {
+            const fname = `${CityGen.exporter.slugify(item.name)}.city.json`;
+            CityGen.exporter.triggerDownload(fname, JSON.stringify(item, null, 2), 'application/json');
+            showIoStatus(`Downloaded ${fname}`);
+          }
+        });
+      });
+      libraryListEl.querySelectorAll('[data-lib-del]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await CityGen.storage.deleteCityFromLibrary(btn.getAttribute('data-lib-del'));
+          await refreshLibraryCount();
+          await renderLibraryModal();
+        });
+      });
+    }
+
+    async function handleSaveCurrent() {
+      if (!currentState || !CityGen.storage) return;
+      try {
+        const payload = CityGen.storage.buildSavePayload(currentState, {
+          themeId: viewport.themeId,
+          layers: viewport.layers
+        });
+        await CityGen.storage.saveCityToLibrary(payload);
+        await refreshLibraryCount();
+        if (libraryModal && !libraryModal.hidden) {
+          await renderLibraryModal();
+        }
+        showIoStatus(`Saved "${payload.name}" to offline library.`);
+      } catch (err) {
+        showIoStatus(`Save failed: ${err.message}`, true);
+      }
+    }
+
+    if (saveCityBtn) saveCityBtn.addEventListener('click', handleSaveCurrent);
+    if (librarySaveCurrentBtn) librarySaveCurrentBtn.addEventListener('click', handleSaveCurrent);
+
+    if (openLibraryBtn) {
+      openLibraryBtn.addEventListener('click', async () => {
+        if (!libraryModal) return;
+        libraryModal.hidden = false;
+        await renderLibraryModal();
+      });
+    }
+    if (libraryCloseBtn) {
+      libraryCloseBtn.addEventListener('click', () => {
+        if (libraryModal) libraryModal.hidden = true;
+      });
+    }
+    if (libraryModal) {
+      libraryModal.addEventListener('click', (e) => {
+        if (e.target === libraryModal) libraryModal.hidden = true;
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !libraryModal.hidden) libraryModal.hidden = true;
+      });
+    }
+
+    function triggerImportPicker() {
+      if (importJsonInput) {
+        importJsonInput.value = '';
+        importJsonInput.click();
+      }
+    }
+    if (importJsonBtn) importJsonBtn.addEventListener('click', triggerImportPicker);
+    if (libraryImportBtn) libraryImportBtn.addEventListener('click', triggerImportPicker);
+
+    if (importJsonInput) {
+      importJsonInput.addEventListener('change', () => {
+        const file = importJsonInput.files && importJsonInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ''));
+            const check = CityGen.storage.validateSavePayload(parsed);
+            if (!check.ok) {
+              showIoStatus(check.error, true);
+              return;
+            }
+            applyLoadedPayload(check.payload);
+            await CityGen.storage.saveCityToLibrary(check.payload);
+            await refreshLibraryCount();
+            if (libraryModal && !libraryModal.hidden) {
+              libraryModal.hidden = true;
+            }
+          } catch (err) {
+            showIoStatus(`Invalid JSON file: ${err.message}`, true);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    if (exportPngBtn) {
+      exportPngBtn.addEventListener('click', () => {
+        if (!currentState || !CityGen.exporter) return;
+        const fname = CityGen.exporter.exportMapPNG(viewport, currentState, { width: 2400, height: 1800 });
+        showIoStatus(`Exported High-DPI PNG (${fname}).`);
+      });
+    }
+
+    if (exportSvgBtn) {
+      exportSvgBtn.addEventListener('click', () => {
+        if (!currentState || !CityGen.exporter) return;
+        const svg = CityGen.exporter.generateMapSVG(currentState, {
+          themeId: viewport.themeId,
+          layers: viewport.layers
+        });
+        const cityName = (currentState.buildingData && currentState.buildingData.settlementName) || currentState.manifest.meta.seed;
+        const fname = `${CityGen.exporter.slugify(cityName)}-${viewport.themeId}.svg`;
+        CityGen.exporter.triggerDownload(fname, svg, 'image/svg+xml;charset=utf-8');
+        showIoStatus(`Exported Vector SVG (${fname}).`);
+      });
+    }
+
+    if (exportMdBtn) {
+      exportMdBtn.addEventListener('click', () => {
+        if (!currentState || !CityGen.exporter) return;
+        const md = CityGen.exporter.generateMarkdownNotes(currentState);
+        const cityName = (currentState.buildingData && currentState.buildingData.settlementName) || currentState.manifest.meta.seed;
+        const fname = `${CityGen.exporter.slugify(cityName)}-gm-notes.md`;
+        CityGen.exporter.triggerDownload(fname, md, 'text/markdown;charset=utf-8');
+        showIoStatus(`Exported Obsidian Markdown (${fname}).`);
+      });
+    }
+
+    if (exportJsonBtn) {
+      exportJsonBtn.addEventListener('click', () => {
+        if (!currentState || !CityGen.storage || !CityGen.exporter) return;
+        const payload = CityGen.storage.buildSavePayload(currentState, {
+          themeId: viewport.themeId,
+          layers: viewport.layers
+        });
+        const fname = `${CityGen.exporter.slugify(payload.name)}.city.json`;
+        CityGen.exporter.triggerDownload(fname, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+        showIoStatus(`Exported portable save (${fname}).`);
+      });
+    }
+
+    refreshLibraryCount();
+
     selfTestBtn.addEventListener('click', () => {
       const results = runBrowserSelfTest();
       const allPassed = results.every((r) => r.pass);
@@ -668,7 +983,12 @@
         .join('\n');
     });
 
-    generateAndRender();
+    const restoredSession = CityGen.storage && CityGen.storage.loadActiveSession();
+    if (restoredSession) {
+      applyLoadedPayload(restoredSession, { silent: true });
+    } else {
+      generateAndRender();
+    }
   }
 
   if (document.readyState === 'loading') {

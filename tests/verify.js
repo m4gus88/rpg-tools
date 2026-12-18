@@ -26,6 +26,8 @@ require('../src/sim/population.js');
 require('../src/sim/factions.js');
 require('../src/sim/search.js');
 require('../src/ui/themes.js');
+require('../src/ui/storage.js');
+require('../src/ui/export.js');
 
 const CityGen = globalThis.CityGen;
 const { createRNG, hashSeed } = CityGen.core;
@@ -1297,6 +1299,83 @@ test('Cultural & religious pluralism scales realistically across Homeland, Cross
 
   console.log(
     `  [PLURALISM] Conquered Roman/${conqR.pluralism.substrateCultureName}: Patricians ${(romanPatricianRate * 100).toFixed(0)}% Roman vs Plebeians ${(romanPlebeianRate * 100).toFixed(0)}% Roman | ${synSearch.matchedPeople.length} syncretic citizens | Bridges: ${Array.from(brNames).join(', ')}`
+  );
+});
+
+console.log('\n=== Phase 5B: Offline Save/Load & Export Suite (JSON, SVG, Markdown) ===');
+
+test('Portable JSON save round-trip reproduces identical city and validates malformed inputs', () => {
+  const params = {
+    seed: 'EXPORT-TEST-99',
+    eraId: 'classical',
+    cultureId: 'greek',
+    settlementAge: 'ancient',
+    heritage: 'crossroads',
+    targetPopulation: 4200,
+    terrainFeatures: ['seashore', 'river', 'hills'],
+    role: 'port'
+  };
+  const m1 = generateDemographics(params);
+  const r1 = generateRegionalContext(m1);
+  const t1 = generateTerrain({ seed: params.seed, terrainFeatures: params.terrainFeatures, referenceRadiusMeters: 290 });
+  const l1 = generateLayout({ manifest: m1, terrain: t1, region: r1 });
+  const b1 = generateBuildings({ manifest: m1, terrain: t1, layout: l1 });
+  const g1 = generateGeographyLabels(t1, m1);
+  const p1 = generatePopulation({ manifest: m1, layout: l1, region: r1, buildingData: b1 });
+  const f1 = generateFactions({ manifest: m1, layout: l1, region: r1, buildingData: b1, populationData: p1 });
+  const scene1 = { manifest: m1, region: r1, terrain: t1, layout: l1, buildingData: b1, geoLabels: g1, populationData: p1, factionData: f1 };
+
+  const payload = CityGen.storage.buildSavePayload(scene1, { themeId: 'parchment', layers: { grid: true } });
+  const jsonText = JSON.stringify(payload);
+  assert.ok(jsonText.length < 4000, `Compact JSON save should be lightweight, got ${jsonText.length} bytes`);
+
+  const validated = CityGen.storage.validateSavePayload(JSON.parse(jsonText));
+  assert.strictEqual(validated.ok, true);
+  assert.strictEqual(validated.payload.view.themeId, 'parchment');
+  assert.strictEqual(validated.payload.params.heritage, 'crossroads');
+
+  // Re-generate from imported params -> bit-for-bit identical settlement
+  const m2 = generateDemographics(validated.payload.params);
+  assert.deepStrictEqual(m1, m2, 'Re-generated manifest from JSON save must match bit-for-bit');
+
+  // Reject invalid JSON payloads safely
+  assert.strictEqual(CityGen.storage.validateSavePayload(null).ok, false);
+  assert.strictEqual(CityGen.storage.validateSavePayload({ params: {} }).ok, false);
+
+  // Verify localStorage active session auto-persistence round-trip
+  const memStore = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => memStore.set(k, String(v))
+  };
+  assert.strictEqual(CityGen.storage.saveActiveSession(payload), true);
+  const restored = CityGen.storage.loadActiveSession();
+  assert.ok(restored && restored.params.seed === 'EXPORT-TEST-99' && restored.view.themeId === 'parchment');
+  delete globalThis.localStorage;
+
+  // Vector SVG export across all 3 themes
+  for (const themeId of ['clean', 'parchment', 'blueprint']) {
+    const svg = CityGen.exporter.generateMapSVG(scene1, { themeId });
+    assert.ok(svg.startsWith('<?xml') && svg.includes('<svg ') && svg.trim().endsWith('</svg>'), `SVG (${themeId}) must be valid XML`);
+    assert.ok(svg.includes('<g id="buildings"'), `SVG (${themeId}) must include buildings group`);
+    assert.ok(svg.includes('<g id="compass-rose"'), `SVG (${themeId}) must include compass rose`);
+    assert.ok(svg.includes('<g id="scale-bar"'), `SVG (${themeId}) must include scale bar`);
+    assert.ok(svg.includes(b1.settlementName), `SVG (${themeId}) must include settlement title`);
+  }
+
+  // Obsidian-ready Markdown GM Notes export
+  const md = CityGen.exporter.generateMarkdownNotes(scene1);
+  assert.ok(md.startsWith('---\n'), 'Markdown export must start with Obsidian YAML frontmatter');
+  assert.ok(md.includes(`# ${b1.settlementName}`), 'Markdown must contain settlement heading');
+  assert.ok(md.includes('## Cultural & Religious Composition'), 'Markdown must include pluralism section');
+  assert.ok(md.includes('## Factions, Guilds & Gangs'), 'Markdown must include factions section');
+  assert.ok(md.includes('> [!warning]- GM Secret'), 'Markdown must include collapsible Obsidian GM Secrets');
+  assert.ok(md.includes('## Notable Citizens & Leadership'), 'Markdown must include notables section');
+  assert.ok(md.includes('## Regional Trade & Neighboring Settlements'), 'Markdown must include regional trade section');
+  assert.ok(md.includes('## Civic & Economic Inventory'), 'Markdown must include inventory table');
+
+  console.log(
+    `  [EXPORT-5B] "${b1.settlementName}": JSON ${(jsonText.length / 1024).toFixed(1)} KB | SVG ${(CityGen.exporter.generateMapSVG(scene1, { themeId: 'parchment' }).length / 1024).toFixed(1)} KB | MD ${(md.length / 1024).toFixed(1)} KB`
   );
 });
 

@@ -108,8 +108,8 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 - [x] Upgraded 8-point cartographic compass rose, segmented alternating scale bar, collapsible theme-synced **Map Legend**, and expanded layer toggles (**Contours**, **Routes**, **Streets**, **Gates**, **Geo**, **Grid**).
 
 ### Phase 5B — Offline Save/Load & Export Suite
-- [ ] Full offline Save / Load (`.json` export/import + IndexedDB local city library to save, browse, reopen, and delete settlements).
-- [ ] High-DPI **PNG** and crisp **SVG** city map export (honoring the active map theme & visible layers) plus **Obsidian-ready Markdown GM Notes** export (census, factions, notables, districts, regional trade & hooks).
+- [x] Full offline Save / Load (`.json` export/import + IndexedDB local city library to save, browse, reopen, and delete settlements).
+- [x] High-DPI **PNG** and crisp **SVG** city map export (honoring the active map theme & visible layers) plus **Obsidian-ready Markdown GM Notes** export (census, factions, notables, districts, regional trade & hooks).
 
 ### Phase 5C — Multi-Story Tactical Building & Landmark Floorplans
 - [ ] On-demand **Tactical Building & Landmark Floorplans** (`src/sim/interior.js`): deterministic single- and multi-story interior floorplans (shared stairwells, floor tabs `Cellar` / `Ground` / `2F+` / `Roof`, cultural archetypes, room furnishings, toggleable 5-ft/1.5 m combat grid, and VTT-ready PNG/SVG export).
