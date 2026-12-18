@@ -25,6 +25,7 @@ require('../src/sim/buildings.js');
 require('../src/sim/population.js');
 require('../src/sim/factions.js');
 require('../src/sim/search.js');
+require('../src/ui/themes.js');
 
 const CityGen = globalThis.CityGen;
 const { createRNG, hashSeed } = CityGen.core;
@@ -1160,6 +1161,30 @@ test('Factions, guilds, cults, military orders & underworld gangs generate deter
   console.log(
     `  [FACTIONS] 6k Roman Port: ${f1.factions.length} groups (${Array.from(types).join(', ')})`
   );
+});
+
+console.log('\n=== Phase 5A: Cartographic Map Themes ===');
+
+test('All 3 map themes (clean, parchment, blueprint) register with complete palettes and legend items', () => {
+  const themes = CityGen.ui.listMapThemes();
+  assert.strictEqual(themes.length, 3, 'Expected 3 registered map themes');
+  const ids = themes.map((t) => t.id).sort();
+  assert.deepStrictEqual(ids, ['blueprint', 'clean', 'parchment']);
+
+  const requiredBuildingCats = ['residential', 'civic', 'religious', 'military', 'infrastructure', 'trade', 'hospitality', 'food', 'craft', 'maritime', 'extractive'];
+  const requiredZones = ['forum', 'acropolis', 'harbor', 'patrician', 'artisan', 'residential', 'extramural'];
+
+  for (const th of themes) {
+    assert.ok(th.backdrop && th.fontFamily && th.terrain && th.compass && th.walls && th.landmarks && th.labels, `Theme ${th.id} missing core sections`);
+    for (const cat of requiredBuildingCats) {
+      assert.ok(th.buildings[cat] && th.buildings[cat].fill && th.buildings[cat].stroke, `Theme ${th.id} missing building category "${cat}"`);
+    }
+    for (const z of requiredZones) {
+      assert.ok(th.districtFills[z], `Theme ${th.id} missing district zone "${z}"`);
+    }
+  }
+  assert.strictEqual(CityGen.ui.getMapTheme('nonexistent').id, 'clean', 'Unknown theme should fall back cleanly to "clean"');
+  assert.ok(CityGen.ui.LEGEND_BUILDING_ITEMS.length >= 8, 'Legend should define building category items');
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

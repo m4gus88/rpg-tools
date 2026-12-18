@@ -349,6 +349,7 @@
         coordReadout: document.getElementById('coord-readout'),
         zoomReadout: document.getElementById('zoom-readout'),
         scaleBarLine: document.getElementById('scale-bar-line'),
+        scaleBarMid: document.getElementById('scale-bar-mid'),
         scaleBarLabel: document.getElementById('scale-bar-label'),
         hoverReadout: document.getElementById('hover-readout')
       },
@@ -363,6 +364,126 @@
         }
       }
     );
+
+    const viewportPane = document.querySelector('.viewport-pane');
+    const legendEl = document.getElementById('map-legend');
+    const legendTitleEl = document.getElementById('map-legend-title');
+    const legendBodyEl = document.getElementById('map-legend-body');
+    const legendToggleBtn = document.getElementById('legend-toggle-btn');
+    const legendCloseBtn = document.getElementById('legend-close-btn');
+
+    function renderMapLegend(theme) {
+      if (!legendBodyEl || !theme) return;
+      if (legendTitleEl) {
+        legendTitleEl.textContent = `Legend · ${theme.fullName}`;
+      }
+      const buildingRows = (CityGen.ui.LEGEND_BUILDING_ITEMS || [])
+        .map((item) => {
+          const pal = theme.buildings[item.id] || theme.buildings.residential;
+          return `
+            <div class="legend-item">
+              <span class="legend-swatch" style="background:${pal.fill};border-color:${pal.stroke}"></span>
+              <span>${item.label}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      legendBodyEl.innerHTML = `
+        <div>
+          <div class="legend-section-label">Structures</div>
+          <div class="legend-grid">${buildingRows}</div>
+        </div>
+        <div>
+          <div class="legend-section-label">Defenses &amp; Ways</div>
+          <div class="legend-grid">
+            <div class="legend-item">
+              <span class="legend-line-swatch" style="border-top-color:${theme.walls.stone}"></span>
+              <span>Curtain Wall &amp; Towers</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-swatch" style="background:${theme.walls.gateFill};border-color:${theme.walls.gateStroke}"></span>
+              <span>Fortified Gatehouse</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-line-swatch" style="border-top-color:${theme.roads.arterial.casingColor}"></span>
+              <span>Arterial / Highway</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-line-swatch is-dashed" style="border-top-color:${theme.seaLane}"></span>
+              <span>Maritime Sea Lane</span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="legend-section-label">Civic Landmarks</div>
+          <div class="legend-grid">
+            <div class="legend-item">
+              <span class="legend-swatch" style="background:${theme.landmarks.civicFill};border-color:${theme.landmarks.civicStroke}"></span>
+              <span>Forum / Agora Plaza</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-swatch" style="background:${theme.landmarks.citadelFill};border-color:${theme.landmarks.citadelStroke}"></span>
+              <span>Citadel / Acropolis</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-swatch" style="background:${theme.landmarks.necropolisFill};border-color:${theme.landmarks.necropolisStroke}"></span>
+              <span>Necropolis / Cemetery</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function applyMapTheme(themeId) {
+      const theme = viewport.setTheme(themeId);
+      if (viewportPane) {
+        viewportPane.classList.remove('theme-clean', 'theme-parchment', 'theme-blueprint');
+        viewportPane.classList.add(`theme-${theme.id}`);
+      }
+      document.querySelectorAll('.theme-switcher [data-theme]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-theme') === theme.id);
+      });
+      renderMapLegend(theme);
+      try {
+        localStorage.setItem('citygen_map_theme', theme.id);
+      } catch (_) {
+        // ignore storage restrictions on file://
+      }
+    }
+
+    document.querySelectorAll('.theme-switcher [data-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyMapTheme(btn.getAttribute('data-theme'));
+      });
+    });
+
+    function setLegendOpen(isOpen) {
+      if (!legendEl) return;
+      legendEl.hidden = !isOpen;
+      if (legendToggleBtn) legendToggleBtn.classList.toggle('is-active', isOpen);
+    }
+
+    if (legendToggleBtn) {
+      legendToggleBtn.addEventListener('click', () => {
+        setLegendOpen(Boolean(legendEl && legendEl.hidden));
+      });
+    }
+    if (legendCloseBtn) {
+      legendCloseBtn.addEventListener('click', () => setLegendOpen(false));
+    }
+
+    // Restore saved map theme if available (defaults to 'clean')
+    let initialTheme = 'clean';
+    try {
+      const saved = localStorage.getItem('citygen_map_theme');
+      if (saved && CityGen.ui.MAP_THEMES && CityGen.ui.MAP_THEMES[saved]) {
+        initialTheme = saved;
+      }
+    } catch (_) {
+      // ignore
+    }
+    applyMapTheme(initialTheme);
 
     document.getElementById('zoom-in-btn').addEventListener('click', () => viewport.zoomBy(1.3));
     document.getElementById('zoom-out-btn').addEventListener('click', () => viewport.zoomBy(1 / 1.3));

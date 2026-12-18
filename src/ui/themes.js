@@ -1,0 +1,465 @@
+/**
+ * Cartographic Map Themes Registry (Phase 5A).
+ * Pure data + helpers with zero DOM dependencies so both the interactive
+ * Canvas Viewport and future SVG/PNG exporters share identical palettes.
+ */
+(function (CityGen) {
+  'use strict';
+
+  const MAP_THEMES = {
+    clean: {
+      id: 'clean',
+      label: 'Clean',
+      fullName: 'Clean Architectural',
+      isDark: false,
+      backdrop: '#e7e5dd',
+      vignetteColor: null,
+      doubleFrame: false,
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      serifHeadings: false,
+      terrain: {
+        deepWater: [180, 212, 228],
+        shallowWater: [207, 229, 240],
+        lowLand: [244, 242, 233],
+        midLand: [233, 230, 215],
+        highHill: [218, 214, 198],
+        mountain: [202, 201, 195],
+        peak: [232, 232, 229],
+        desertLow: [242, 232, 208],
+        desertMid: [232, 214, 179],
+        desertHigh: [216, 192, 152],
+        forestTint: [205, 220, 196],
+        marshTint: [202, 220, 212],
+        hillshadeStrength: 0.55,
+        hillshadeClamp: 14,
+        paperGrain: 0
+      },
+      contourMajor: 'rgba(100, 92, 76, 0.25)',
+      contourMinor: 'rgba(100, 92, 76, 0.14)',
+      shoreline: '#5f94ae',
+      shoreRipple: null,
+      riverBank: '#6296b0',
+      riverFill: '#c4dfec',
+      mapBorder: 'rgba(100, 116, 139, 0.35)',
+      districtFills: {
+        forum: 'rgba(180, 83, 9, 0.11)',
+        acropolis: 'rgba(15, 118, 110, 0.13)',
+        harbor: 'rgba(3, 105, 161, 0.10)',
+        patrician: 'rgba(109, 40, 217, 0.08)',
+        artisan: 'rgba(194, 65, 12, 0.08)',
+        residential: 'rgba(100, 116, 139, 0.07)',
+        extramural: 'rgba(101, 163, 13, 0.07)'
+      },
+      districtStroke: 'rgba(100, 116, 139, 0.28)',
+      districtHoverStroke: 'rgba(154, 52, 18, 0.65)',
+      districtSelectedStroke: '#9a3412',
+      seaLane: '#0369a1',
+      roads: {
+        lane: { casing: 3.4, fill: 1.9, casingColor: 'rgba(100,116,139,0.42)', fillColor: '#fcfbf8' },
+        secondary: { casing: 5.4, fill: 3.3, casingColor: 'rgba(71,85,105,0.55)', fillColor: '#ffffff' },
+        arterial: { casing: 8.0, fill: 5.2, casingColor: 'rgba(124,45,18,0.58)', fillColor: '#fffbf5' },
+        highway: { casing: 9.2, fill: 6.0, casingColor: 'rgba(120,53,15,0.62)', fillColor: '#fef9ef' }
+      },
+      roadHighlightHalo: 'rgba(234, 88, 12, 0.32)',
+      roadHighlightStroke: '#ea580c',
+      roadSelectedStroke: '#c2410c',
+      bridgeCasing: '#334155',
+      bridgeFill: '#f8fafc',
+      bridgeSelected: '#9a3412',
+      buildings: {
+        residential: { fill: '#ddd6c8', stroke: '#8c8375' },
+        civic: { fill: '#e6a076', stroke: '#9a3412' },
+        religious: { fill: '#cf7c5b', stroke: '#7c2d12' },
+        military: { fill: '#94a3b8', stroke: '#334155' },
+        infrastructure: { fill: '#7cb5ad', stroke: '#0f766e' },
+        trade: { fill: '#e4bc73', stroke: '#92400e' },
+        hospitality: { fill: '#dfa08c', stroke: '#9a3412' },
+        food: { fill: '#d9bf90', stroke: '#7c5d29' },
+        craft: { fill: '#d3b286', stroke: '#785028' },
+        maritime: { fill: '#8db9d1', stroke: '#0369a1' },
+        extractive: { fill: '#baa994', stroke: '#5c4d3c' }
+      },
+      courtyardFill: '#f5f3ec',
+      ovalInnerFill: '#f3f1e8',
+      dimBuildingFill: 'rgba(195, 200, 206, 0.36)',
+      dimBuildingStroke: 'rgba(148, 163, 184, 0.42)',
+      matchBuildingFill: '#ea580c',
+      matchBuildingStroke: '#7c2d12',
+      matchBuildingSelectedFill: '#c2410c',
+      matchBuildingHalo: 'rgba(234, 88, 12, 0.25)',
+      selectedBuildingFill: '#f97316',
+      hoverBuildingFill: '#fb923c',
+      selectedBuildingStroke: '#7c2d12',
+      walls: {
+        outer: '#64748b',
+        pomerium: 'rgba(100, 116, 139, 0.65)',
+        palisade: '#92400e',
+        stone: '#1e293b',
+        celtic: '#78350f',
+        shadow: 'rgba(15, 23, 42, 0.16)',
+        gateFill: '#9a3412',
+        gateStroke: '#ffffff',
+        highlight: '#ea580c',
+        selected: '#c2410c'
+      },
+      landmarks: {
+        civicFill: '#fbf7ef',
+        civicStroke: '#9a3412',
+        citadelFill: 'rgba(15, 118, 110, 0.14)',
+        citadelStroke: '#0f766e',
+        harborStroke: '#0369a1',
+        necropolisFill: 'rgba(100, 116, 139, 0.16)',
+        necropolisStroke: '#64748b'
+      },
+      labels: {
+        halo: 'rgba(255, 255, 255, 0.94)',
+        districtHalo: 'rgba(255, 255, 255, 0.88)',
+        landmarkCivic: '#9a3412',
+        landmarkCitadel: '#0f766e',
+        landmarkHarbor: '#0369a1',
+        landmarkNecropolis: '#475569',
+        gate: '#9a3412',
+        district: 'rgba(51, 65, 85, 0.88)',
+        districtSelected: '#9a3412',
+        streetArterial: '#334155',
+        streetSecondary: '#64748b',
+        streetMatched: '#c2410c',
+        seaRoute: '#0369a1',
+        landRoute: '#475569',
+        geo: {
+          water: { color: '#1d5f83', halo: 'rgba(235, 245, 250, 0.9)' },
+          relief: { color: '#57534e', halo: 'rgba(248, 246, 240, 0.9)' },
+          forest: { color: '#3f6212', halo: 'rgba(244, 247, 238, 0.9)' },
+          marsh: { color: '#0f766e', halo: 'rgba(240, 248, 246, 0.9)' },
+          desert: { color: '#92400e', halo: 'rgba(248, 242, 228, 0.9)' },
+          plains: { color: '#64748b', halo: 'rgba(248, 247, 242, 0.9)' }
+        }
+      },
+      gridMajor: 'rgba(71, 85, 105, 0.22)',
+      gridMinor: 'rgba(71, 85, 105, 0.10)',
+      compass: {
+        bg: 'rgba(255, 255, 255, 0.92)',
+        ring: '#94a3b8',
+        innerRing: '#cbd5e1',
+        northFill: '#9a3412',
+        darkPoint: '#334155',
+        lightPoint: '#e2e8f0',
+        minorPoint: '#94a3b8',
+        text: '#1e293b',
+        northText: '#9a3412'
+      }
+    },
+
+    parchment: {
+      id: 'parchment',
+      label: 'Parchment',
+      fullName: 'Aged Parchment',
+      isDark: false,
+      backdrop: '#d6c4a1',
+      vignetteColor: 'rgba(78, 52, 24, 0.24)',
+      doubleFrame: true,
+      fontFamily: 'Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif',
+      serifHeadings: true,
+      terrain: {
+        deepWater: [148, 162, 152],
+        shallowWater: [179, 190, 178],
+        lowLand: [236, 223, 194],
+        midLand: [224, 207, 174],
+        highHill: [206, 186, 150],
+        mountain: [184, 165, 134],
+        peak: [221, 208, 183],
+        desertLow: [235, 217, 179],
+        desertMid: [220, 196, 151],
+        desertHigh: [199, 170, 124],
+        forestTint: [183, 191, 152],
+        marshTint: [173, 186, 167],
+        hillshadeStrength: 0.72,
+        hillshadeClamp: 18,
+        paperGrain: 7
+      },
+      contourMajor: 'rgba(92, 64, 38, 0.34)',
+      contourMinor: 'rgba(92, 64, 38, 0.18)',
+      shoreline: '#594633',
+      shoreRipple: 'rgba(92, 74, 52, 0.26)',
+      riverBank: '#63503b',
+      riverFill: '#b5c2b6',
+      mapBorder: 'rgba(84, 58, 34, 0.62)',
+      districtFills: {
+        forum: 'rgba(154, 74, 24, 0.12)',
+        acropolis: 'rgba(85, 107, 84, 0.14)',
+        harbor: 'rgba(72, 104, 112, 0.12)',
+        patrician: 'rgba(128, 60, 72, 0.10)',
+        artisan: 'rgba(156, 86, 36, 0.10)',
+        residential: 'rgba(116, 94, 68, 0.08)',
+        extramural: 'rgba(104, 118, 64, 0.09)'
+      },
+      districtStroke: 'rgba(98, 72, 44, 0.36)',
+      districtHoverStroke: 'rgba(146, 52, 20, 0.78)',
+      districtSelectedStroke: '#7c2d12',
+      seaLane: '#4a5f63',
+      roads: {
+        lane: { casing: 3.2, fill: 1.8, casingColor: 'rgba(92, 68, 44, 0.48)', fillColor: '#efe2c7' },
+        secondary: { casing: 5.2, fill: 3.1, casingColor: 'rgba(78, 56, 35, 0.62)', fillColor: '#f5ead3' },
+        arterial: { casing: 7.8, fill: 5.0, casingColor: 'rgba(96, 46, 20, 0.72)', fillColor: '#f8eed9' },
+        highway: { casing: 9.0, fill: 5.8, casingColor: 'rgba(86, 40, 16, 0.76)', fillColor: '#f7ebcf' }
+      },
+      roadHighlightHalo: 'rgba(180, 62, 18, 0.34)',
+      roadHighlightStroke: '#b43e12',
+      roadSelectedStroke: '#8c280b',
+      bridgeCasing: '#4a3524',
+      bridgeFill: '#f3e5c8',
+      bridgeSelected: '#9a3412',
+      buildings: {
+        residential: { fill: '#cdb895', stroke: '#6c5439' },
+        civic: { fill: '#c87e52', stroke: '#6d3015' },
+        religious: { fill: '#b36146', stroke: '#5d2314' },
+        military: { fill: '#9c8f7d', stroke: '#473c30' },
+        infrastructure: { fill: '#8ba393', stroke: '#3c5446' },
+        trade: { fill: '#d2a45c', stroke: '#734b16' },
+        hospitality: { fill: '#c6846a', stroke: '#6d3520' },
+        food: { fill: '#c8aa74', stroke: '#684e23' },
+        craft: { fill: '#be9869', stroke: '#644421' },
+        maritime: { fill: '#8ca1a6', stroke: '#3c555c' },
+        extractive: { fill: '#ad9778', stroke: '#58452e' }
+      },
+      courtyardFill: '#ebdcb9',
+      ovalInnerFill: '#e8d7b3',
+      dimBuildingFill: 'rgba(196, 178, 146, 0.42)',
+      dimBuildingStroke: 'rgba(128, 104, 74, 0.38)',
+      matchBuildingFill: '#b93815',
+      matchBuildingStroke: '#591607',
+      matchBuildingSelectedFill: '#9a260a',
+      matchBuildingHalo: 'rgba(185, 56, 21, 0.28)',
+      selectedBuildingFill: '#c94a1a',
+      hoverBuildingFill: '#d9692c',
+      selectedBuildingStroke: '#541a08',
+      walls: {
+        outer: '#6b533b',
+        pomerium: 'rgba(98, 72, 44, 0.72)',
+        palisade: '#6f3d16',
+        stone: '#3b2819',
+        celtic: '#593317',
+        shadow: 'rgba(54, 34, 16, 0.24)',
+        gateFill: '#8b2e16',
+        gateStroke: '#f7ebd2',
+        highlight: '#b93815',
+        selected: '#8c2208'
+      },
+      landmarks: {
+        civicFill: '#f1e3c4',
+        civicStroke: '#7c3416',
+        citadelFill: 'rgba(84, 106, 82, 0.18)',
+        citadelStroke: '#465e46',
+        harborStroke: '#445c63',
+        necropolisFill: 'rgba(98, 78, 58, 0.18)',
+        necropolisStroke: '#634f3b'
+      },
+      labels: {
+        halo: 'rgba(241, 229, 202, 0.92)',
+        districtHalo: 'rgba(238, 225, 196, 0.88)',
+        landmarkCivic: '#732910',
+        landmarkCitadel: '#364d38',
+        landmarkHarbor: '#324d54',
+        landmarkNecropolis: '#4d3e30',
+        gate: '#7c2b12',
+        district: 'rgba(66, 46, 28, 0.90)',
+        districtSelected: '#7c2b12',
+        streetArterial: '#3e2c1c',
+        streetSecondary: '#664d35',
+        streetMatched: '#9a260a',
+        seaRoute: '#395259',
+        landRoute: '#523b26',
+        geo: {
+          water: { color: '#2f4d52', halo: 'rgba(205, 214, 204, 0.88)' },
+          relief: { color: '#4d3824', halo: 'rgba(236, 223, 194, 0.88)' },
+          forest: { color: '#3f4f22', halo: 'rgba(226, 220, 188, 0.88)' },
+          marsh: { color: '#395443', halo: 'rgba(218, 222, 198, 0.88)' },
+          desert: { color: '#784414', halo: 'rgba(238, 221, 184, 0.88)' },
+          plains: { color: '#5c4630', halo: 'rgba(238, 226, 198, 0.88)' }
+        }
+      },
+      gridMajor: 'rgba(92, 64, 38, 0.22)',
+      gridMinor: 'rgba(92, 64, 38, 0.11)',
+      compass: {
+        bg: 'rgba(244, 232, 206, 0.94)',
+        ring: '#6b4e31',
+        innerRing: '#a68963',
+        northFill: '#8b2e16',
+        darkPoint: '#3f2b1a',
+        lightPoint: '#ebd9b5',
+        minorPoint: '#8a6c49',
+        text: '#3b2716',
+        northText: '#8b2e16'
+      }
+    },
+
+    blueprint: {
+      id: 'blueprint',
+      label: 'Blueprint',
+      fullName: 'Architectural Blueprint',
+      isDark: true,
+      backdrop: '#0d223b',
+      vignetteColor: 'rgba(5, 14, 28, 0.34)',
+      doubleFrame: true,
+      fontFamily: '"Cascadia Code", "Consolas", "SFMono-Regular", Menlo, Monaco, monospace',
+      serifHeadings: false,
+      terrain: {
+        deepWater: [9, 25, 48],
+        shallowWater: [13, 36, 66],
+        lowLand: [19, 52, 92],
+        midLand: [23, 62, 108],
+        highHill: [29, 75, 128],
+        mountain: [37, 90, 148],
+        peak: [54, 114, 174],
+        desertLow: [21, 56, 96],
+        desertMid: [26, 66, 112],
+        desertHigh: [32, 78, 130],
+        forestTint: [20, 69, 98],
+        marshTint: [16, 59, 86],
+        hillshadeStrength: 0.45,
+        hillshadeClamp: 12,
+        paperGrain: 0
+      },
+      contourMajor: 'rgba(147, 197, 253, 0.34)',
+      contourMinor: 'rgba(147, 197, 253, 0.16)',
+      shoreline: '#7dd3fc',
+      shoreRipple: 'rgba(125, 211, 252, 0.25)',
+      riverBank: '#7dd3fc',
+      riverFill: '#0c2442',
+      mapBorder: 'rgba(186, 230, 253, 0.58)',
+      districtFills: {
+        forum: 'rgba(250, 204, 21, 0.08)',
+        acropolis: 'rgba(56, 189, 248, 0.10)',
+        harbor: 'rgba(14, 165, 233, 0.09)',
+        patrician: 'rgba(167, 139, 250, 0.08)',
+        artisan: 'rgba(251, 146, 60, 0.08)',
+        residential: 'rgba(148, 163, 184, 0.05)',
+        extramural: 'rgba(74, 222, 128, 0.06)'
+      },
+      districtStroke: 'rgba(147, 197, 253, 0.34)',
+      districtHoverStroke: 'rgba(253, 224, 71, 0.85)',
+      districtSelectedStroke: '#fde047',
+      seaLane: '#7dd3fc',
+      roads: {
+        lane: { casing: 3.2, fill: 1.6, casingColor: 'rgba(186, 230, 253, 0.42)', fillColor: '#163d6b' },
+        secondary: { casing: 5.2, fill: 3.0, casingColor: 'rgba(224, 242, 254, 0.65)', fillColor: '#1b4a80' },
+        arterial: { casing: 7.8, fill: 4.8, casingColor: 'rgba(255, 255, 255, 0.85)', fillColor: '#215894' },
+        highway: { casing: 9.0, fill: 5.6, casingColor: 'rgba(253, 224, 71, 0.85)', fillColor: '#1f4f85' }
+      },
+      roadHighlightHalo: 'rgba(250, 204, 21, 0.32)',
+      roadHighlightStroke: '#fde047',
+      roadSelectedStroke: '#facc15',
+      bridgeCasing: '#ffffff',
+      bridgeFill: '#1e4e85',
+      bridgeSelected: '#fde047',
+      buildings: {
+        residential: { fill: 'rgba(186, 230, 253, 0.16)', stroke: 'rgba(224, 242, 254, 0.72)' },
+        civic: { fill: 'rgba(253, 224, 71, 0.24)', stroke: '#fde047' },
+        religious: { fill: 'rgba(251, 146, 60, 0.24)', stroke: '#fdba74' },
+        military: { fill: 'rgba(248, 113, 113, 0.22)', stroke: '#fca5a5' },
+        infrastructure: { fill: 'rgba(45, 212, 191, 0.22)', stroke: '#5eead4' },
+        trade: { fill: 'rgba(250, 204, 21, 0.18)', stroke: '#fef08a' },
+        hospitality: { fill: 'rgba(244, 114, 182, 0.20)', stroke: '#f9a8d4' },
+        food: { fill: 'rgba(163, 230, 53, 0.18)', stroke: '#bef264' },
+        craft: { fill: 'rgba(196, 181, 253, 0.20)', stroke: '#ddd6fe' },
+        maritime: { fill: 'rgba(56, 189, 248, 0.24)', stroke: '#7dd3fc' },
+        extractive: { fill: 'rgba(148, 163, 184, 0.20)', stroke: '#cbd5e1' }
+      },
+      courtyardFill: '#12325a',
+      ovalInnerFill: '#12325a',
+      dimBuildingFill: 'rgba(147, 197, 253, 0.06)',
+      dimBuildingStroke: 'rgba(147, 197, 253, 0.20)',
+      matchBuildingFill: '#fde047',
+      matchBuildingStroke: '#ffffff',
+      matchBuildingSelectedFill: '#facc15',
+      matchBuildingHalo: 'rgba(253, 224, 71, 0.32)',
+      selectedBuildingFill: '#fde047',
+      hoverBuildingFill: '#fef08a',
+      selectedBuildingStroke: '#ffffff',
+      walls: {
+        outer: 'rgba(186, 230, 253, 0.72)',
+        pomerium: 'rgba(186, 230, 253, 0.55)',
+        palisade: '#bae6fd',
+        stone: '#f8fafc',
+        celtic: '#e0f2fe',
+        shadow: 'rgba(4, 12, 26, 0.45)',
+        gateFill: '#fde047',
+        gateStroke: '#0d223b',
+        highlight: '#fde047',
+        selected: '#facc15'
+      },
+      landmarks: {
+        civicFill: 'rgba(253, 224, 71, 0.12)',
+        civicStroke: '#fde047',
+        citadelFill: 'rgba(56, 189, 248, 0.14)',
+        citadelStroke: '#7dd3fc',
+        harborStroke: '#7dd3fc',
+        necropolisFill: 'rgba(148, 163, 184, 0.12)',
+        necropolisStroke: '#94a3b8'
+      },
+      labels: {
+        halo: 'rgba(11, 29, 52, 0.92)',
+        districtHalo: 'rgba(11, 29, 52, 0.88)',
+        landmarkCivic: '#fde047',
+        landmarkCitadel: '#7dd3fc',
+        landmarkHarbor: '#38bdf8',
+        landmarkNecropolis: '#cbd5e1',
+        gate: '#fde047',
+        district: 'rgba(224, 242, 254, 0.90)',
+        districtSelected: '#fde047',
+        streetArterial: '#e0f2fe',
+        streetSecondary: '#93c5fd',
+        streetMatched: '#fde047',
+        seaRoute: '#7dd3fc',
+        landRoute: '#bae6fd',
+        geo: {
+          water: { color: '#7dd3fc', halo: 'rgba(9, 25, 48, 0.9)' },
+          relief: { color: '#e0f2fe', halo: 'rgba(15, 40, 74, 0.9)' },
+          forest: { color: '#86efac', halo: 'rgba(15, 40, 74, 0.9)' },
+          marsh: { color: '#5eead4', halo: 'rgba(15, 40, 74, 0.9)' },
+          desert: { color: '#fde68a', halo: 'rgba(15, 40, 74, 0.9)' },
+          plains: { color: '#bae6fd', halo: 'rgba(15, 40, 74, 0.9)' }
+        }
+      },
+      gridMajor: 'rgba(147, 197, 253, 0.24)',
+      gridMinor: 'rgba(147, 197, 253, 0.10)',
+      compass: {
+        bg: 'rgba(13, 34, 59, 0.92)',
+        ring: '#7dd3fc',
+        innerRing: 'rgba(125, 211, 252, 0.45)',
+        northFill: '#fde047',
+        darkPoint: '#bae6fd',
+        lightPoint: '#13345c',
+        minorPoint: '#7dd3fc',
+        text: '#e0f2fe',
+        northText: '#fde047'
+      }
+    }
+  };
+
+  const LEGEND_BUILDING_ITEMS = [
+    { id: 'residential', label: 'Residential Homes' },
+    { id: 'civic', label: 'Civic & Admin' },
+    { id: 'religious', label: 'Temples & Shrines' },
+    { id: 'military', label: 'Watch & Barracks' },
+    { id: 'trade', label: 'Markets & Trade' },
+    { id: 'craft', label: 'Workshops & Crafts' },
+    { id: 'food', label: 'Food & Hospitality' },
+    { id: 'infrastructure', label: 'Baths & Cisterns' },
+    { id: 'maritime', label: 'Harbor & Maritime' }
+  ];
+
+  function getMapTheme(themeId) {
+    return MAP_THEMES[themeId] || MAP_THEMES.clean;
+  }
+
+  function listMapThemes() {
+    return Object.values(MAP_THEMES);
+  }
+
+  CityGen.ui = CityGen.ui || {};
+  CityGen.ui.MAP_THEMES = MAP_THEMES;
+  CityGen.ui.LEGEND_BUILDING_ITEMS = LEGEND_BUILDING_ITEMS;
+  CityGen.ui.getMapTheme = getMapTheme;
+  CityGen.ui.listMapThemes = listMapThemes;
+})(globalThis.CityGen = globalThis.CityGen || {});

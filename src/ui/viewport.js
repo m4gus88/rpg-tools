@@ -7,30 +7,6 @@
 (function (CityGen) {
   'use strict';
 
-  const DISTRICT_FILLS = {
-    forum: 'rgba(180, 83, 9, 0.11)',
-    acropolis: 'rgba(15, 118, 110, 0.13)',
-    harbor: 'rgba(3, 105, 161, 0.10)',
-    patrician: 'rgba(109, 40, 217, 0.08)',
-    artisan: 'rgba(194, 65, 12, 0.08)',
-    residential: 'rgba(100, 116, 139, 0.07)',
-    extramural: 'rgba(101, 163, 13, 0.07)'
-  };
-
-  const BUILDING_COLORS = {
-    residential: { fill: '#ddd6c8', stroke: '#8c8375' },
-    civic: { fill: '#e6a076', stroke: '#9a3412' },
-    religious: { fill: '#cf7c5b', stroke: '#7c2d12' },
-    military: { fill: '#94a3b8', stroke: '#334155' },
-    infrastructure: { fill: '#7cb5ad', stroke: '#0f766e' },
-    trade: { fill: '#e4bc73', stroke: '#92400e' },
-    hospitality: { fill: '#dfa08c', stroke: '#9a3412' },
-    food: { fill: '#d9bf90', stroke: '#7c5d29' },
-    craft: { fill: '#d3b286', stroke: '#785028' },
-    maritime: { fill: '#8db9d1', stroke: '#0369a1' },
-    extractive: { fill: '#baa994', stroke: '#5c4d3c' }
-  };
-
   function lerpColor(c1, c2, t) {
     const k = Math.max(0, Math.min(1, t));
     return [
@@ -47,6 +23,8 @@
       this.hud = hudElements || {};
       this.callbacks = callbacks || {};
 
+      this.themeId = 'clean';
+
       this.camera = {
         x: 0,
         y: 0,
@@ -57,11 +35,13 @@
 
       this.layers = {
         terrain: true,
+        contours: true,
         districts: true,
         roads: true,
         buildings: true,
         walls: true,
         landmarks: true,
+        routes: true,
         streetLabels: true,
         gateLabels: true,
         geoLabels: true,
@@ -231,6 +211,19 @@
 
     zoomBy(factor) {
       this.zoomAt(this._width * 0.5, this._height * 0.5, factor);
+    }
+
+    getTheme() {
+      return CityGen.ui.getMapTheme(this.themeId);
+    }
+
+    setTheme(themeId) {
+      const theme = CityGen.ui.getMapTheme(themeId);
+      if (this.themeId === theme.id) return theme;
+      this.themeId = theme.id;
+      this._bakeTerrainIfNeeded();
+      this.render();
+      return theme;
     }
 
     toggleLayer(layerName) {
@@ -586,8 +579,9 @@
 
     _bakeTerrainIfNeeded() {
       if (!this.terrain) return;
+      const theme = this.getTheme();
       const meta = this.terrain.meta;
-      const key = `${meta.seed}|${meta.features.join(',')}|${meta.worldRadius}`;
+      const key = `${meta.seed}|${meta.features.join(',')}|${meta.worldRadius}|${theme.id}`;
       if (this._terrainCacheKey === key && this._terrainCanvas) return;
 
       const size = this.terrain.grid.size;
@@ -603,16 +597,20 @@
       const marsh = this.terrain.grid.marshMask;
       const isDesert = meta.features.includes('desert');
 
-      // Clean architectural cartographic palette
-      const deepWater = [180, 212, 228];
-      const shallowWater = [207, 229, 240];
-      const lowLand = isDesert ? [242, 232, 208] : [244, 242, 233];
-      const midLand = isDesert ? [232, 214, 179] : [233, 230, 215];
-      const highHill = isDesert ? [216, 192, 152] : [218, 214, 198];
-      const mountain = [202, 201, 195];
-      const peak = [232, 232, 229];
-      const forestTint = [205, 220, 196];
-      const marshTint = [202, 220, 212];
+      const pal = theme.terrain;
+      const deepWater = pal.deepWater;
+      const shallowWater = pal.shallowWater;
+      const lowLand = isDesert ? pal.desertLow : pal.lowLand;
+      const midLand = isDesert ? pal.desertMid : pal.midLand;
+      const highHill = isDesert ? pal.desertHigh : pal.highHill;
+      const mountain = pal.mountain;
+      const peak = pal.peak;
+      const forestTint = pal.forestTint;
+      const marshTint = pal.marshTint;
+      const shadeStrength = pal.hillshadeStrength || 0.55;
+      const shadeClamp = pal.hillshadeClamp || 14;
+      const grainAmp = pal.paperGrain || 0;
+      const grainRng = grainAmp > 0 ? CityGen.core.createRNG(meta.seed).fork('parchment-grain') : null;
 
       for (let j = 0; j < size; j++) {
         for (let i = 0; i < size; i++) {
@@ -637,8 +635,8 @@
             // Subtle NW directional hillshade for crisp cartographic relief
             const hL = elev[j * size + Math.max(0, i - 1)];
             const hU = elev[Math.max(0, j - 1) * size + i];
-            const shade = ((h - hL) + (h - hU)) * 0.55;
-            const delta = Math.max(-14, Math.min(14, shade));
+            const shade = ((h - hL) + (h - hU)) * shadeStrength;
+            const delta = Math.max(-shadeClamp, Math.min(shadeClamp, shade));
             rgb = [
               Math.max(0, Math.min(255, rgb[0] + delta)),
               Math.max(0, Math.min(255, rgb[1] + delta)),
@@ -653,6 +651,16 @@
               const mt = Math.min(0.55, (marsh[idx] - 0.44) * 1.2);
               rgb = lerpColor(rgb, marshTint, mt);
             }
+          }
+
+          // Deterministic subtle paper fiber grain for Parchment theme
+          if (grainRng) {
+            const g = Math.round((grainRng.next() - 0.5) * 2 * grainAmp);
+            rgb = [
+              Math.max(0, Math.min(255, rgb[0] + g)),
+              Math.max(0, Math.min(255, rgb[1] + g)),
+              Math.max(0, Math.min(255, rgb[2] + Math.round(g * 0.85)))
+            ];
           }
 
           const p = idx * 4;
@@ -683,24 +691,29 @@
         this.hud.zoomReadout.textContent = `${Math.round(this.camera.zoom * 100)}%`;
       }
       if (this.hud.scaleBarLine && this.hud.scaleBarLabel) {
-        const niceMeters = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+        const niceMeters = [10, 20, 40, 50, 100, 200, 500, 1000, 2000, 5000];
         let chosen = 100;
         for (const m of niceMeters) {
           const px = m * this.camera.zoom;
-          if (px >= 55 && px <= 145) {
+          if (px >= 72 && px <= 168) {
             chosen = m;
             break;
           }
-          if (px < 55) chosen = m;
+          if (px < 72) chosen = m;
         }
-        const barPx = Math.max(36, Math.min(160, Math.round(chosen * this.camera.zoom)));
+        const barPx = Math.max(56, Math.min(180, Math.round(chosen * this.camera.zoom)));
+        const fmtDist = (v) => (v >= 1000 ? `${v / 1000} km` : `${v} m`);
         this.hud.scaleBarLine.style.width = `${barPx}px`;
-        this.hud.scaleBarLabel.textContent = chosen >= 1000 ? `${chosen / 1000} km` : `${chosen} m`;
+        this.hud.scaleBarLabel.textContent = fmtDist(chosen);
+        if (this.hud.scaleBarMid) {
+          this.hud.scaleBarMid.textContent = fmtDist(chosen / 2);
+        }
       }
     }
 
     _drawGrid(ctx) {
       if (!this.layers.grid) return;
+      const theme = this.getTheme();
 
       const worldLeft = this.camera.x - (this._width * 0.5) / this.camera.zoom;
       const worldRight = this.camera.x + (this._width * 0.5) / this.camera.zoom;
@@ -723,7 +736,7 @@
       ctx.lineWidth = 1;
       for (let x = startX; x <= worldRight; x += minorStep) {
         const sx = Math.round(this.worldToScreen(x, 0).x) + 0.5;
-        ctx.strokeStyle = Math.abs(x % majorStep) < 1e-6 ? 'rgba(71,85,105,0.22)' : 'rgba(71,85,105,0.10)';
+        ctx.strokeStyle = Math.abs(x % majorStep) < 1e-6 ? theme.gridMajor : theme.gridMinor;
         ctx.beginPath();
         ctx.moveTo(sx, 0);
         ctx.lineTo(sx, this._height);
@@ -731,7 +744,7 @@
       }
       for (let y = startY; y <= worldBottom; y += minorStep) {
         const sy = Math.round(this.worldToScreen(0, y).y) + 0.5;
-        ctx.strokeStyle = Math.abs(y % majorStep) < 1e-6 ? 'rgba(71,85,105,0.22)' : 'rgba(71,85,105,0.10)';
+        ctx.strokeStyle = Math.abs(y % majorStep) < 1e-6 ? theme.gridMajor : theme.gridMinor;
         ctx.beginPath();
         ctx.moveTo(0, sy);
         ctx.lineTo(this._width, sy);
@@ -742,6 +755,7 @@
 
     _drawTerrainWorld(ctx) {
       if (!this.terrain || !this.layers.terrain) return;
+      const theme = this.getTheme();
       const wr = this.terrain.meta.worldRadius;
 
       // 1. Baked elevation / biome / sea raster
@@ -751,25 +765,38 @@
       }
 
       // 2. Topographic contour lines
-      ctx.lineCap = 'round';
-      for (let i = 0; i < this.terrain.contours.length; i++) {
-        const c = this.terrain.contours[i];
-        if (!c.segments.length) continue;
-        ctx.strokeStyle = i % 2 === 0 ? 'rgba(100, 92, 76, 0.24)' : 'rgba(100, 92, 76, 0.14)';
-        ctx.lineWidth = (i % 2 === 0 ? 1.1 : 0.75) / this.camera.zoom;
-        ctx.beginPath();
-        for (let k = 0; k < c.segments.length; k++) {
-          const s = c.segments[k];
-          ctx.moveTo(s.x1, s.y1);
-          ctx.lineTo(s.x2, s.y2);
+      if (this.layers.contours) {
+        ctx.lineCap = 'round';
+        for (let i = 0; i < this.terrain.contours.length; i++) {
+          const c = this.terrain.contours[i];
+          if (!c.segments.length) continue;
+          ctx.strokeStyle = i % 2 === 0 ? theme.contourMajor : theme.contourMinor;
+          ctx.lineWidth = (i % 2 === 0 ? 1.15 : 0.75) / this.camera.zoom;
+          ctx.beginPath();
+          for (let k = 0; k < c.segments.length; k++) {
+            const s = c.segments[k];
+            ctx.moveTo(s.x1, s.y1);
+            ctx.lineTo(s.x2, s.y2);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
       }
 
-      // 3. Crisp coastline / lakeshore stroke
+      // 3. Crisp coastline / lakeshore stroke (+ antique/blueprint coastal accent)
       if (this.terrain.shorelineSegments.length > 0) {
-        ctx.strokeStyle = '#5f94ae';
-        ctx.lineWidth = 1.6 / this.camera.zoom;
+        if (theme.shoreRipple) {
+          ctx.strokeStyle = theme.shoreRipple;
+          ctx.lineWidth = 4.6 / this.camera.zoom;
+          ctx.beginPath();
+          for (let k = 0; k < this.terrain.shorelineSegments.length; k++) {
+            const s = this.terrain.shorelineSegments[k];
+            ctx.moveTo(s.x1, s.y1);
+            ctx.lineTo(s.x2, s.y2);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = theme.shoreline;
+        ctx.lineWidth = 1.65 / this.camera.zoom;
         ctx.beginPath();
         for (let k = 0; k < this.terrain.shorelineSegments.length; k++) {
           const s = this.terrain.shorelineSegments[k];
@@ -786,28 +813,31 @@
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
-        // Outer bank outline
         ctx.beginPath();
         pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-        ctx.strokeStyle = '#6296b0';
+        ctx.strokeStyle = theme.riverBank;
         ctx.lineWidth = avgW + 3.2 / this.camera.zoom;
         ctx.stroke();
 
-        // Inner water body
-        ctx.strokeStyle = '#c4dfec';
+        ctx.strokeStyle = theme.riverFill;
         ctx.lineWidth = avgW;
         ctx.stroke();
       }
 
-      // Subtle map extent border
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
-      ctx.lineWidth = 1.5 / this.camera.zoom;
+      // Map extent border (single or double-ruled cartographic frame)
+      ctx.strokeStyle = theme.mapBorder;
+      ctx.lineWidth = 1.6 / this.camera.zoom;
       ctx.strokeRect(-wr, -wr, wr * 2, wr * 2);
+      if (theme.doubleFrame) {
+        const inset = Math.max(8, 12 / this.camera.zoom);
+        ctx.lineWidth = 0.85 / this.camera.zoom;
+        ctx.strokeRect(-wr + inset, -wr + inset, (wr - inset) * 2, (wr - inset) * 2);
+      }
     }
 
     _drawDistrictsWorld(ctx) {
       if (!this.layout || !this.layers.districts) return;
-      const fontFamily = getComputedStyle(document.body).fontFamily;
+      const theme = this.getTheme();
 
       for (const dist of this.layout.districts) {
         const isHovered = this._hovered && this._hovered.type === 'district' && this._hovered.item.id === dist.id;
@@ -817,14 +847,14 @@
         dist.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.closePath();
 
-        ctx.fillStyle = DISTRICT_FILLS[dist.zone] || 'rgba(148, 163, 184, 0.12)';
+        ctx.fillStyle = theme.districtFills[dist.zone] || theme.districtFills.residential;
         ctx.fill();
 
         ctx.strokeStyle = isSelected
-          ? '#9a3412'
+          ? theme.districtSelectedStroke
           : isHovered
-            ? 'rgba(154, 52, 18, 0.65)'
-            : 'rgba(100, 116, 139, 0.28)';
+            ? theme.districtHoverStroke
+            : theme.districtStroke;
         ctx.lineWidth = (isSelected ? 2.4 : isHovered ? 1.8 : 1.0) / this.camera.zoom;
         ctx.setLineDash(isSelected || isHovered ? [] : [4 / this.camera.zoom, 4 / this.camera.zoom]);
         ctx.stroke();
@@ -834,35 +864,33 @@
 
     _drawRoadsWorld(ctx) {
       if (!this.layout || !this.layers.roads) return;
+      const theme = this.getTheme();
 
-      // 1. Maritime Sea Lanes (labels handled in unified screen-space collision pass)
-      for (const route of this.layout.externalRoutes) {
-        if (route.type !== 'sea_lane' || route.points.length < 2) continue;
-        ctx.save();
-        ctx.beginPath();
-        route.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-        ctx.strokeStyle = '#0369a1';
-        ctx.lineWidth = 1.8 / this.camera.zoom;
-        ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
+      // 1. Maritime Sea Lanes
+      if (this.layers.routes) {
+        for (const route of this.layout.externalRoutes) {
+          if (route.type !== 'sea_lane' || route.points.length < 2) continue;
+          ctx.save();
+          ctx.beginPath();
+          route.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.strokeStyle = theme.seaLane;
+          ctx.lineWidth = 1.8 / this.camera.zoom;
+          ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
       }
 
       // 2. Two-pass architectural cased street rendering (casing first, fill second)
-      const tierSpecs = {
-        lane: { casing: 3.4, fill: 1.9, casingColor: 'rgba(100,116,139,0.42)', fillColor: '#fcfbf8' },
-        secondary: { casing: 5.4, fill: 3.3, casingColor: 'rgba(71,85,105,0.55)', fillColor: '#ffffff' },
-        arterial: { casing: 8.0, fill: 5.2, casingColor: 'rgba(124,45,18,0.58)', fillColor: '#fffbf5' },
-        highway: { casing: 9.2, fill: 6.0, casingColor: 'rgba(120,53,15,0.62)', fillColor: '#fef9ef' }
-      };
-
+      const tierSpecs = theme.roads;
       const order = ['lane', 'secondary', 'arterial', 'highway'];
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
       // Pass A: Casing
       for (const tier of order) {
+        if (tier === 'highway' && !this.layers.routes) continue;
         const spec = tierSpecs[tier];
         const width = Math.max(spec.casing * 0.7, spec.casing / Math.sqrt(Math.max(0.3, this.camera.zoom)));
         ctx.strokeStyle = spec.casingColor;
@@ -877,6 +905,7 @@
 
       // Pass B: Road surface fill
       for (const tier of order) {
+        if (tier === 'highway' && !this.layers.routes) continue;
         const spec = tierSpecs[tier];
         const width = Math.max(spec.fill * 0.7, spec.fill / Math.sqrt(Math.max(0.3, this.camera.zoom)));
         ctx.strokeStyle = spec.fillColor;
@@ -894,7 +923,7 @@
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.strokeStyle = 'rgba(234, 88, 12, 0.32)';
+        ctx.strokeStyle = theme.roadHighlightHalo;
         ctx.lineWidth = Math.max(10, 14 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
         ctx.beginPath();
         for (const r of this.layout.roads) {
@@ -903,7 +932,7 @@
         }
         ctx.stroke();
 
-        ctx.strokeStyle = '#ea580c';
+        ctx.strokeStyle = theme.roadHighlightStroke;
         ctx.lineWidth = Math.max(3.5, 4.5 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
         ctx.stroke();
         ctx.restore();
@@ -922,11 +951,11 @@
           const isSel = this._selected && this._selected.type === 'road' && this._selected.item.id === r.id;
           ctx.beginPath();
           r.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-          ctx.strokeStyle = isSel ? 'rgba(194, 65, 12, 0.38)' : 'rgba(234, 88, 12, 0.28)';
+          ctx.strokeStyle = theme.roadHighlightHalo;
           ctx.lineWidth = Math.max(10, 13 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
           ctx.stroke();
 
-          ctx.strokeStyle = isSel ? '#c2410c' : '#ea580c';
+          ctx.strokeStyle = isSel ? theme.roadSelectedStroke : theme.roadHighlightStroke;
           ctx.lineWidth = Math.max(3.5, 4.5 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
           ctx.stroke();
         }
@@ -941,11 +970,11 @@
         ctx.moveTo(br.a.x, br.a.y);
         ctx.lineTo(br.b.x, br.b.y);
         ctx.lineCap = 'butt';
-        ctx.strokeStyle = isSel ? '#9a3412' : '#334155';
+        ctx.strokeStyle = isSel ? theme.bridgeSelected : theme.bridgeCasing;
         ctx.lineWidth = br.width + 3 / this.camera.zoom;
         ctx.stroke();
 
-        ctx.strokeStyle = '#f8fafc';
+        ctx.strokeStyle = theme.bridgeFill;
         ctx.lineWidth = br.width * 0.65;
         ctx.stroke();
         ctx.restore();
@@ -997,7 +1026,9 @@
     _drawAllLabelsScreen(ctx) {
       if (!this.layout) return;
       const G = CityGen.core.geom;
-      const fontFamily = getComputedStyle(document.body).fontFamily;
+      const theme = this.getTheme();
+      const lbl = theme.labels;
+      const fontFamily = theme.fontFamily;
       const boxes = [];
 
       const tryDraw = (text, sx, sy, opts) => {
@@ -1021,7 +1052,7 @@
           ctx.textBaseline = 'middle';
           ctx.lineWidth = opts.haloWidth || 3.4;
           ctx.lineJoin = 'round';
-          ctx.strokeStyle = opts.halo || 'rgba(255, 255, 255, 0.94)';
+          ctx.strokeStyle = opts.halo || lbl.halo;
           ctx.strokeText(text, 0, 0);
           ctx.fillStyle = opts.color || '#1e293b';
           ctx.fillText(text, 0, 0);
@@ -1036,14 +1067,22 @@
         const hq = this.focusedFaction.hqBuilding;
         const sp = this.worldToScreen(hq.x, hq.y);
         const rPx = Math.max(hq.boundRadius * this.camera.zoom + 6, 14);
-        const fColors = {
-          underworld: '#b91c1c',
-          political: '#4338ca',
-          guild: '#b45309',
-          religious: '#9a3412',
-          military: '#0f766e'
-        };
-        const col = fColors[this.focusedFaction.faction.type] || '#9a3412';
+        const fColors = theme.isDark
+          ? {
+              underworld: '#fca5a5',
+              political: '#c4b5fd',
+              guild: '#fde047',
+              religious: '#fdba74',
+              military: '#5eead4'
+            }
+          : {
+              underworld: '#b91c1c',
+              political: '#4338ca',
+              guild: '#b45309',
+              religious: '#9a3412',
+              military: '#0f766e'
+            };
+        const col = fColors[this.focusedFaction.faction.type] || lbl.landmarkCivic;
         tryDraw(`HQ: ${this.focusedFaction.faction.name}`, sp.x, sp.y - rPx - 8, {
           font: `700 11px ${fontFamily}`,
           fontSize: 11,
@@ -1052,6 +1091,8 @@
       }
       if (this.focusedPersonLinks) {
         const { homeBld, workBld } = this.focusedPersonLinks;
+        const homeCol = theme.isDark ? '#fde047' : '#c2410c';
+        const workCol = theme.isDark ? '#5eead4' : '#0f766e';
         const drawPinLbl = (bld, text, color) => {
           if (!bld) return;
           const sp = this.worldToScreen(bld.x, bld.y);
@@ -1063,10 +1104,10 @@
           });
         };
         if (homeBld && workBld && homeBld.id === workBld.id) {
-          drawPinLbl(homeBld, 'HOME & WORK', '#c2410c');
+          drawPinLbl(homeBld, 'HOME & WORK', homeCol);
         } else {
-          drawPinLbl(homeBld, 'HOME', '#c2410c');
-          drawPinLbl(workBld, 'WORK', '#0f766e');
+          drawPinLbl(homeBld, 'HOME', homeCol);
+          drawPinLbl(workBld, 'WORK', workCol);
         }
       }
 
@@ -1078,7 +1119,13 @@
           else if (lm.kind === 'harbor') wy = lm.point.y - lm.radius * 0.85;
           const sp = this.worldToScreen(lm.point.x, wy);
           const color =
-            lm.kind === 'citadel' ? '#0f766e' : lm.kind === 'harbor' ? '#0369a1' : lm.kind === 'necropolis' ? '#475569' : '#9a3412';
+            lm.kind === 'citadel'
+              ? lbl.landmarkCitadel
+              : lm.kind === 'harbor'
+                ? lbl.landmarkHarbor
+                : lm.kind === 'necropolis'
+                  ? lbl.landmarkNecropolis
+                  : lbl.landmarkCivic;
           tryDraw(lm.name, sp.x, sp.y, {
             font: `700 11px ${fontFamily}`,
             fontSize: 11,
@@ -1098,14 +1145,14 @@
           tryDraw(g.name, sp.x + outDir.x * 16, sp.y + outDir.y * 16, {
             font: `700 10px ${fontFamily}`,
             fontSize: 10,
-            color: '#9a3412',
+            color: lbl.gate,
             align,
             nudges: [0, -13, 13]
           });
         }
       }
 
-      // Priority 4: District Labels (gracefully nudges or skips when coinciding with FORUM / ACROPOLIS)
+      // Priority 4: District Labels
       if (this.layers.districts) {
         for (const dist of this.layout.districts) {
           const isSel = this._selected && this._selected.type === 'district' && this._selected.item.id === dist.id;
@@ -1113,8 +1160,8 @@
           tryDraw(dist.name.toUpperCase(), sp.x, sp.y, {
             font: `${isSel ? '700' : '600'} 10.5px ${fontFamily}`,
             fontSize: 10.5,
-            color: isSel ? '#9a3412' : 'rgba(51, 65, 85, 0.88)',
-            halo: 'rgba(255, 255, 255, 0.88)',
+            color: isSel ? lbl.districtSelected : lbl.district,
+            halo: lbl.districtHalo,
             nudges: [0, 18, -18, 32]
           });
         }
@@ -1122,23 +1169,24 @@
 
       // Priority 5: Geography Labels (River, Sea, Lake, Mountains, Hills, Forest, Desert, Marsh, Plains)
       if (this.layers.geoLabels && this.geoLabels && this.geoLabels.length > 0) {
-        const geoStyles = {
-          water: { color: '#1d5f83', halo: 'rgba(235, 245, 250, 0.9)', weight: '600 italic', size: 12 },
-          relief: { color: '#57534e', halo: 'rgba(248, 246, 240, 0.9)', weight: '700 italic', size: 11.5 },
-          forest: { color: '#3f6212', halo: 'rgba(244, 247, 238, 0.9)', weight: '600 italic', size: 11 },
-          marsh: { color: '#0f766e', halo: 'rgba(240, 248, 246, 0.9)', weight: '600 italic', size: 10.5 },
-          desert: { color: '#92400e', halo: 'rgba(248, 242, 228, 0.9)', weight: '600 italic', size: 11.5 },
-          plains: { color: '#64748b', halo: 'rgba(248, 247, 242, 0.9)', weight: '600 italic', size: 11 }
+        const geoSpecs = {
+          water: { weight: '600 italic', size: 12 },
+          relief: { weight: '700 italic', size: 11.5 },
+          forest: { weight: '600 italic', size: 11 },
+          marsh: { weight: '600 italic', size: 10.5 },
+          desert: { weight: '600 italic', size: 11.5 },
+          plains: { weight: '600 italic', size: 11 }
         };
         for (const gl of this.geoLabels) {
-          const st = geoStyles[gl.style] || geoStyles.plains;
+          const spSpec = geoSpecs[gl.style] || geoSpecs.plains;
+          const st = lbl.geo[gl.style] || lbl.geo.plains;
           const sp = this.worldToScreen(gl.x, gl.y);
           const text = gl.style === 'relief' || gl.feature === 'seashore' || gl.feature === 'island'
             ? gl.name.toUpperCase()
             : gl.name;
           tryDraw(text, sp.x, sp.y, {
-            font: `${st.weight} ${st.size}px ${fontFamily}`,
-            fontSize: st.size,
+            font: `${spSpec.weight} ${spSpec.size}px ${fontFamily}`,
+            fontSize: spSpec.size,
             color: st.color,
             halo: st.halo,
             angle: gl.angle || 0,
@@ -1148,7 +1196,7 @@
       }
 
       // Priority 6: Regional Highway & Sea-Lane Destination Labels
-      if (this.layers.roads) {
+      if (this.layers.roads && this.layers.routes) {
         for (const route of this.layout.externalRoutes) {
           if (route.points.length < 2) continue;
           if (route.type === 'sea_lane') {
@@ -1159,7 +1207,7 @@
             tryDraw(`⚓ ${route.neighbor.name} (${route.neighbor.distanceDays}d)`, sp.x, sp.y, {
               font: `600 10px ${fontFamily}`,
               fontSize: 10,
-              color: '#0369a1',
+              color: lbl.seaRoute,
               nudges: [0, -14, 14]
             });
           } else if (route.points.length >= 3) {
@@ -1168,7 +1216,7 @@
             tryDraw(`→ ${route.neighbor.name} (${route.neighbor.distanceDays}d)`, sp.x, sp.y, {
               font: `600 10px ${fontFamily}`,
               fontSize: 10,
-              color: '#475569',
+              color: lbl.landRoute,
               nudges: [0, -14, 14]
             });
           }
@@ -1214,7 +1262,7 @@
           tryDraw(road.name, sp.x, sp.y - 6, {
             font: `600 9.5px ${fontFamily}`,
             fontSize: 9.5,
-            color: isMatched ? '#c2410c' : road.tier === 'arterial' ? '#334155' : '#64748b',
+            color: isMatched ? lbl.streetMatched : road.tier === 'arterial' ? lbl.streetArterial : lbl.streetSecondary,
             angle: ang,
             nudges: [0]
           });
@@ -1222,14 +1270,15 @@
       }
     }
 
-    _drawSingleBuilding(ctx, b, fillStyle, strokeStyle, lineWidth, drawHalo) {
+    _drawSingleBuilding(ctx, b, fillStyle, strokeStyle, lineWidth, drawHalo, theme) {
+      const th = theme || this.getTheme();
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);
 
       if (drawHalo) {
         const pad = Math.max(3.5, 6 / this.camera.zoom);
-        ctx.fillStyle = 'rgba(234, 88, 12, 0.25)';
+        ctx.fillStyle = th.matchBuildingHalo;
         ctx.beginPath();
         if (b.shape === 'round') {
           ctx.arc(0, 0, b.width * 0.5 + pad, 0, Math.PI * 2);
@@ -1258,7 +1307,7 @@
         ctx.stroke();
         ctx.beginPath();
         ctx.ellipse(0, 0, b.width * 0.28, b.depth * 0.28, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#f3f1e8';
+        ctx.fillStyle = th.ovalInnerFill;
         ctx.fill();
         ctx.stroke();
       } else {
@@ -1270,7 +1319,7 @@
         ctx.stroke();
 
         if (b.shape === 'courtyard' && this.camera.zoom >= 0.42) {
-          ctx.fillStyle = '#f5f3ec';
+          ctx.fillStyle = th.courtyardFill;
           ctx.fillRect(-hw * 0.44, -hd * 0.42, b.width * 0.44, b.depth * 0.42);
           ctx.strokeRect(-hw * 0.44, -hd * 0.42, b.width * 0.44, b.depth * 0.42);
         }
@@ -1284,6 +1333,7 @@
       const list = this.buildingData.buildings;
       if (!list || list.length === 0) return;
 
+      const theme = this.getTheme();
       const hoveredId = this._hovered && this._hovered.type === 'building' ? this._hovered.item.id : null;
       const selectedId = this._selected && this._selected.type === 'building' ? this._selected.item.id : null;
 
@@ -1313,28 +1363,29 @@
           }
           if (hideOthers) continue;
 
-          // Greyed-out muted silhouette so city context stays legible while matches pop
           this._drawSingleBuilding(
             ctx,
             b,
-            'rgba(195, 200, 206, 0.36)',
-            'rgba(148, 163, 184, 0.42)',
+            theme.dimBuildingFill,
+            theme.dimBuildingStroke,
             baseLineW * 0.85,
-            false
+            false,
+            theme
           );
           continue;
         }
 
-        const palette = BUILDING_COLORS[b.category] || BUILDING_COLORS.residential;
+        const palette = theme.buildings[b.category] || theme.buildings.residential;
         const isSel = b.id === selectedId;
         const isHov = b.id === hoveredId;
         this._drawSingleBuilding(
           ctx,
           b,
-          isSel ? '#f97316' : isHov ? '#fb923c' : palette.fill,
-          isSel || isHov ? '#7c2d12' : palette.stroke,
+          isSel ? theme.selectedBuildingFill : isHov ? theme.hoverBuildingFill : palette.fill,
+          isSel || isHov ? theme.selectedBuildingStroke : palette.stroke,
           isSel ? baseLineW * 2.4 : isHov ? baseLineW * 1.8 : baseLineW,
-          false
+          false,
+          theme
         );
       }
 
@@ -1347,10 +1398,11 @@
           this._drawSingleBuilding(
             ctx,
             b,
-            isSel ? '#c2410c' : isHov ? '#fb923c' : '#ea580c',
-            isSel ? '#431407' : '#7c2d12',
+            isSel ? theme.matchBuildingSelectedFill : isHov ? theme.hoverBuildingFill : theme.matchBuildingFill,
+            theme.matchBuildingStroke,
             isSel ? baseLineW * 2.6 : baseLineW * 1.8,
-            true
+            true,
+            theme
           );
         }
       }
@@ -1358,6 +1410,8 @@
 
     _drawWallsWorld(ctx) {
       if (!this.layout || !this.layers.walls) return;
+      const theme = this.getTheme();
+      const wc = theme.walls;
       const f = this.layout.fortifications;
       const poly = f.wallPolygon;
       if (!poly || poly.length < 3) return;
@@ -1374,7 +1428,7 @@
         ctx.beginPath();
         f.outerWallPolygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.closePath();
-        ctx.strokeStyle = wallSelected || wallHovered ? '#ea580c' : '#64748b';
+        ctx.strokeStyle = wallSelected || wallHovered ? wc.highlight : wc.outer;
         ctx.lineWidth = (wallSelected ? 3.2 : 2.2) / this.camera.zoom;
         ctx.stroke();
       }
@@ -1385,28 +1439,27 @@
       ctx.closePath();
 
       if (wallSelected || wallHovered) {
-        ctx.strokeStyle = wallSelected ? 'rgba(194, 65, 12, 0.35)' : 'rgba(234, 88, 12, 0.25)';
+        ctx.strokeStyle = theme.roadHighlightHalo;
         ctx.lineWidth = 10 / this.camera.zoom;
         ctx.stroke();
       }
 
       if (f.wallType === 'none') {
-        ctx.strokeStyle = wallSelected || wallHovered ? '#c2410c' : 'rgba(100, 116, 139, 0.65)';
+        ctx.strokeStyle = wallSelected || wallHovered ? wc.selected : wc.pomerium;
         ctx.lineWidth = (wallSelected || wallHovered ? 2.4 : 1.6) / this.camera.zoom;
         ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (f.wallType === 'palisade') {
-        ctx.strokeStyle = wallSelected || wallHovered ? '#ea580c' : '#92400e';
+        ctx.strokeStyle = wallSelected || wallHovered ? wc.highlight : wc.palisade;
         ctx.lineWidth = (wallSelected ? 4.4 : 3.2) / this.camera.zoom;
         ctx.stroke();
       } else {
-        // Drop shadow for crisp architectural wall depth
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+        ctx.strokeStyle = wc.shadow;
         ctx.lineWidth = 6.5 / this.camera.zoom;
         ctx.stroke();
 
-        ctx.strokeStyle = wallSelected ? '#c2410c' : wallHovered ? '#ea580c' : isCeltic ? '#78350f' : '#1e293b';
+        ctx.strokeStyle = wallSelected ? wc.selected : wallHovered ? wc.highlight : isCeltic ? wc.celtic : wc.stone;
         ctx.lineWidth = (f.wallType === 'double_wall_citadel' ? 4.4 : 3.6) / this.camera.zoom;
         ctx.stroke();
       }
@@ -1414,7 +1467,7 @@
       // Watchtowers
       if (f.wallType !== 'none' && f.towers.length > 0) {
         const ts = Math.max(4.5, 5.5 / this.camera.zoom);
-        ctx.fillStyle = wallSelected || wallHovered ? '#c2410c' : isCeltic ? '#78350f' : '#1e293b';
+        ctx.fillStyle = wallSelected || wallHovered ? wc.selected : isCeltic ? wc.celtic : wc.stone;
         for (const t of f.towers) {
           ctx.fillRect(t.x - ts * 0.5, t.y - ts * 0.5, ts, ts);
         }
@@ -1429,11 +1482,11 @@
           if (isSel || isHov) {
             ctx.beginPath();
             ctx.arc(g.point.x, g.point.y, gs * 1.15, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(234, 88, 12, 0.30)';
+            ctx.fillStyle = theme.matchBuildingHalo;
             ctx.fill();
           }
-          ctx.fillStyle = isSel ? '#c2410c' : isHov ? '#f97316' : '#9a3412';
-          ctx.strokeStyle = '#ffffff';
+          ctx.fillStyle = isSel ? wc.selected : isHov ? wc.highlight : wc.gateFill;
+          ctx.strokeStyle = wc.gateStroke;
           ctx.lineWidth = 1.6 / this.camera.zoom;
           ctx.beginPath();
           ctx.rect(g.point.x - gs * 0.5, g.point.y - gs * 0.5, gs, gs);
@@ -1447,6 +1500,8 @@
 
     _drawLandmarkGroundsWorld(ctx) {
       if (!this.layout || !this.layers.landmarks) return;
+      const theme = this.getTheme();
+      const lmc = theme.landmarks;
 
       for (const lm of this.layout.landmarks) {
         const isHovered = this._hovered && this._hovered.type === 'landmark' && this._hovered.item.id === lm.id;
@@ -1456,27 +1511,26 @@
         if (lm.kind === 'civic') {
           const w = lm.radius * 1.45;
           const h = lm.radius * 1.05;
-          ctx.fillStyle = '#fbf7ef';
-          ctx.strokeStyle = isSelected || isHovered ? '#7c2d12' : '#9a3412';
+          ctx.fillStyle = lmc.civicFill;
+          ctx.strokeStyle = isSelected || isHovered ? theme.selectedBuildingStroke : lmc.civicStroke;
           ctx.lineWidth = (isSelected ? 2.4 : 1.6) / this.camera.zoom;
           ctx.beginPath();
           ctx.rect(lm.point.x - w * 0.5, lm.point.y - h * 0.5, w, h);
           ctx.fill();
           ctx.stroke();
         } else if (lm.kind === 'citadel') {
-          // Fortified hilltop terrace drawn UNDERNEATH the temples & barracks perched inside it!
           ctx.beginPath();
           ctx.arc(lm.point.x, lm.point.y, lm.radius, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(15, 118, 110, 0.14)';
+          ctx.fillStyle = lmc.citadelFill;
           ctx.fill();
-          ctx.strokeStyle = isSelected || isHovered ? '#115e59' : '#0f766e';
+          ctx.strokeStyle = isSelected || isHovered ? theme.selectedBuildingStroke : lmc.citadelStroke;
           ctx.lineWidth = (isSelected ? 2.8 : 2.1) / this.camera.zoom;
           ctx.stroke();
         } else if (lm.kind === 'harbor' && lm.waterDir) {
           const wd = lm.waterDir;
           const perp = { x: -wd.y, y: wd.x };
           const pierLen = lm.radius * 1.35;
-          ctx.strokeStyle = isSelected || isHovered ? '#0c4a6e' : '#0369a1';
+          ctx.strokeStyle = isSelected || isHovered ? theme.selectedBuildingStroke : lmc.harborStroke;
           ctx.lineWidth = 3.2 / this.camera.zoom;
           for (const side of [-0.7, 0, 0.7]) {
             const base = {
@@ -1491,9 +1545,9 @@
         } else if (lm.kind === 'necropolis') {
           ctx.beginPath();
           ctx.arc(lm.point.x, lm.point.y, lm.radius * 0.85, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(100, 116, 139, 0.16)';
+          ctx.fillStyle = lmc.necropolisFill;
           ctx.fill();
-          ctx.strokeStyle = '#64748b';
+          ctx.strokeStyle = lmc.necropolisStroke;
           ctx.lineWidth = 1.4 / this.camera.zoom;
           ctx.setLineDash([3 / this.camera.zoom, 3 / this.camera.zoom]);
           ctx.stroke();
@@ -1621,50 +1675,119 @@
     }
 
     _drawCompass(ctx) {
-      const cx = this._width - 34;
-      const cy = 78;
-      const r = 16;
+      const theme = this.getTheme();
+      const c = theme.compass;
+      const cx = this._width - 42;
+      const cy = 90;
+      const r = 24;
 
       ctx.save();
+      ctx.translate(cx, cy);
+
+      // Outer backdrop disc + double degree rings
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+      ctx.fillStyle = c.bg;
       ctx.fill();
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = c.ring;
+      ctx.lineWidth = 1.1;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.moveTo(cx, cy - r + 3);
-      ctx.lineTo(cx - 4, cy + 2);
-      ctx.lineTo(cx + 4, cy + 2);
-      ctx.closePath();
-      ctx.fillStyle = '#9a3412';
-      ctx.fill();
+      ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+      ctx.strokeStyle = c.innerRing;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
 
+      // Minor intercardinal 4-point star (NE, SE, SW, NW)
+      const diagLen = r * 0.62;
+      const diagW = 3.2;
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2 + Math.PI / 4);
+        ctx.beginPath();
+        ctx.moveTo(0, -diagLen);
+        ctx.lineTo(diagW, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = c.minorPoint;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -diagLen);
+        ctx.lineTo(-diagW, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = c.lightPoint;
+        ctx.fill();
+        ctx.strokeStyle = c.minorPoint;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Major cardinal 4-point split-shaded star (N, E, S, W)
+      const mainLen = r - 1;
+      const mainW = 4.6;
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2);
+        const isNorth = i === 0;
+
+        // Right half (shaded)
+        ctx.beginPath();
+        ctx.moveTo(0, -mainLen);
+        ctx.lineTo(mainW, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = isNorth ? c.northFill : c.darkPoint;
+        ctx.fill();
+
+        // Left half (lit)
+        ctx.beginPath();
+        ctx.moveTo(0, -mainLen);
+        ctx.lineTo(-mainW, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = c.lightPoint;
+        ctx.fill();
+        ctx.strokeStyle = isNorth ? c.northFill : c.darkPoint;
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Center pin
       ctx.beginPath();
-      ctx.moveTo(cx, cy + r - 3);
-      ctx.lineTo(cx - 4, cy + 2);
-      ctx.lineTo(cx + 4, cy + 2);
-      ctx.closePath();
-      ctx.fillStyle = '#cbd5e1';
+      ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = c.northFill;
       ctx.fill();
 
-      ctx.fillStyle = '#1e293b';
-      ctx.font = '700 9px sans-serif';
+      // Cardinal letters
+      const ff = theme.fontFamily;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText('N', cx, cy - r - 2);
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 9.5px ${ff}`;
+      ctx.fillStyle = c.northText;
+      ctx.fillText('N', 0, -(r + 10));
+
+      ctx.font = `600 8px ${ff}`;
+      ctx.fillStyle = c.text;
+      ctx.fillText('S', 0, r + 10);
+      ctx.fillText('E', r + 10, 0.5);
+      ctx.fillText('W', -(r + 10), 0.5);
+
       ctx.restore();
     }
 
     render() {
       const ctx = this.ctx;
+      const theme = this.getTheme();
       ctx.save();
       ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
 
-      // Neutral map canvas backdrop
-      ctx.fillStyle = '#e7e5dd';
+      // Theme canvas backdrop
+      ctx.fillStyle = theme.backdrop;
       ctx.fillRect(0, 0, this._width, this._height);
 
       // World-space layers
@@ -1683,6 +1806,23 @@
       this._drawPersonFocusOverlayWorld(ctx);
 
       ctx.restore();
+
+      // Optional subtle aged-paper / cyanotype edge vignette
+      if (theme.vignetteColor) {
+        const maxR = Math.hypot(this._width, this._height) * 0.62;
+        const grad = ctx.createRadialGradient(
+          this._width * 0.5,
+          this._height * 0.5,
+          maxR * 0.45,
+          this._width * 0.5,
+          this._height * 0.5,
+          maxR
+        );
+        grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        grad.addColorStop(1, theme.vignetteColor);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, this._width, this._height);
+      }
 
       // Screen-space overlays & unified collision-free label pass
       this._drawGrid(ctx);

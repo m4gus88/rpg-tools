@@ -15,7 +15,7 @@
           <span class="brand-mark" aria-hidden="true">❖</span>
           <div>
             <h1 class="brand-title">Civitas Generator</h1>
-            <p class="brand-subtitle">Offline TTRPG City Builder · v0.4.5</p>
+            <p class="brand-subtitle">Offline TTRPG City Builder · v0.5a</p>
           </div>
         </div>
       </header>
@@ -124,7 +124,15 @@
     <main class="viewport-pane" aria-label="Map Viewport">
       <canvas id="map-canvas" class="map-canvas"></canvas>
 
-      <div class="viewport-toolbar" role="toolbar" aria-label="Map Zoom Controls">
+      <div class="viewport-toolbar" role="toolbar" aria-label="Map Style and Zoom Controls">
+        <div class="theme-switcher" role="group" aria-label="Map Theme">
+          <button type="button" class="tool-btn is-active" data-theme="clean" title="Clean Architectural Style">Clean</button>
+          <button type="button" class="tool-btn" data-theme="parchment" title="Aged Parchment Style">Parchment</button>
+          <button type="button" class="tool-btn" data-theme="blueprint" title="Architectural Blueprint Style">Blueprint</button>
+        </div>
+        <span class="layer-sep" aria-hidden="true"></span>
+        <button type="button" id="legend-toggle-btn" class="tool-btn" title="Toggle Map Legend">Legend</button>
+        <span class="layer-sep" aria-hidden="true"></span>
         <button type="button" id="zoom-in-btn" class="tool-btn" title="Zoom In">+</button>
         <button type="button" id="zoom-out-btn" class="tool-btn" title="Zoom Out">−</button>
         <button type="button" id="reset-view-btn" class="tool-btn" title="Fit Settlement">Fit</button>
@@ -132,24 +140,42 @@
 
       <div class="viewport-layers" role="toolbar" aria-label="Map Layers">
         <button type="button" class="tool-btn is-active" data-layer="terrain">Terrain</button>
+        <button type="button" class="tool-btn is-active" data-layer="contours" title="Toggle Elevation Contours">Contours</button>
         <button type="button" class="tool-btn is-active" data-layer="districts">Districts</button>
         <button type="button" class="tool-btn is-active" data-layer="roads">Roads</button>
         <button type="button" class="tool-btn is-active" data-layer="buildings">Buildings</button>
         <button type="button" class="tool-btn is-active" data-layer="walls">Walls</button>
         <button type="button" class="tool-btn is-active" data-layer="landmarks">Landmarks</button>
         <span class="layer-sep" aria-hidden="true"></span>
+        <button type="button" class="tool-btn is-active" data-layer="routes" title="Toggle Regional Highways &amp; Sea Lanes">Routes</button>
         <button type="button" class="tool-btn is-active" data-layer="streetLabels" title="Toggle Street Names">Streets</button>
         <button type="button" class="tool-btn is-active" data-layer="gateLabels" title="Toggle Gate Names">Gates</button>
         <button type="button" class="tool-btn is-active" data-layer="geoLabels" title="Toggle Geography Names">Geo</button>
         <button type="button" class="tool-btn" data-layer="grid">Grid</button>
       </div>
 
+      <aside id="map-legend" class="map-legend" aria-label="Map Legend" hidden>
+        <div class="map-legend-header">
+          <span id="map-legend-title" class="map-legend-title">Map Legend</span>
+          <button type="button" id="legend-close-btn" class="legend-close-btn" title="Close Legend" aria-label="Close Legend">×</button>
+        </div>
+        <div id="map-legend-body" class="map-legend-body"></div>
+      </aside>
+
       <div id="hover-readout" class="viewport-hover-pill" hidden></div>
 
       <div class="viewport-hud-left">
         <div class="scale-bar-wrap">
-          <div id="scale-bar-line" class="scale-bar-line"></div>
-          <span id="scale-bar-label" class="scale-bar-label mono">100 m</span>
+          <div class="scale-bar-track">
+            <div id="scale-bar-line" class="scale-bar-segments">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="scale-bar-ticks mono">
+              <span>0</span>
+              <span id="scale-bar-mid">50 m</span>
+              <span id="scale-bar-label">100 m</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -223,6 +249,7 @@
   <script defer src="src/sim/population.js"></script>
   <script defer src="src/sim/factions.js"></script>
   <script defer src="src/sim/search.js"></script>
+  <script defer src="src/ui/themes.js"></script>
   <script defer src="src/ui/viewport.js"></script>
   <script defer src="src/ui/inspector.js"></script>
   <script defer src="src/ui/app.js"></script>

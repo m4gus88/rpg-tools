@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0 through Phase 4.5 Complete (Ready for **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**)
+- **Active Phase:** Phase 0 through Phase 5A Complete (Ready for **Phase 5B — Offline Save/Load & Export Suite**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 29 automated tests (including Phase 4.5 Factions/Guilds/Gangs determinism, links, symmetric relations & search, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, era/culture-driven gender roles, social classes, unemployed/underworld NPCs, eager & order-independent lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 30 automated tests (including Phase 5A map theme registry & palette completeness, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, social classes, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -27,6 +27,9 @@
 - **Phase 4.5 — Factions, Guilds, Cults & Underworld Gangs:**
   - `src/sim/factions.js` — Headless deterministic faction generator producing cultural Political Blocs, industry-matched Trade/Craft Guilds, Temple Priesthoods & Mystery Cults, Civic Watch/Military Orders, and Underworld Gangs (`pop >= 1,200`), anchored to real HQ buildings, primary turf districts, notable leaders, citizen members (`person.factionIds`), affiliated sites, public agendas, GM secrets, and symmetric inter-faction relations (`allied`, `rival`, `tense`, `hostile`).
   - Upgraded `src/ui/viewport.js`, `src/ui/inspector.js`, `src/ui/app.js`, and `src/sim/search.js` with color-coded faction HQ + affiliated site map halos & dashed network lines, `HQ:` screen-space pin, full Faction Inspector view, cross-links on People & Buildings, and Global Search `Factions, Guilds & Gangs` filtering.
+- **Phase 5A — Cartographic Polish & Map Themes:**
+  - `src/ui/themes.js` — Reusable zero-DOM theme registry defining **Clean Architectural**, **Aged Parchment** (seeded paper grain, sepia ink, double-rule frame, serif typography, warm vignette), and **Architectural Blueprint** (cyanotype drafting palette, dark HUD adaptation, monospace technical labels).
+  - Upgraded `src/ui/viewport.js`, `src/ui/app.js`, `index.html`, and `styles/main.css` with top-right **Clean / Parchment / Blueprint** theme switcher (persisted in `localStorage`), **8-point cartographic compass rose**, **4-segment alternating scale bar** (`0 / mid / max`), collapsible theme-synced **Map Legend**, and **Contours** / **Routes** layer toggles.
 
 ---
 
@@ -45,9 +48,8 @@
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html`, click **Factions, Guilds & Gangs** in the City Overview or search bar, inspect HQ/turf/members/rivalries on the map, and follow cross-links from Citizens & Buildings.
-2. Execute **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**:
-   - Map visual themes (Clean Architectural, Parchment, Blueprint) + legend.
+1. Have the user refresh `index.html` and test switching between **Clean**, **Parchment**, and **Blueprint**, opening the **Map Legend**, and toggling **Contours** / **Routes** / **Grid**.
+2. Execute **Phase 5B — Offline Save/Load & Export Suite**:
    - Offline Save / Load (`.json` export/import + IndexedDB local city library).
-   - High-DPI PNG & crisp SVG map export + Obsidian-ready Markdown GM Notes export.
-   - On-demand **Multi-Story Tactical Building & Landmark Floorplan Generator** (`src/sim/interior.js`) with floor tabs (`Cellar` / `Ground` / `2F+` / `Roof`), toggleable 5-ft/1.5 m combat grid, and VTT PNG/SVG export.
+   - High-DPI **PNG** and crisp **SVG** city map export (honoring the active map theme & visible layers) + **Obsidian-ready Markdown GM Notes** export.
+3. Follow with **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans** (`src/sim/interior.js`) with floor tabs (`Cellar` / `Ground` / `2F+` / `Roof`), aligned stairwells, toggleable 5-ft/1.5 m combat grid, and VTT PNG/SVG export.

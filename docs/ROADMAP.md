@@ -98,16 +98,23 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 
 ---
 
-## Phase 5 — GM Usability, Search & Offline Save/Export
-**Goal:** Make the tool genuinely useful at the TTRPG table.
+## Phase 5 — GM Usability, Map Themes, Tactical Floorplans & Offline Save/Export
+**Goal:** Make the tool genuinely useful at the TTRPG table, split into three focused sub-phases.
 
-- [x] Global search & filter bar (find buildings by name/type/category/address/district, streets, landmarks, gates — with **Dim** / **Only** map highlighting & Phase 4 people hooks ready).
-- [ ] Map styling polish (parchment/blueprint/clean themes, scale bar, compass rose, legend, layer toggles).
-- [ ] Full offline Save / Load (`.json` export/import + IndexedDB local library).
-- [ ] Map image export (high-DPI PNG & SVG) and GM notes export (Markdown / Obsidian-ready).
-- [ ] On-demand **Tactical Building & Landmark Floorplans** (`src/sim/interior.js`): deterministic single- and multi-story interior floorplans (shared stairwells, floor tabs, cultural archetypes, toggleable 5-ft/1.5 m combat grid, and VTT-ready PNG/SVG export).
+- [x] Global search & filter bar (find buildings by name/type/category/address/district, citizens, factions, streets, landmarks, gates, and geography — with **Dim** / **Only** map highlighting).
 
-**Definition of Done:** A GM can generate a town, inspect and search it smoothly at the table, export a map + notes, save the JSON, and reopen the exact same town on another computer.
+### Phase 5A — Cartographic Polish & Map Themes
+- [x] Switchable map themes (`src/ui/themes.js`): **Clean Architectural**, **Aged Parchment** (procedural paper grain, sepia ink, serif cartography), and **Blueprint** (cyanotype drafting style).
+- [x] Upgraded 8-point cartographic compass rose, segmented alternating scale bar, collapsible theme-synced **Map Legend**, and expanded layer toggles (**Contours**, **Routes**, **Streets**, **Gates**, **Geo**, **Grid**).
+
+### Phase 5B — Offline Save/Load & Export Suite
+- [ ] Full offline Save / Load (`.json` export/import + IndexedDB local city library to save, browse, reopen, and delete settlements).
+- [ ] High-DPI **PNG** and crisp **SVG** city map export (honoring the active map theme & visible layers) plus **Obsidian-ready Markdown GM Notes** export (census, factions, notables, districts, regional trade & hooks).
+
+### Phase 5C — Multi-Story Tactical Building & Landmark Floorplans
+- [ ] On-demand **Tactical Building & Landmark Floorplans** (`src/sim/interior.js`): deterministic single- and multi-story interior floorplans (shared stairwells, floor tabs `Cellar` / `Ground` / `2F+` / `Roof`, cultural archetypes, room furnishings, toggleable 5-ft/1.5 m combat grid, and VTT-ready PNG/SVG export).
+
+**Definition of Done:** A GM can style and inspect a town cleanly at the table, generate multi-story combat floorplans for any building, export maps and Markdown notes, save to JSON/IndexedDB, and reopen the exact same town offline on another computer.
 
 ---
 
