@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0 through Phase 4 Complete (Ready for **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**)
+- **Active Phase:** Phase 0 through Phase 4.5 Complete (Ready for **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 28 automated tests (including exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, era/culture-driven gender roles, social classes, unemployed/underworld NPCs, eager & order-independent lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 29 automated tests (including Phase 4.5 Factions/Guilds/Gangs determinism, links, symmetric relations & search, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, era/culture-driven gender roles, social classes, unemployed/underworld NPCs, eager & order-independent lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -24,6 +24,9 @@
     - **Lazy mode** (`> 4,500` residents): eagerly generates civic/military/religious/guild notables and deterministically hydrates any clicked building on demand (`getBuildingOccupants(buildingId)`) independent of click order.
     - Links every resident to a concrete Home & Workplace on the map with localized cultural Social Classes, Employment Status (`employed` / `dependent` / `unemployed` / `underworld` + Underworld Boss notable), era/culture-driven `genderRoles`, bidirectional Family, Coworker, Street Neighbor, and Social/Rival ties plus TTRPG Story Hooks.
   - Upgraded `src/ui/inspector.js`, `src/ui/viewport.js`, and `src/ui/app.js` with **Notable Citizens**, live Building **Staff & Residents**, full **Person View**, **HOME / WORK** map pins + dashed commute line, and **Citizens (People)** filtering in Global Search.
+- **Phase 4.5 — Factions, Guilds, Cults & Underworld Gangs:**
+  - `src/sim/factions.js` — Headless deterministic faction generator producing cultural Political Blocs, industry-matched Trade/Craft Guilds, Temple Priesthoods & Mystery Cults, Civic Watch/Military Orders, and Underworld Gangs (`pop >= 1,200`), anchored to real HQ buildings, primary turf districts, notable leaders, citizen members (`person.factionIds`), affiliated sites, public agendas, GM secrets, and symmetric inter-faction relations (`allied`, `rival`, `tense`, `hostile`).
+  - Upgraded `src/ui/viewport.js`, `src/ui/inspector.js`, `src/ui/app.js`, and `src/sim/search.js` with color-coded faction HQ + affiliated site map halos & dashed network lines, `HQ:` screen-space pin, full Faction Inspector view, cross-links on People & Buildings, and Global Search `Factions, Guilds & Gangs` filtering.
 
 ---
 
@@ -36,12 +39,13 @@
 | 2026-12-18 | **Immutable Terrain keyed independently of Culture/Age + Offscreen Terrain Baking** | Switching cultures transforms urban architecture on identical physical land at 60fps. |
 | 2026-12-18 | **Eager (`<= 4,500`) + Order-Independent Deterministic Lazy Hydration (`> 4,500`)** | Keeps small/medium towns 100% searchable immediately while 40k+ metropolises stay snappy (<250 ms) with instant deterministic building hydration on click. |
 | 2026-12-18 | **On-Demand Multi-Story Tactical Building Floorplans scheduled in Phase 5** | Uses Phase 4 occupant counts and shares Phase 5's VTT-ready PNG/SVG export pipeline (single- & multi-story buildings with shared stairwells & 5-ft/1.5 m grid toggle). |
+| 2026-12-18 | **Phase 4.5 Factions, Guilds & Gangs built atop Phase 4 Population** | Anchoring organizations directly to real buildings, real notable leaders, real member NPCs, and real industries makes them immediately playable at the table and preserves `originEra` for Phase 6 continuity. |
 
 ---
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html`, click Notable Citizens, Buildings (Staff & Residents), and individual People to trace Home ↔ Work links, Families, Coworkers, Neighbors, and Citizen Search.
+1. Have the user refresh `index.html`, click **Factions, Guilds & Gangs** in the City Overview or search bar, inspect HQ/turf/members/rivalries on the map, and follow cross-links from Citizens & Buildings.
 2. Execute **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**:
    - Map visual themes (Clean Architectural, Parchment, Blueprint) + legend.
    - Offline Save / Load (`.json` export/import + IndexedDB local city library).

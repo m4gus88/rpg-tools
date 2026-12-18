@@ -1,0 +1,503 @@
+/**
+ * Headless Layer 4.5 Simulation: Factions, Guilds, Cults, Political Blocs & Underworld Gangs.
+ * Zero DOM dependencies. Deterministic via CityGen.core.createRNG.
+ *
+ * Generates era- and culture-appropriate organizations scaled to settlement size,
+ * anchored to real Headquarters buildings, led by real Notable Citizens, populated
+ * with real member NPCs, and woven together with inter-faction alliances & rivalries.
+ */
+(function (CityGen) {
+  'use strict';
+
+  const TYPE_LABELS = {
+    political: 'Political Bloc',
+    guild: 'Trade / Craft Guild',
+    religious: 'Religious Order / Cult',
+    military: 'Watch / Military Order',
+    underworld: 'Underworld Gang'
+  };
+
+  function getCulturalPoliticalSpecs(cultureId) {
+    const map = {
+      roman: [
+        { name: 'Decurion Traditionalists', agenda: 'Preserve patrician Senate privileges, ancient rites, and strict tax farming.', secret: 'Quietly buying up indebted plebeian tenements along the outer wall.' },
+        { name: 'Equites & Trade Reformers', agenda: 'Expand harbor warehousing, lower customs tolls, and widen magistrate eligibility.', secret: 'Funding populist pamphlets blaming the Traditionalists for rising bread prices.' }
+      ],
+      greek: [
+        { name: 'Aristoi Landholders', agenda: 'Defend landed citizen voting rights and curb foreign metic influence in the Agora.', secret: 'Maintaining back-channel correspondence with an oligarchic rival polis.' },
+        { name: 'Maritime Assembly Bloc', agenda: 'Fund the fleet, court overseas emporoi, and open civic offices to wealthy shipowners.', secret: 'Skimming a quiet percentage from public theatre and shipyard contracts.' }
+      ],
+      persian: [
+        { name: 'Satrapal Court Circle', agenda: 'Enforce royal road tolls, palace tribute quotas, and citadel garrisons.', secret: 'Hiding an embarrassing tax shortfall from imperial inspectors.' },
+        { name: 'Grand Bazaar Factors', agenda: 'Protect caravan monopolies, qanat water rights, and guild autonomy.', secret: 'Bribing royal couriers for advance notice of tariff changes.' }
+      ],
+      egyptian: [
+        { name: 'Nomarch\'s Scribal Court', agenda: 'Centralize royal grain registries, river tolls, and tax assessments.', secret: 'Altering flood-level survey records to conceal grain diversion.' },
+        { name: 'Temple Stewards\' Bloc', agenda: 'Defend sacred land exemptions, temple granaries, and traditional priesthood authority.', secret: 'Using temple barges to move untaxed luxury linen downriver.' }
+      ],
+      celtic: [
+        { name: 'Chieftain\'s Hearth-Council', agenda: 'Hold tribal oaths, maintain the Murus Gallicus ramparts, and levy warband tribute.', secret: 'Split internally over whether to trade with or raid southern neighbors.' },
+        { name: 'Young Nobles & Traders', agenda: 'Expand amber, iron, and wine trade routes and challenge elder monopolies.', secret: 'Hosting foreign envoys in secret outside the main oppidum ramparts.' }
+      ]
+    };
+    return map[cultureId] || map.roman;
+  }
+
+  function getCulturalGuildPrefix(cultureId) {
+    const map = {
+      roman: 'Collegium of',
+      greek: 'Synodos of',
+      persian: 'Bazaar Guild of',
+      egyptian: 'House of',
+      celtic: 'Brotherhood of'
+    };
+    return map[cultureId] || 'Guild of';
+  }
+
+  function getCulturalMysteryCults(cultureId) {
+    const map = {
+      roman: ['Mysteries of Isis', 'Mithraic Circle of the Vault', 'Bacchic Thiasos'],
+      greek: ['Eleusinian Devotees', 'Orphic Circle', 'Mysteries of Samothrace'],
+      persian: ['Keepers of the Hidden Flame', 'Anahita Water-Bearers', 'Mithraic Initiates'],
+      egyptian: ['Seekers of Thoth\'s Scroll', 'Serapis Confraternity', 'Night-Watchers of Anubis'],
+      celtic: ['Circle of the Black Oak', 'Whisperers of the Spring', 'Antlered Kin']
+    };
+    return map[cultureId] || map.roman;
+  }
+
+  function getCulturalGangNames(cultureId, hasWater) {
+    if (hasWater) {
+      const coastal = {
+        roman: ['The Portus River-Rats', 'Black-Amphora Smugglers', 'Subura Knives'],
+        greek: ['The Harbor-Chain Crew', 'Wine-Dark Smugglers', 'Dockside Cutpurses'],
+        persian: ['The Night-Caravan Ring', 'Quay-Shadow Syndicate', 'Red-Lantern Touts'],
+        egyptian: ['The Reed-Marsh Smugglers', 'West-Bank Tomb-Runners', 'Nile-Barge Bandits'],
+        celtic: ['The Weir-Runners', 'Iron-Knife Kin', 'Fog-Bank Raiders']
+      };
+      return coastal[cultureId] || coastal.roman;
+    }
+    const inland = {
+      roman: ['The Subura Cutpurses', 'Cistern-Way Forgers', 'Gate-Toll Runners'],
+      greek: ['The Alley Dice-Sharks', 'Outer-Wall Burglars', 'Kerameikos Knives'],
+      persian: ['The Back-Bazaar Syndicate', 'Caravan-Gate Touts', 'Saffron-Alley Cutpurses'],
+      egyptian: ['The Mudbrick Shadows', 'Necropolis Plunderers', 'Granary-Wall Thieves'],
+      celtic: ['The Ditch-Runners', 'Raven-Cloak Thieves', 'Hearth-Shadow Crew']
+    };
+    return inland[cultureId] || inland.roman;
+  }
+
+  /**
+   * Generate Factions, Guilds, Cults, Political Blocs, and Underworld Gangs.
+   */
+  function generateFactions(params) {
+    const manifest = params.manifest;
+    const layout = params.layout;
+    const region = params.region;
+    const buildingData = params.buildingData;
+    const populationData = params.populationData;
+
+    const eraId = manifest.meta.eraId;
+    const cultureId = manifest.meta.cultureId || 'roman';
+    const pop = manifest.summary.population;
+    const tSet = new Set(manifest.meta.terrainFeatures || []);
+    const hasWater = tSet.has('seashore') || tSet.has('island') || tSet.has('river');
+
+    const rng = CityGen.core
+      .createRNG(manifest.meta.seed)
+      .fork(`factions:${eraId}:${cultureId}:${manifest.meta.settlementAge}`);
+
+    const buildings = (buildingData && buildingData.buildings) || [];
+    const notables = (populationData && populationData.notables) || [];
+    const people = (populationData && populationData.people) || [];
+
+    const neighborName =
+      region && region.neighbors && region.neighbors.length > 0
+        ? region.neighbors[0].name
+        : 'neighboring settlements';
+    const topExport =
+      region && region.exports && region.exports.length > 0
+        ? region.exports[0].good
+        : 'local wares';
+
+    const factions = [];
+    const factionsById = new Map();
+    const factionIdsByBuilding = new Map();
+    const factionIdsByPerson = new Map();
+
+    // Ensure every hydrated person has a factionIds array ready
+    for (const p of people) {
+      if (!Array.isArray(p.factionIds)) p.factionIds = [];
+    }
+
+    function registerFaction(spec) {
+      const f = Object.assign(
+        {
+          id: `fac-${factions.length}`,
+          typeLabel: TYPE_LABELS[spec.type] || spec.type,
+          memberIds: [],
+          affiliatedBuildingIds: [],
+          relations: [],
+          originEra: eraId,
+          status: 'active'
+        },
+        spec
+      );
+
+      // Deduplicate building and member links & back-annotate buildings + people
+      if (f.hqBuildingId) f.affiliatedBuildingIds.unshift(f.hqBuildingId);
+      if (f.leaderId) f.memberIds.unshift(f.leaderId);
+      f.affiliatedBuildingIds = Array.from(new Set(f.affiliatedBuildingIds.filter(Boolean)));
+      f.memberIds = Array.from(new Set(f.memberIds.filter(Boolean)));
+
+      for (const bid of f.affiliatedBuildingIds) {
+        if (!factionIdsByBuilding.has(bid)) factionIdsByBuilding.set(bid, []);
+        factionIdsByBuilding.get(bid).push(f.id);
+      }
+      for (const pid of f.memberIds) {
+        if (!factionIdsByPerson.has(pid)) factionIdsByPerson.set(pid, []);
+        factionIdsByPerson.get(pid).push(f.id);
+        const person = populationData && populationData.peopleById.get(pid);
+        if (person) {
+          if (!Array.isArray(person.factionIds)) person.factionIds = [];
+          if (!person.factionIds.includes(f.id)) person.factionIds.push(f.id);
+        }
+      }
+
+      factions.push(f);
+      factionsById.set(f.id, f);
+      return f;
+    }
+
+    function collectMembersFromBuildings(blds, maxCount, excludeId) {
+      const ids = [];
+      for (const b of blds) {
+        if (ids.length >= maxCount) break;
+        const occ = populationData ? populationData.getBuildingOccupants(b.id) : { staff: [], residents: [] };
+        for (const p of occ.staff.concat(occ.residents)) {
+          if (ids.length >= maxCount) break;
+          if (p.id !== excludeId && p.lifeStage !== 'Child' && !ids.includes(p.id)) {
+            ids.push(p.id);
+          }
+        }
+      }
+      return ids;
+    }
+
+    // 1. POLITICAL BLOCS (1 for towns >= 600, 2 rival blocs for cities >= 2,500)
+    const polSpecs = getCulturalPoliticalSpecs(cultureId);
+    const civicBlds = buildings.filter((b) => ['curia', 'basilica', 'domus'].includes(b.typeId));
+    if (pop >= 600 && civicBlds.length > 0) {
+      const hq1 = civicBlds[0];
+      const civicLeader =
+        notables.find((n) => n.workplaceBuildingId === hq1.id) ||
+        notables.find((n) => n.socialClassId === 'patrician') ||
+        notables[0];
+      const members1 = civicLeader ? [civicLeader.id] : [];
+      members1.push(...collectMembersFromBuildings(civicBlds.slice(0, 4), 6, civicLeader && civicLeader.id));
+
+      registerFaction({
+        name: polSpecs[0].name,
+        type: 'political',
+        influence: pop >= 4000 ? 'Dominant' : 'Strong',
+        hqBuildingId: hq1.id,
+        hqBuildingName: hq1.name,
+        turfDistrictId: hq1.districtId,
+        turfDistrictName: hq1.districtName,
+        leaderId: civicLeader ? civicLeader.id : null,
+        leaderName: civicLeader ? civicLeader.name : 'Council Elders',
+        memberIds: members1,
+        affiliatedBuildingIds: civicBlds.slice(0, 4).map((b) => b.id),
+        agenda: polSpecs[0].agenda,
+        secret: polSpecs[0].secret
+      });
+
+      if (pop >= 2500 && polSpecs[1]) {
+        const tradeBlds = buildings.filter((b) => ['merchant_house', 'moneychanger', 'macellum', 'basilica'].includes(b.typeId));
+        const hq2 = tradeBlds[0] || civicBlds[Math.min(1, civicBlds.length - 1)];
+        const leader2 =
+          notables.find((n) => n.id !== (civicLeader && civicLeader.id) && (n.socialClassId === 'equestrian' || n.socialClassId === 'patrician')) ||
+          notables[Math.min(1, notables.length - 1)];
+        const members2 = leader2 ? [leader2.id] : [];
+        members2.push(...collectMembersFromBuildings(tradeBlds.slice(0, 4), 6, leader2 && leader2.id));
+
+        registerFaction({
+          name: polSpecs[1].name,
+          type: 'political',
+          influence: 'Strong',
+          hqBuildingId: hq2.id,
+          hqBuildingName: hq2.name,
+          turfDistrictId: hq2.districtId,
+          turfDistrictName: hq2.districtName,
+          leaderId: leader2 ? leader2.id : null,
+          leaderName: leader2 ? leader2.name : 'Leading Factors',
+          memberIds: members2,
+          affiliatedBuildingIds: [hq2.id].concat(tradeBlds.slice(0, 4).map((b) => b.id)),
+          agenda: polSpecs[1].agenda,
+          secret: polSpecs[1].secret
+        });
+      }
+    }
+
+    // 2. CRAFT & TRADE GUILDS (1–3 based on actual city industries!)
+    const guildPrefix = getCulturalGuildPrefix(cultureId);
+    const guildCandidates = [
+      {
+        title: `${guildPrefix} Shipwrights & Mariners`,
+        typeIds: ['docks_wharf', 'shipwright', 'fishmonger', 'lighthouse'],
+        agenda: `Secure harbor berths, dredge quays, and protect ${topExport} shipping lanes toward ${neighborName}.`,
+        secret: 'Quietly enforcing an unofficial dockworker boycott against rival foreign vessels.'
+      },
+      {
+        title: `${guildPrefix} Smiths & Builders`,
+        typeIds: ['blacksmith', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
+        agenda: 'Guarantee steady iron, timber, and cut stone contracts for walls and public works.',
+        secret: 'Hoarding high-grade iron ingots to drive up tool and weapon prices before winter.'
+      },
+      {
+        title: `${guildPrefix} Weavers, Fullers & Potters`,
+        typeIds: ['weaver_tailor', 'fuller_dyer', 'potter_kiln', 'tanner'],
+        agenda: 'Control guild apprenticeships, dye imports, and river-water access for workshops.',
+        secret: 'Dumping harsh fuller vats upstream of rival workshops under cover of darkness.'
+      },
+      {
+        title: `${guildPrefix} Bakers, Vintners & Caravans`,
+        typeIds: ['bakery', 'oil_wine_press', 'granary', 'caravanserai', 'inn'],
+        agenda: `Stabilize grain prices, tavern licenses, and overland trade links with ${neighborName}.`,
+        secret: 'Mixing cheaper imported grain into public loaves while pocketing the difference.'
+      }
+    ];
+
+    const maxGuilds = pop < 900 ? 1 : pop < 4500 ? 2 : 3;
+    const scoredGuilds = guildCandidates
+      .map((gc) => {
+        const blds = buildings.filter((b) => gc.typeIds.includes(b.typeId));
+        return { gc, blds, count: blds.length };
+      })
+      .filter((x) => x.count > 0)
+      .sort((a, b) => b.count - a.count);
+
+    for (let i = 0; i < Math.min(maxGuilds, scoredGuilds.length); i++) {
+      const { gc, blds } = scoredGuilds[i];
+      const hq = blds[0];
+      const leader =
+        notables.find((n) => blds.some((b) => b.id === n.workplaceBuildingId)) ||
+        (populationData ? populationData.getBuildingOccupants(hq.id).staff[0] : null);
+      const members = leader ? [leader.id] : [];
+      members.push(...collectMembersFromBuildings(blds.slice(0, 6), 7, leader && leader.id));
+
+      registerFaction({
+        name: gc.title,
+        type: 'guild',
+        influence: i === 0 ? 'Strong' : 'Moderate',
+        hqBuildingId: hq.id,
+        hqBuildingName: hq.name,
+        turfDistrictId: hq.districtId,
+        turfDistrictName: hq.districtName,
+        leaderId: leader ? leader.id : null,
+        leaderName: leader ? leader.name : 'Guild Master',
+        memberIds: members,
+        affiliatedBuildingIds: blds.slice(0, 10).map((b) => b.id),
+        agenda: gc.agenda,
+        secret: gc.secret
+      });
+    }
+
+    // 3. RELIGIOUS PRIESTHOOD & OPTIONAL MYSTERY CULT
+    const temples = buildings.filter((b) => b.typeId === 'major_temple' || b.typeId === 'neighborhood_shrine');
+    if (temples.length > 0) {
+      const mainTemple = temples.find((b) => b.typeId === 'major_temple') || temples[0];
+      const deityPart = mainTemple.name.replace(/^(Temple|Fire Temple|Sacred Grove|Shrine) of /i, '');
+      const orderName =
+        cultureId === 'celtic'
+          ? `Druidic Circle of ${deityPart}`
+          : cultureId === 'persian'
+            ? `Magi of ${deityPart}`
+            : `Priesthood of ${deityPart}`;
+      const highPriest =
+        notables.find((n) => n.workplaceBuildingId === mainTemple.id) ||
+        (populationData ? populationData.getBuildingOccupants(mainTemple.id).staff[0] : null);
+      const members = highPriest ? [highPriest.id] : [];
+      members.push(...collectMembersFromBuildings(temples.slice(0, 4), 6, highPriest && highPriest.id));
+
+      registerFaction({
+        name: orderName,
+        type: 'religious',
+        influence: manifest.meta.effectiveRole === 'religious' || pop >= 6000 ? 'Dominant' : 'Strong',
+        hqBuildingId: mainTemple.id,
+        hqBuildingName: mainTemple.name,
+        turfDistrictId: mainTemple.districtId,
+        turfDistrictName: mainTemple.districtName,
+        leaderId: highPriest ? highPriest.id : null,
+        leaderName: highPriest ? highPriest.name : 'Senior Clergy',
+        memberIds: members,
+        affiliatedBuildingIds: temples.slice(0, 6).map((b) => b.id),
+        agenda: 'Maintain public sacrifices, seasonal festivals, temple granaries, and sacred sanctuary law.',
+        secret: 'Guarding an older buried shrine or contested oracle prophecy beneath the sanctuary floor.'
+      });
+
+      // Mystery / Fringe Cult for medium/large cities
+      if (pop >= 3000 && temples.length >= 2) {
+        const cultName = rng.pick(getCulturalMysteryCults(cultureId));
+        const cultHq = temples.find((b) => b.id !== mainTemple.id) || buildings[Math.min(buildings.length - 1, 5)];
+        const cultMembers = collectMembersFromBuildings([cultHq], 5, null);
+        const cultLeader = cultMembers.length > 0 ? populationData.peopleById.get(cultMembers[0]) : null;
+
+        registerFaction({
+          name: cultName,
+          type: 'religious',
+          influence: 'Fringe',
+          hqBuildingId: cultHq.id,
+          hqBuildingName: cultHq.name,
+          turfDistrictId: cultHq.districtId,
+          turfDistrictName: cultHq.districtName,
+          leaderId: cultLeader ? cultLeader.id : null,
+          leaderName: cultLeader ? cultLeader.name : 'Initiates of the Veil',
+          memberIds: cultMembers,
+          affiliatedBuildingIds: [cultHq.id],
+          agenda: 'Offer secret initiation rites, mutual aid, and mystical healing to merchants, soldiers, and outsiders.',
+          secret: 'Several prominent patricians attend midnight meetings in disguise.'
+        });
+      }
+    }
+
+    // 4. CIVIC WATCH / MILITARY ORDER
+    const milBlds = buildings.filter((b) => b.typeId === 'watch_station' || b.typeId === 'barracks');
+    if (milBlds.length > 0 && manifest.security.totalSecurityPersonnel >= 6) {
+      const hq = milBlds.find((b) => b.typeId === 'barracks') || milBlds[0];
+      const cmdr =
+        notables.find((n) => milBlds.some((b) => b.id === n.workplaceBuildingId)) ||
+        (populationData ? populationData.getBuildingOccupants(hq.id).staff[0] : null);
+      const members = cmdr ? [cmdr.id] : [];
+      members.push(...collectMembersFromBuildings(milBlds.slice(0, 5), 7, cmdr && cmdr.id));
+
+      registerFaction({
+        name: manifest.security.garrisonCount > 0 ? manifest.security.garrisonTitle : manifest.security.watchTitle,
+        type: 'military',
+        influence: manifest.meta.effectiveRole === 'fortress' ? 'Dominant' : 'Strong',
+        hqBuildingId: hq.id,
+        hqBuildingName: hq.name,
+        turfDistrictId: hq.districtId,
+        turfDistrictName: hq.districtName,
+        leaderId: cmdr ? cmdr.id : null,
+        leaderName: cmdr ? cmdr.name : 'Watch Captain',
+        memberIds: members,
+        affiliatedBuildingIds: milBlds.slice(0, 8).map((b) => b.id),
+        agenda: 'Patrol walls and gates, suppress night fires and riots, and enforce curfew.',
+        secret: 'Underfunded barracks pay has left two gate squads vulnerable to quiet smuggler bribes.'
+      });
+    }
+
+    // 5. UNDERWORLD GANGS & SMUGGLER RINGS (towns >= 1,200)
+    if (pop >= 1200) {
+      const gangNames = rng.shuffle(getCulturalGangNames(cultureId, hasWater));
+      const gangCount = pop >= 8000 ? 2 : 1;
+      const underworldPeople = people.filter((p) => p.employmentStatus === 'underworld');
+      const bossNotable = notables.find((n) => n.employmentStatus === 'underworld');
+      const inns = buildings.filter((b) => ['inn', 'thermopolium', 'caravanserai', 'docks_wharf'].includes(b.typeId));
+
+      for (let g = 0; g < gangCount; g++) {
+        const leader = g === 0 ? (bossNotable || underworldPeople[0]) : underworldPeople.find((p) => !bossNotable || p.id !== bossNotable.id);
+        const hqId = (leader && (leader.workplaceBuildingId || leader.homeBuildingId)) || (inns[g] && inns[g].id) || (buildings[0] && buildings[0].id);
+        const hq = buildings.find((b) => b.id === hqId) || buildings[0];
+        if (!hq) continue;
+
+        const members = leader ? [leader.id] : [];
+        for (const up of underworldPeople) {
+          if (members.length >= 7) break;
+          if (!members.includes(up.id) && (g === 0 || rng.chance(0.5))) {
+            members.push(up.id);
+          }
+        }
+        const gangBuildings = [hq.id];
+        for (const mid of members) {
+          const mp = populationData && populationData.peopleById.get(mid);
+          if (mp && mp.homeBuildingId) gangBuildings.push(mp.homeBuildingId);
+          if (mp && mp.workplaceBuildingId) gangBuildings.push(mp.workplaceBuildingId);
+        }
+
+        registerFaction({
+          name: gangNames[g] || 'Alley Syndicate',
+          type: 'underworld',
+          influence: pop >= 10000 && g === 0 ? 'Moderate' : 'Fringe',
+          hqBuildingId: hq.id,
+          hqBuildingName: hq.name,
+          turfDistrictId: hq.districtId,
+          turfDistrictName: hq.districtName,
+          leaderId: leader ? leader.id : null,
+          leaderName: leader ? leader.name : 'Unknown Boss',
+          memberIds: members,
+          affiliatedBuildingIds: gangBuildings.slice(0, 8),
+          agenda: hasWater
+            ? `Smuggle untaxed goods past the harbor quays and run protection rackets near ${hq.districtName}.`
+            : `Control back-alley gambling, fencing, and gate-bribe runners around ${hq.districtName}.`,
+          secret: `Secretly laundering coin through a respectable merchant house trading with ${neighborName}.`
+        });
+      }
+    }
+
+    // 6. WEAVE SYMMETRIC INTER-FACTION RELATIONS (Alliances, Rivalries, Hostilities)
+    function linkFactions(fA, fB, stance, reason) {
+      if (!fA || !fB || fA.id === fB.id) return;
+      if (fA.relations.some((r) => r.targetId === fB.id)) return;
+      fA.relations.push({ targetId: fB.id, targetName: fB.name, stance, reason });
+      fB.relations.push({ targetId: fA.id, targetName: fA.name, stance, reason });
+    }
+
+    const byType = (t) => factions.filter((f) => f.type === t);
+    const pols = byType('political');
+    const guilds = byType('guild');
+    const rels = byType('religious');
+    const mils = byType('military');
+    const gangs = byType('underworld');
+
+    if (pols.length >= 2) {
+      linkFactions(pols[0], pols[1], 'rival', 'Fierce debate over tax policy, civic offices, and trade privileges.');
+    }
+    if (pols[0] && rels[0]) {
+      linkFactions(pols[0], rels[0], 'allied', 'Jointly sponsor civic festivals and uphold ancestral law.');
+    }
+    if (pols[1] && guilds[0]) {
+      linkFactions(pols[1], guilds[0], 'allied', 'Shared push to expand markets and lower trade tariffs.');
+    }
+    if (guilds.length >= 2) {
+      linkFactions(guilds[0], guilds[1], 'rival', 'Compete for prime warehouse space, apprentices, and municipal contracts.');
+    }
+    if (mils[0] && gangs[0]) {
+      linkFactions(mils[0], gangs[0], 'hostile', 'Ongoing cat-and-mouse crackdown on smuggling and night thefts.');
+    }
+    if (gangs.length >= 2) {
+      linkFactions(gangs[0], gangs[1], 'hostile', 'Bloody turf dispute over tavern extortion and smuggling routes.');
+    }
+    if (rels.length >= 2) {
+      linkFactions(rels[0], rels[1], 'tense', 'Orthodox priests view the mystery cult\'s private rites with suspicion.');
+    }
+    if (guilds[0] && gangs[0]) {
+      linkFactions(
+        guilds[0],
+        gangs[0],
+        rng.chance(0.35) ? 'tense' : 'rival',
+        'Frequent cargo thefts — though a few guild factors quietly hire smugglers to dodge tariffs.'
+      );
+    }
+
+    function getFactionsForPerson(personId) {
+      const ids = factionIdsByPerson.get(personId) || [];
+      return ids.map((id) => factionsById.get(id)).filter(Boolean);
+    }
+
+    function getFactionsForBuilding(buildingId) {
+      const ids = factionIdsByBuilding.get(buildingId) || [];
+      return ids.map((id) => factionsById.get(id)).filter(Boolean);
+    }
+
+    return {
+      factions,
+      factionsById,
+      getFactionsForPerson,
+      getFactionsForBuilding
+    };
+  }
+
+  CityGen.sim = CityGen.sim || {};
+  CityGen.sim.generateFactions = generateFactions;
+})(globalThis.CityGen = globalThis.CityGen || {});

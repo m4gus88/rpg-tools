@@ -82,6 +82,7 @@
       this._selected = null;
       this.filterState = null;
       this.focusedPersonLinks = null;
+      this.focusedFaction = null;
 
       this._isDragging = false;
       this._dragDistance = 0;
@@ -242,7 +243,45 @@
     clearSelection() {
       this._selected = null;
       this.focusedPersonLinks = null;
+      this.focusedFaction = null;
       this.render();
+    }
+
+    setFocusedFaction(faction, hqBuilding, affiliatedBuildings) {
+      if (!faction) {
+        this.focusedFaction = null;
+        this.render();
+        return;
+      }
+      this.focusedPersonLinks = null;
+      this.focusedFaction = {
+        faction,
+        hqBuilding: hqBuilding || null,
+        affiliatedBuildings: Array.isArray(affiliatedBuildings) ? affiliatedBuildings : []
+      };
+
+      const pts = [];
+      if (hqBuilding) pts.push({ x: hqBuilding.x, y: hqBuilding.y });
+      for (const b of this.focusedFaction.affiliatedBuildings) {
+        pts.push({ x: b.x, y: b.y });
+      }
+      if (pts.length > 0) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        this.camera.x = (minX + maxX) * 0.5;
+        this.camera.y = (minY + maxY) * 0.5;
+        const spanW = Math.max(120, (maxX - minX) * 1.65);
+        const spanH = Math.max(120, (maxY - minY) * 1.65);
+        const z = Math.min(this._width / spanW, this._height / spanH);
+        this.camera.zoom = CityGen.core.geom.clamp(z, this.camera.minZoom, 1.9);
+      }
+      this.render();
+      this._updateHud();
     }
 
     setFocusedPerson(homeBld, workBld) {
@@ -360,6 +399,7 @@
       this._selected = null;
       this.filterState = null;
       this.focusedPersonLinks = null;
+      this.focusedFaction = null;
       this._updateHoverReadout();
 
       this._bakeTerrainIfNeeded();
@@ -991,7 +1031,25 @@
         return false;
       };
 
-      // Priority 1: Focused Person HOME / WORK Pins
+      // Priority 1: Focused Person HOME / WORK Pins & Faction HQ Pin
+      if (this.focusedFaction && this.focusedFaction.hqBuilding) {
+        const hq = this.focusedFaction.hqBuilding;
+        const sp = this.worldToScreen(hq.x, hq.y);
+        const rPx = Math.max(hq.boundRadius * this.camera.zoom + 6, 14);
+        const fColors = {
+          underworld: '#b91c1c',
+          political: '#4338ca',
+          guild: '#b45309',
+          religious: '#9a3412',
+          military: '#0f766e'
+        };
+        const col = fColors[this.focusedFaction.faction.type] || '#9a3412';
+        tryDraw(`HQ: ${this.focusedFaction.faction.name}`, sp.x, sp.y - rPx - 8, {
+          font: `700 11px ${fontFamily}`,
+          fontSize: 11,
+          color: col
+        });
+      }
       if (this.focusedPersonLinks) {
         const { homeBld, workBld } = this.focusedPersonLinks;
         const drawPinLbl = (bld, text, color) => {
@@ -1480,6 +1538,49 @@
       }
     }
 
+    _drawFactionFocusOverlayWorld(ctx) {
+      if (!this.focusedFaction) return;
+      const { faction, hqBuilding, affiliatedBuildings } = this.focusedFaction;
+      const palettes = {
+        underworld: { fill: 'rgba(185, 28, 28, 0.24)', stroke: '#b91c1c' },
+        political: { fill: 'rgba(67, 56, 202, 0.22)', stroke: '#4338ca' },
+        guild: { fill: 'rgba(180, 83, 9, 0.24)', stroke: '#b45309' },
+        religious: { fill: 'rgba(154, 52, 18, 0.24)', stroke: '#9a3412' },
+        military: { fill: 'rgba(15, 118, 110, 0.24)', stroke: '#0f766e' }
+      };
+      const pal = palettes[faction.type] || palettes.guild;
+
+      ctx.save();
+      if (hqBuilding && affiliatedBuildings.length > 1) {
+        ctx.strokeStyle = pal.stroke;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 1.6 / this.camera.zoom;
+        ctx.setLineDash([5 / this.camera.zoom, 5 / this.camera.zoom]);
+        ctx.beginPath();
+        for (const b of affiliatedBuildings) {
+          if (b.id === hqBuilding.id) continue;
+          ctx.moveTo(hqBuilding.x, hqBuilding.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+
+      for (const b of affiliatedBuildings) {
+        const isHq = hqBuilding && b.id === hqBuilding.id;
+        const r = Math.max(b.boundRadius + (isHq ? 6 : 3.5) / this.camera.zoom, (isHq ? 13 : 9) / this.camera.zoom);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = pal.fill;
+        ctx.fill();
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = (isHq ? 2.6 : 1.7) / this.camera.zoom;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     _drawPersonFocusOverlayWorld(ctx) {
       if (!this.focusedPersonLinks) return;
       const { homeBld, workBld } = this.focusedPersonLinks;
@@ -1578,6 +1679,7 @@
       this._drawLandmarkGroundsWorld(ctx);
       this._drawBuildingsWorld(ctx);
       this._drawWallsWorld(ctx);
+      this._drawFactionFocusOverlayWorld(ctx);
       this._drawPersonFocusOverlayWorld(ctx);
 
       ctx.restore();

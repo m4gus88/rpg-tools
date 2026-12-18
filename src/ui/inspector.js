@@ -104,14 +104,27 @@
     region,
     buildingData,
     callbacks,
-    populationData
+    populationData,
+    factionData
   ) {
     const onBack = callbacks && callbacks.onBack;
     const backLabel = (callbacks && callbacks.backLabel) || '← Back to City Overview';
     const onNavigate = callbacks && callbacks.onNavigate;
 
     if (!selection || !selection.item) {
-      renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks, null, populationData);
+      renderInspector(
+        container,
+        subtitleEl,
+        badgeEl,
+        manifest,
+        region,
+        layout,
+        buildingData,
+        callbacks,
+        null,
+        populationData,
+        factionData
+      );
       return;
     }
 
@@ -122,7 +135,141 @@
 
     let bodyHtml = '';
 
-    if (type === 'person') {
+    if (type === 'faction') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · ${item.typeLabel || item.type}`;
+      const infCls =
+        item.influence === 'Dominant'
+          ? 'stance-allied'
+          : item.influence === 'Strong'
+            ? 'stance-neutral'
+            : item.influence === 'Moderate'
+              ? 'stance-tense'
+              : 'stance-rival';
+
+      const relRows =
+        item.relations && item.relations.length > 0
+          ? item.relations
+              .map((rel) => {
+                const sCls = `stance-${rel.stance || 'neutral'}`;
+                return `
+                  <button type="button" class="link-row" data-nav-faction="${escapeHtml(rel.targetId)}">
+                    <span>
+                      <strong>${escapeHtml(rel.targetName)}</strong>
+                      <span class="result-sub">${escapeHtml(rel.reason || '')}</span>
+                    </span>
+                    <span class="stance-pill ${sCls}">${escapeHtml(rel.stance)}</span>
+                  </button>
+                `;
+              })
+              .join('')
+          : '<p class="empty-state">Operates largely independently of other local blocs.</p>';
+
+      const memberPeople = (item.memberIds || [])
+        .map((pid) => populationData && populationData.peopleById.get(pid))
+        .filter(Boolean);
+      const memberRows =
+        memberPeople.length > 0
+          ? memberPeople
+              .map(
+                (p) => `
+                  <button type="button" class="link-row" data-nav-person="${escapeHtml(p.id)}">
+                    <span>
+                      <strong>${escapeHtml(p.name)}</strong>${p.id === item.leaderId ? ' <span class="mod-pill">Leader</span>' : ''}
+                      <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')}</span>
+                    </span>
+                    <span class="mono" style="font-size:10.5px;color:#64748b">Age ${p.age}</span>
+                  </button>
+                `
+              )
+              .join('')
+          : '<p class="empty-state">Members are hydrated on demand when inspecting affiliated buildings.</p>';
+
+      const affBuildings = (item.affiliatedBuildingIds || [])
+        .map((bid) => buildingData && buildingData.buildings.find((b) => b.id === bid))
+        .filter(Boolean);
+      const siteRows =
+        affBuildings.length > 0
+          ? affBuildings
+              .map(
+                (b) => `
+                  <button type="button" class="link-row" data-nav-building="${escapeHtml(b.id)}">
+                    <span>
+                      <strong>${escapeHtml(b.name)}</strong>${b.id === item.hqBuildingId ? ' <span class="mod-pill">HQ</span>' : ''}
+                      <span class="result-sub">${escapeHtml(b.typeName)} · ${escapeHtml(b.districtName)}</span>
+                    </span>
+                    <span class="mono" style="font-size:10.5px;color:#64748b">${escapeHtml(b.category)}</span>
+                  </button>
+                `
+              )
+              .join('')
+          : '<p class="empty-state">No fixed headquarters on record.</p>';
+
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>${escapeHtml(item.name)}</span>
+            <span class="stance-pill ${infCls}">${escapeHtml(item.influence || 'Moderate')}</span>
+          </h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            <span class="tag tag-accent">${escapeHtml(item.typeLabel || item.type)}</span>
+            <span class="tag">Origin: ${escapeHtml(item.originEra || manifest.meta.eraId)}</span>
+          </div>
+          <p class="section-desc" style="margin-bottom:8px"><strong>Public Agenda:</strong> ${escapeHtml(item.agenda || '')}</p>
+          <div class="stat-list">
+            <div class="stat-row">
+              <span class="stat-key">Headquarters</span>
+              <span class="stat-val">
+                ${item.hqBuildingId
+                  ? `<button type="button" class="inline-link-btn" data-nav-building="${escapeHtml(item.hqBuildingId)}">${escapeHtml(item.hqBuildingName || 'Headquarters')}</button>`
+                  : escapeHtml(item.hqBuildingName || 'None')}
+              </span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Primary Turf</span>
+              <span class="stat-val">
+                ${item.turfDistrictId
+                  ? `<button type="button" class="inline-link-btn" data-nav-district="${escapeHtml(item.turfDistrictId)}">${escapeHtml(item.turfDistrictName || 'District')}</button>`
+                  : escapeHtml(item.turfDistrictName || 'City-wide')}
+              </span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Leader / Spokesperson</span>
+              <span class="stat-val">
+                ${item.leaderId
+                  ? `<button type="button" class="inline-link-btn" data-nav-person="${escapeHtml(item.leaderId)}">${escapeHtml(item.leaderName || 'Leader')}</button>`
+                  : escapeHtml(item.leaderName || 'Council')}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        ${item.secret ? `<div class="note-box"><strong>Secret / GM Hook:</strong> ${escapeHtml(item.secret)}</div>` : ''}
+
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Inter-Faction Relations</span>
+            <span class="mono" style="font-weight:500">${fmt((item.relations || []).length)}</span>
+          </h3>
+          <div class="stat-list">${relRows}</div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Known Members (Click to Inspect)</span>
+            <span class="mono" style="font-weight:500">${fmt(memberPeople.length)}</span>
+          </h3>
+          <div class="stat-list">${memberRows}</div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>HQ &amp; Affiliated Sites (Highlighted on Map)</span>
+            <span class="mono" style="font-weight:500">${fmt(affBuildings.length)}</span>
+          </h3>
+          <div class="stat-list">${siteRows}</div>
+        </section>
+      `;
+    } else if (type === 'person') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · ${item.occupation}`;
       const rels = populationData ? populationData.getPersonRelations(item.id) : { family: [], coworkers: [], neighbors: [], social: [] };
 
@@ -196,6 +343,29 @@
         </section>
 
         ${item.hook ? `<div class="note-box"><strong>Story Hook:</strong> ${escapeHtml(item.hook)}</div>` : ''}
+
+        ${(() => {
+          const pf = factionData ? factionData.getFactionsForPerson(item.id) : [];
+          if (pf.length === 0) return '';
+          const rows = pf
+            .map(
+              (f) => `
+                <button type="button" class="link-row" data-nav-faction="${escapeHtml(f.id)}">
+                  <span>
+                    <strong>${escapeHtml(f.name)}</strong>${f.leaderId === item.id ? ' <span class="mod-pill">Leader</span>' : ''}
+                    <span class="result-sub">${escapeHtml(f.typeLabel || f.type)} · ${escapeHtml(f.influence)}</span>
+                  </span>
+                </button>
+              `
+            )
+            .join('');
+          return `
+            <section class="section-card">
+              <h3 class="section-title">Guilds, Factions &amp; Gangs</h3>
+              <div class="stat-list">${rows}</div>
+            </section>
+          `;
+        })()}
 
         <section class="section-card">
           <h3 class="section-title">Family &amp; Household</h3>
@@ -309,6 +479,29 @@
             <div class="stat-list">${renderPeopleRows(occupants.residents, 'No permanent residents.')}</div>
           </section>
         ` : ''}
+
+        ${(() => {
+          const bf = factionData ? factionData.getFactionsForBuilding(item.id) : [];
+          if (bf.length === 0) return '';
+          const rows = bf
+            .map(
+              (f) => `
+                <button type="button" class="link-row" data-nav-faction="${escapeHtml(f.id)}">
+                  <span>
+                    <strong>${escapeHtml(f.name)}</strong>${f.hqBuildingId === item.id ? ' <span class="mod-pill">HQ</span>' : ''}
+                    <span class="result-sub">${escapeHtml(f.typeLabel || f.type)} · ${escapeHtml(f.influence)}</span>
+                  </span>
+                </button>
+              `
+            )
+            .join('');
+          return `
+            <section class="section-card">
+              <h3 class="section-title">Faction &amp; Guild Presence</h3>
+              <div class="stat-list">${rows}</div>
+            </section>
+          `;
+        })()}
 
         <section class="section-card">
           <h3 class="section-title">Historical Continuity Metadata</h3>
@@ -585,10 +778,29 @@
           if (p) onNavigate('person', p);
         });
       });
+      container.querySelectorAll('[data-nav-faction]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fid = btn.getAttribute('data-nav-faction');
+          const f = factionData && factionData.factionsById.get(fid);
+          if (f) onNavigate('faction', f);
+        });
+      });
     }
   }
 
-  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks, geoLabels, populationData) {
+  function renderInspector(
+    container,
+    subtitleEl,
+    badgeEl,
+    manifest,
+    region,
+    layout,
+    buildingData,
+    callbacks,
+    geoLabels,
+    populationData,
+    factionData
+  ) {
     if (!manifest) {
       container.innerHTML = '<p class="empty-state">No settlement generated yet.</p>';
       return;
@@ -767,6 +979,41 @@
         `
         : '';
 
+    const factionsHtml =
+      factionData && Array.isArray(factionData.factions) && factionData.factions.length > 0
+        ? `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>Factions, Guilds &amp; Gangs (Click to Highlight)</span>
+              <span class="mono" style="font-weight:500">${factionData.factions.length} groups</span>
+            </h3>
+            <div class="stat-list">
+              ${factionData.factions
+                .map((f) => {
+                  const infCls =
+                    f.influence === 'Dominant'
+                      ? 'stance-allied'
+                      : f.influence === 'Strong'
+                        ? 'stance-neutral'
+                        : f.influence === 'Moderate'
+                          ? 'stance-tense'
+                          : 'stance-rival';
+                  return `
+                    <button type="button" class="link-row" data-nav-faction="${escapeHtml(f.id)}">
+                      <span>
+                        <strong>${escapeHtml(f.name)}</strong>
+                        <span class="result-sub">${escapeHtml(f.typeLabel || f.type)} · HQ: ${escapeHtml(f.hqBuildingName || 'None')}</span>
+                      </span>
+                      <span class="stance-pill ${infCls}">${escapeHtml(f.influence)}</span>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </section>
+        `
+        : '';
+
     const notablesHtml =
       populationData && Array.isArray(populationData.notables) && populationData.notables.length > 0
         ? `
@@ -870,6 +1117,8 @@
       </div>
 
       ${notesHtml}
+
+      ${factionsHtml}
 
       ${notablesHtml}
 
@@ -986,6 +1235,13 @@
           if (p) onNavigate('person', p);
         });
       });
+      container.querySelectorAll('[data-nav-faction]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fid = btn.getAttribute('data-nav-faction');
+          const f = factionData && factionData.factionsById.get(fid);
+          if (f) onNavigate('faction', f);
+        });
+      });
     }
   }
 
@@ -999,7 +1255,7 @@
       container.innerHTML = `
         <section class="section-card">
           <h3 class="section-title">No Matching Results</h3>
-          <p class="section-desc">Try searching by building type (e.g. <em>bakery</em>, <em>temple</em>, <em>inn</em>), street name, district, or clearing a filter.</p>
+          <p class="section-desc">Try searching by building type (e.g. <em>bakery</em>, <em>temple</em>, <em>inn</em>), citizen name, guild/gang, street name, district, or clearing a filter.</p>
           <button type="button" id="empty-clear-search-btn" class="btn btn-secondary btn-sm">Clear Search &amp; Filters</button>
         </section>
       `;
@@ -1010,7 +1266,33 @@
 
     let html = '';
 
-    // 1. Matching Citizens / People (Phase 4 ready)
+    // 0. Matching Factions, Guilds & Gangs
+    if (searchResult.matchedFactions && searchResult.matchedFactions.length > 0) {
+      const fRows = searchResult.matchedFactions
+        .map(
+          (f) => `
+          <button type="button" class="link-row" data-sr-type="faction" data-sr-id="${escapeHtml(f.id)}">
+            <span>
+              <strong>${escapeHtml(f.name)}</strong>
+              <span class="result-sub">${escapeHtml(f.typeLabel || f.type)} · HQ: ${escapeHtml(f.hqBuildingName || '')}</span>
+            </span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">${escapeHtml(f.influence || '')}</span>
+          </button>
+        `
+        )
+        .join('');
+      html += `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Factions, Guilds &amp; Gangs</span>
+            <span class="mono">${fmt(searchResult.matchedFactions.length)}</span>
+          </h3>
+          <div class="stat-list">${fRows}</div>
+        </section>
+      `;
+    }
+
+    // 1. Matching Citizens / People
     if (searchResult.matchedPeople.length > 0) {
       const pRows = searchResult.matchedPeople
         .slice(0, 40)

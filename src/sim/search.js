@@ -52,6 +52,7 @@
     const matchedGates = [];
     const matchedGeo = [];
     const matchedPeople = [];
+    const matchedFactions = [];
 
     if (!isActive || !scene) {
       return {
@@ -70,6 +71,7 @@
         matchedGates,
         matchedGeo,
         matchedPeople,
+        matchedFactions,
         totalMatches: 0
       };
     }
@@ -77,14 +79,15 @@
     const buildings = (scene.buildingData && scene.buildingData.buildings) || [];
     const layout = scene.layout || null;
     const people = (scene.populationData && scene.populationData.people) || [];
+    const factions = (scene.factionData && scene.factionData.factions) || [];
 
     // 1. Filter Buildings
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
-      if (category !== 'all' && category !== 'people' && b.category !== category) continue;
+      if (category !== 'all' && category !== 'people' && category !== 'factions' && b.category !== category) continue;
       if (districtId !== 'all' && b.districtId !== districtId) continue;
 
-      if (category === 'people') continue;
+      if (category === 'people' || category === 'factions') continue;
 
       const haystack = `${b.name} ${b.typeName} ${b.classicalName} ${b.category} ${b.streetName} ${b.districtName} ${b.zone}`;
       if (matchesTokens(haystack, tokens)) {
@@ -109,6 +112,32 @@
           matchedPeople.push(p);
           if (p.homeBuildingId) matchedBuildingIds.add(p.homeBuildingId);
           if (p.workplaceBuildingId) matchedBuildingIds.add(p.workplaceBuildingId);
+        }
+      }
+    }
+
+    // 2.5 Filter Factions, Guilds, Cults & Gangs
+    if (factions.length > 0 && (category === 'all' || category === 'factions')) {
+      for (let i = 0; i < factions.length; i++) {
+        const fac = factions[i];
+        if (districtId !== 'all' && fac.turfDistrictId !== districtId) continue;
+        const typeHints =
+          fac.type === 'underworld'
+            ? 'gang crime criminal syndicate thieves smuggler underworld faction'
+            : fac.type === 'guild'
+              ? 'guild collegium trade craft syndicate faction'
+              : fac.type === 'religious'
+                ? 'cult religion priesthood temple faction'
+                : fac.type === 'political'
+                  ? 'political bloc council senate faction'
+                  : 'military watch guard garrison faction';
+        const haystack = `${fac.name} ${fac.type} ${fac.typeLabel} ${typeHints} ${fac.influence} ${fac.hqBuildingName || ''} ${fac.turfDistrictName || ''} ${fac.leaderName || ''} ${fac.agenda || ''}`;
+        if (matchesTokens(haystack, tokens)) {
+          matchedFactions.push(fac);
+          if (fac.hqBuildingId) matchedBuildingIds.add(fac.hqBuildingId);
+          for (const bid of fac.affiliatedBuildingIds || []) {
+            matchedBuildingIds.add(bid);
+          }
         }
       }
     }
@@ -161,6 +190,7 @@
     const totalMatches =
       matchedBuildings.length +
       matchedPeople.length +
+      matchedFactions.length +
       matchedStreets.length +
       matchedDistricts.length +
       matchedLandmarks.length +
@@ -183,6 +213,7 @@
       matchedGates,
       matchedGeo,
       matchedPeople,
+      matchedFactions,
       totalMatches
     };
   }

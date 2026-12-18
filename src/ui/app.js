@@ -173,7 +173,8 @@
       const prevCat = filterCategorySelect.value || 'all';
       const cats = [
         { id: 'all', label: 'All Categories' },
-        { id: 'people', label: 'Citizens (People)' }
+        { id: 'people', label: 'Citizens (People)' },
+        { id: 'factions', label: 'Factions, Guilds & Gangs' }
       ];
       if (era && Array.isArray(era.categories)) {
         era.categories.forEach((c) => cats.push({ id: c.id, label: c.label }));
@@ -213,6 +214,9 @@
       } else if (type === 'person') {
         const p = currentState.populationData && currentState.populationData.peopleById.get(id);
         if (p) openSelection('person', p, true);
+      } else if (type === 'faction') {
+        const f = currentState.factionData && currentState.factionData.factionsById.get(id);
+        if (f) openSelection('faction', f, true);
       } else if (type === 'geo') {
         const g = (currentState.geoLabels || []).find((x) => x.id === id);
         if (g) {
@@ -265,7 +269,14 @@
         }
         return;
       }
-      if (type === 'person') {
+      if (type === 'faction') {
+        const blds = currentState.buildingData.buildings;
+        const hqBld = item.hqBuildingId ? blds.find((b) => b.id === item.hqBuildingId) : null;
+        const affSet = new Set(item.affiliatedBuildingIds || []);
+        const affBlds = blds.filter((b) => affSet.has(b.id));
+        viewport.clearSelection();
+        viewport.setFocusedFaction(item, hqBld, affBlds);
+      } else if (type === 'person') {
         const blds = currentState.buildingData.buildings;
         const homeBld = item.homeBuildingId ? blds.find((b) => b.id === item.homeBuildingId) : null;
         const workBld = item.workplaceBuildingId ? blds.find((b) => b.id === item.workplaceBuildingId) : null;
@@ -273,6 +284,7 @@
         viewport.setFocusedPerson(homeBld, workBld);
       } else {
         viewport.setFocusedPerson(null, null);
+        viewport.setFocusedFaction(null, null, null);
         if (shouldFocus) {
           viewport.selectAndFocus(type, item);
         }
@@ -300,7 +312,8 @@
           },
           onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
         },
-        currentState.populationData
+        currentState.populationData,
+        currentState.factionData
       );
     }
 
@@ -325,7 +338,8 @@
           }
         },
         currentState.geoLabels,
-        currentState.populationData
+        currentState.populationData,
+        currentState.factionData
       );
     }
 
@@ -422,7 +436,15 @@
         buildingData
       });
 
-      currentState = { manifest, region, terrain, layout, buildingData, geoLabels, populationData };
+      const factionData = CityGen.sim.generateFactions({
+        manifest,
+        layout,
+        region,
+        buildingData,
+        populationData
+      });
+
+      currentState = { manifest, region, terrain, layout, buildingData, geoLabels, populationData, factionData };
       CityGen.currentState = currentState;
       viewport.setScene(currentState);
       syncFilterDropdowns();

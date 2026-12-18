@@ -82,6 +82,22 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 
 ---
 
+## Phase 4.5 — Factions, Guilds, Cults & Underworld Gangs
+**Goal:** Organize civic power, commerce, religion, watch orders, and crime into interconnected, map-anchored groups.
+
+- [x] Build `src/sim/factions.js`:
+  - Generate era- and culture-appropriate Political Blocs, industry-matched Trade/Craft Guilds, Temple Priesthoods & Mystery Cults, Watch/Military Orders, and Underworld Gangs scaled to settlement size.
+  - Anchor every group to a concrete Headquarters building, primary Turf district, real Notable/Citizen Leader, hydrated Members (`person.factionIds`), and Affiliated Buildings.
+  - Generate public Agendas, GM Secrets / Hooks, and symmetric inter-faction Alliances, Rivalries, Tensions, and Hostilities.
+- [x] Integrate factions across the UI:
+  - Color-coded map overlay highlighting HQ + affiliated buildings with dashed influence links and an `HQ` pin when a faction is inspected.
+  - Cross-links in City Overview, Faction Inspector, Building Inspector (`Faction & Guild Presence`), and Person Inspector (`Guilds, Factions & Gangs`).
+  - Global Search `Factions, Guilds & Gangs` category and keyword search highlighting matched HQ & affiliated sites.
+
+**Definition of Done:** Clicking any faction shows its HQ, turf, leader, members, agenda, GM secret, and rivalries while lighting up its sites on the map, and citizens/buildings cross-link cleanly back to their factions.
+
+---
+
 ## Phase 5 — GM Usability, Search & Offline Save/Export
 **Goal:** Make the tool genuinely useful at the TTRPG table.
 

@@ -23,6 +23,7 @@ require('../src/sim/layout.js');
 require('../src/sim/naming.js');
 require('../src/sim/buildings.js');
 require('../src/sim/population.js');
+require('../src/sim/factions.js');
 require('../src/sim/search.js');
 
 const CityGen = globalThis.CityGen;
@@ -36,6 +37,7 @@ const {
   generateBuildings,
   generateGeographyLabels,
   generatePopulation,
+  generateFactions,
   searchCity
 } = CityGen.sim;
 
@@ -1069,6 +1071,95 @@ test('Gender role distributions obey era & culture rules (0 female Roman watch/b
   // Women should still be well-represented in temples, weaving, inns/cookshops, and households
   const femaleEmployed = pop.people.filter((p) => p.sex === 'F' && p.employmentStatus === 'employed').length;
   assert.ok(femaleEmployed >= 10, `Expected natural female employment in temples/weavers/inns, got ${femaleEmployed}`);
+});
+
+console.log('\n=== Phase 4.5: Factions, Guilds, Cults & Underworld Gangs ===');
+
+test('Factions, guilds, cults, military orders & underworld gangs generate deterministically with valid links and search', () => {
+  const seed = 'FACTIONS-CITY-6K';
+  const features = ['hills', 'river', 'seashore'];
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 6000,
+    terrainFeatures: features,
+    role: 'port'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((6000 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
+
+  const pop1 = generatePopulation({ manifest, layout, region, buildingData });
+  const f1 = generateFactions({ manifest, layout, region, buildingData, populationData: pop1 });
+
+  const pop2 = generatePopulation({ manifest, layout, region, buildingData });
+  const f2 = generateFactions({ manifest, layout, region, buildingData, populationData: pop2 });
+
+  assert.deepStrictEqual(f1.factions, f2.factions, 'Faction generation must be deterministic');
+  assert.ok(f1.factions.length >= 6, `Expected >= 6 factions in 6k port city, got ${f1.factions.length}`);
+
+  const types = new Set(f1.factions.map((f) => f.type));
+  for (const expectedType of ['political', 'guild', 'religious', 'military', 'underworld']) {
+    assert.ok(types.has(expectedType), `Expected at least one "${expectedType}" faction in 6k city`);
+  }
+
+  const bldIds = new Set(buildingData.buildings.map((b) => b.id));
+  for (const fac of f1.factions) {
+    assert.ok(fac.hqBuildingId && bldIds.has(fac.hqBuildingId), `Faction ${fac.name} must have a valid HQ building`);
+    assert.ok(
+      f1.getFactionsForBuilding(fac.hqBuildingId).some((x) => x.id === fac.id),
+      `getFactionsForBuilding should include ${fac.name} at its HQ`
+    );
+    assert.ok(fac.agenda && fac.secret, `Faction ${fac.name} must carry public agenda & GM secret`);
+
+    for (const pid of fac.memberIds) {
+      const person = pop1.peopleById.get(pid);
+      if (person) {
+        assert.ok(
+          Array.isArray(person.factionIds) && person.factionIds.includes(fac.id),
+          `Member ${person.name} should have ${fac.id} in factionIds`
+        );
+        assert.ok(
+          f1.getFactionsForPerson(pid).some((x) => x.id === fac.id),
+          `getFactionsForPerson should include ${fac.name}`
+        );
+      }
+    }
+
+    // Symmetric inter-faction relations
+    for (const rel of fac.relations) {
+      const other = f1.factionsById.get(rel.targetId);
+      assert.ok(other, `Relation target ${rel.targetId} must exist`);
+      const back = other.relations.find((r) => r.targetId === fac.id);
+      assert.ok(back, `Relation ${fac.name} -> ${other.name} must be symmetric`);
+      assert.strictEqual(back.stance, rel.stance, `Symmetric relation stance must match between ${fac.name} and ${other.name}`);
+    }
+  }
+
+  // Search integration: category 'factions' & text queries highlight HQ + affiliated buildings
+  const scene = { manifest, region, terrain, layout, buildingData, populationData: pop1, factionData: f1 };
+  const allFacRes = searchCity(scene, { query: '', category: 'factions' });
+  assert.strictEqual(allFacRes.matchedFactions.length, f1.factions.length, 'Category "factions" should match all factions');
+  assert.ok(
+    f1.factions.every((fac) => allFacRes.matchedBuildingIds.has(fac.hqBuildingId)),
+    'Faction search should highlight every matched faction HQ on the map'
+  );
+
+  const gangRes = searchCity(scene, { query: 'gang', category: 'all' });
+  assert.ok(gangRes.matchedFactions.some((x) => x.type === 'underworld'), 'Query "gang" should match underworld faction');
+  const guildRes = searchCity(scene, { query: 'guild', category: 'all' });
+  assert.ok(guildRes.matchedFactions.some((x) => x.type === 'guild'), 'Query "guild" should match trade/craft guilds');
+
+  console.log(
+    `  [FACTIONS] 6k Roman Port: ${f1.factions.length} groups (${Array.from(types).join(', ')})`
+  );
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);
