@@ -129,7 +129,24 @@
     press: 'Beam Oil/Wine Press',
     millstone: 'Rotary Grain Millstone',
     exam_table: 'Physician\'s Examination Table',
-    slipway: 'Hull Timber Slipway'
+    slipway: 'Hull Timber Slipway',
+    tree: 'Shade Tree',
+    garden_bed: 'Kitchen & Herb Garden Bed',
+    well: 'Stone Well / Cistern',
+    wagon: 'Wooden Cart / Wagon',
+    hitching_post: 'Horse Hitching Rail & Trough',
+    woodpile: 'Stacked Firewood Cord',
+    outhouse: 'Timber Privy / Outhouse',
+    drying_rack: 'Hide / Cloth Drying Rack',
+    charcoal_pile: 'Charcoal & Coal Heap',
+    training_dummy: 'Combat Training Dummy & Target',
+    stable_shed: 'Covered Timber Stable / Lean-to',
+    grave_stones: 'Churchyard Tombstones & Shrine',
+    crane: 'Timber Loading Crane / Capstan',
+    bulkhead: 'Exterior Cellar Bulkhead Doors',
+    coop_pen: 'Poultry Coop / Livestock Pen',
+    sentry_box: 'Timber Guard Sentry Post',
+    laundry_line: 'Communal Drying Lines'
   };
 
   function makeProp(type, x, y, w, h, label) {
@@ -346,6 +363,217 @@
     if (kind === 'cell') {
       room.props.push(makeProp('bed', x + 0.3, y + 0.3, 1.0, 0.65, 'Straw Pallet'));
     }
+  }
+
+  /**
+   * Generate a grounded, building-function & era-specific surrounding parcel/yard
+   * in the same 5-ft / 1.5 m building-grid coordinate space (so interior coords never shift!).
+   */
+  function generateBuildingParcel(building, archetype, cols, rows, floors, cultureId, originEra, rng) {
+    const tid = building.typeId;
+    const hasCellar = floors.some((f) => f.level < 0);
+    const isArid = cultureId === 'persian' || cultureId === 'egyptian' || cultureId === 'islamic_caliphate';
+    const isTimberCulture = cultureId === 'celtic' || cultureId === 'norse_north' || cultureId === 'eastern_frontier';
+    const isMedieval = originEra === 'medieval';
+
+    let padLeft = 2;
+    let padRight = 2;
+    let padTop = 3;
+    const streetDepth = 2;
+    const apronDepth = 1;
+    let padBottom = apronDepth + streetDepth; // 3 squares (1 sq front apron + 2 sq street)
+
+    let surface = isArid ? 'sand_gravel' : 'packed_earth';
+    let streetSurface = isArid ? 'packed_dirt' : isMedieval ? 'cobbles' : cultureId === 'roman' || cultureId === 'greek' ? 'flagstones' : 'packed_dirt';
+    let enclosure = {
+      kind: isTimberCulture ? 'timber_fence' : 'stone_wall',
+      label: isTimberCulture ? 'Heavy Timber Plank Fence' : 'Mortared Stone Yard Wall'
+    };
+
+    const props = [];
+    const addYProp = (type, x, y, w, h, label) => {
+      props.push(Object.assign(makeProp(type, Number(x.toFixed(2)), Number(y.toFixed(2)), w, h, label), { isYard: true }));
+    };
+
+    if (archetype === 'tavern') {
+      padRight = 3;
+      padTop = 4;
+      surface = isArid ? 'sand_gravel' : 'cobbles';
+      enclosure = { kind: 'stone_wall', label: 'Walled Stable & Coaching Yard' };
+      addYProp('hitching_post', 0.4, rows + 0.15, Math.min(2.4, Math.max(1.5, cols * 0.25)), 0.7, 'Horse Hitching Rail & Water Trough');
+      addYProp('stable_shed', cols + 0.4, 0.4, 2.2, Math.min(4.2, Math.max(2.6, rows - 1)), 'Covered Timber Stables & Tack Shed');
+      addYProp('wagon', 0.6, -2.6, 2.6, 1.5, 'Parked Merchant Wagon');
+      addYProp('well', Math.max(3.6, cols * 0.55), -2.4, 1.3, 1.3, 'Courtyard Stone Well');
+      addYProp('barrels', cols - 2.0, -3.5, 1.6, 1.2, isMedieval ? 'Empty Ale & Wine Casks' : 'Stacked Wine Amphorae');
+      addYProp('outhouse', -padLeft + 0.35, -padTop + 0.35, 1.3, 1.2, 'Timber Privy / Outhouse');
+    } else if (tid === 'blacksmith' || tid === 'armorer_fletcher') {
+      padRight = 3;
+      padTop = 3;
+      surface = 'sand_gravel';
+      enclosure = { kind: 'timber_fence', label: 'Stout Timber Yard Fence' };
+      addYProp('charcoal_pile', 0.5, -2.4, 2.2, 1.6, 'Charcoal & Coal Heap');
+      addYProp('crates', Math.max(3.2, cols * 0.55), -2.3, 1.8, 1.3, 'Scrap Iron & Ingot Bin');
+      addYProp('stable_shed', cols + 0.4, 0.5, 2.2, Math.min(3.5, rows - 1.2), 'Open Forge Lean-to & Grindstone');
+      addYProp('woodpile', -padLeft + 0.35, 0.6, 1.3, 2.2, 'Stacked Firewood Cord');
+      addYProp('hitching_post', cols - 2.4, rows + 0.15, 2.0, 0.7, 'Shoeing Hitching Post');
+    } else if (tid === 'tanner' || tid === 'fuller_dyer') {
+      padRight = 3;
+      padTop = 4;
+      surface = 'packed_earth';
+      enclosure = { kind: 'timber_fence', label: 'Board Fence (Odor Screen)' };
+      const isTanner = tid === 'tanner';
+      addYProp('drying_rack', 0.4, -3.3, Math.min(3.4, cols * 0.45), 1.1, isTanner ? 'Outdoor Hide-Stretching Racks' : 'Cloth Tentering & Drying Frames');
+      addYProp('drying_rack', 0.4, -1.7, Math.min(3.4, cols * 0.45), 1.1, isTanner ? 'Curing Pelts Frame' : 'Dyed Wool Drying Line');
+      addYProp('vat', cols + 0.45, 0.6, 2.0, 2.2, isTanner ? 'Outdoor Lime & Runoff Pit' : 'Rinsing & Waste Drainage Basin');
+      addYProp('well', Math.max(4.2, cols - 2.0), -2.8, 1.4, 1.4, 'Workyard Water Cistern');
+      addYProp('barrels', -padLeft + 0.35, 0.6, 1.3, 1.8, isTanner ? 'Oak-Bark Tanning Casks' : 'Alum & Dye Pigment Casks');
+    } else if (archetype === 'temple' || archetype === 'monastery' || archetype === 'round_sanctuary') {
+      padLeft = 3;
+      padRight = 3;
+      padTop = 4;
+      surface = archetype === 'monastery' ? 'grass_garden' : 'flagstones';
+      enclosure = { kind: 'stone_wall', label: isMedieval ? 'Low Dressed-Stone Precinct Wall & Iron Gate' : 'Sacred Temenos Stone Wall' };
+      addYProp('garden_bed', 0.5, -3.3, Math.min(3.6, cols * 0.42), 2.1, archetype === 'monastery' ? 'Monastic Medicinal & Herb Garden' : 'Sacred Precinct Grove');
+      addYProp('well', cols - 2.2, -2.8, 1.5, 1.5, isMedieval ? 'Cloister Fountain & Well' : 'Purification Basin');
+      addYProp('tree', -2.3, -2.8, 1.8, 1.8, isArid ? 'Date Palm / Olive Tree' : 'Ancient Shade Yew / Cypress');
+      addYProp('tree', cols + 0.7, -2.8, 1.8, 1.8, isArid ? 'Courtyard Cypress Tree' : 'Old Sanctuary Oak');
+      if (isMedieval) {
+        addYProp('grave_stones', cols + 0.5, 1.0, 2.1, Math.min(4.0, rows - 1.8), 'Churchyard Memorial Stones & Crypt Markers');
+      } else {
+        addYProp('altar', cols + 0.6, 1.2, 1.8, 1.6, 'Outdoor Votive Offering Altar');
+      }
+      addYProp('bench', -2.3, rows * 0.45, 1.6, 0.75, 'Pilgrims\' Stone Bench');
+    } else if (archetype === 'military') {
+      padLeft = 3;
+      padRight = 3;
+      padTop = 4;
+      surface = 'sand_gravel';
+      enclosure = { kind: 'palisade', label: 'Fortified Perimeter Wall & Gate' };
+      addYProp('sentry_box', 0.5, rows + 0.1, 1.3, 0.85, 'Gatehouse Sentry Post');
+      addYProp('training_dummy', 0.8, -3.2, 2.6, 1.6, 'Pell Posts & Archery Butt');
+      addYProp('hitching_post', cols - 3.2, -3.1, 2.6, 1.0, 'Cavalry Hitching Rail & Trough');
+      addYProp('wagon', cols + 0.5, 0.8, 2.1, 3.0, 'Garrison Supply & Prisoner Wagon');
+      addYProp('well', -2.3, -2.6, 1.4, 1.4, 'Garrison Cistern Well');
+      addYProp('woodpile', -2.3, 1.2, 1.5, 2.2, 'Stacked Brazier Fuelwood');
+    } else if (archetype === 'domus' || archetype === 'round_hall') {
+      padLeft = 2;
+      padRight = 3;
+      padTop = 4;
+      surface = 'grass_garden';
+      enclosure = { kind: isTimberCulture ? 'timber_fence' : 'stone_wall', label: 'Walled Private Garden Perimeter' };
+      addYProp('garden_bed', 0.5, -3.3, Math.min(3.5, cols * 0.4), 2.1, 'Walled Kitchen & Herb Garden');
+      addYProp('garden_bed', Math.max(4.4, cols * 0.52), -3.3, Math.min(3.4, cols * 0.36), 2.1, 'Ornamental Rose / Olive Beds');
+      addYProp('well', cols + 0.6, 0.8, 1.4, 1.4, 'Private Stone Well');
+      addYProp('tree', cols + 0.6, Math.max(3.0, rows - 2.6), 1.8, 1.8, 'Garden Shade Tree');
+      addYProp('bench', -padLeft + 0.35, -2.5, 1.4, 0.75, 'Garden Stone Bench');
+      addYProp('outhouse', -padLeft + 0.35, 0.6, 1.3, 1.3, 'Servants\' Privy & Wood Shed');
+    } else if (archetype === 'cottage' || archetype === 'roundhouse') {
+      padLeft = 2;
+      padRight = 2;
+      padTop = 3;
+      surface = 'grass_garden';
+      enclosure = { kind: 'wattle_fence', label: 'Woven Wattle & Stake Fence' };
+      addYProp('garden_bed', 0.4, -2.5, Math.min(3.2, cols * 0.52), 1.7, 'Family Vegetable Patch');
+      addYProp('coop_pen', Math.max(3.8, cols - 2.2), -2.4, 1.8, 1.5, 'Poultry Coop & Livestock Pen');
+      addYProp('woodpile', -padLeft + 0.35, 0.5, 1.3, 2.0, 'Stacked Firewood Pile');
+      addYProp('outhouse', cols + 0.35, -2.4, 1.3, 1.2, 'Timber Outhouse');
+      addYProp('tree', cols + 0.3, Math.max(1.0, rows - 2.2), 1.5, 1.5, 'Yard Apple / Olive Tree');
+    } else if (archetype === 'insula') {
+      padLeft = 2;
+      padRight = 2;
+      padTop = 3;
+      surface = 'cobbles';
+      enclosure = { kind: 'stone_wall', label: 'Neighboring Tenement Wall' };
+      addYProp('well', 0.8, -2.4, 1.4, 1.4, 'Communal Tenement Well');
+      addYProp('laundry_line', Math.max(2.8, cols * 0.38), -2.3, Math.min(3.6, cols * 0.42), 1.0, 'Communal Laundry Drying Lines');
+      addYProp('outhouse', cols - 1.8, -2.5, 1.4, 1.3, 'Shared Latrine & Waste Pit');
+      addYProp('crates', -padLeft + 0.35, 0.8, 1.3, 2.0, 'Tenants\' Handcarts & Crates');
+    } else if (archetype === 'shipyard' || archetype === 'extractive_yard' || archetype === 'round_lighthouse') {
+      padLeft = 3;
+      padRight = 3;
+      padTop = 3;
+      surface = 'sand_gravel';
+      enclosure = { kind: 'open', label: 'Open Working Apron & Timber Posts' };
+      addYProp('crane', cols + 0.6, 0.8, 1.8, 1.8, 'Heavy Timber Loading Crane / Capstan');
+      addYProp('woodpile', 0.5, -2.5, Math.min(4.0, cols * 0.45), 1.6, tid === 'quarry_mine' ? 'Dressed Ashlar Stone Blocks' : 'Seasoned Keel & Beam Stacks');
+      addYProp('wagon', Math.max(4.8, cols - 3.2), -2.4, 2.6, 1.5, 'Heavy Timber / Stone Haul Cart');
+      addYProp('barrels', -2.3, 0.8, 1.6, 1.8, 'Pitch, Tar & Rope Barrels');
+    } else if (archetype === 'warehouse' || tid === 'bakery' || tid === 'oil_wine_press') {
+      padLeft = 2;
+      padRight = 3;
+      padTop = 3;
+      surface = 'cobbles';
+      enclosure = { kind: 'stone_wall', label: 'Stone Delivery Yard Wall' };
+      addYProp('wagon', 0.6, -2.5, 2.8, 1.6, 'Loading Delivery Wagon');
+      addYProp(tid === 'bakery' ? 'woodpile' : 'barrels', cols + 0.45, 0.6, 2.0, 2.4, tid === 'bakery' ? 'Oven Firewood Cord' : 'Stacked Trade Casks & Sacks');
+      addYProp('well', Math.max(4.0, cols - 2.0), -2.4, 1.3, 1.3, 'Yard Water Well');
+      addYProp('crates', -padLeft + 0.35, 0.8, 1.3, 2.0, 'Staging Crates & Bales');
+    } else {
+      // Civic halls, schools, clinics, banks, baths, arenas, cookshops, general workshops
+      padLeft = 2;
+      padRight = 2;
+      padTop = 3;
+      surface = ['civic_hall', 'school', 'bank', 'baths', 'oval_arena'].includes(archetype) ? 'flagstones' : 'packed_earth';
+      enclosure = {
+        kind: ['civic_hall', 'bank', 'baths', 'school'].includes(archetype) ? 'stone_wall' : isTimberCulture ? 'timber_fence' : 'stone_wall',
+        label: ['civic_hall', 'bank', 'baths', 'school'].includes(archetype) ? 'Low Dressed-Stone Parapet' : 'Backyard Service Wall'
+      };
+      if (archetype === 'clinic') {
+        addYProp('garden_bed', 0.5, -2.5, Math.min(3.6, cols * 0.5), 1.8, 'Apothecary Medicinal Herb Garden');
+        addYProp('well', cols - 2.0, -2.4, 1.3, 1.3, 'Clean Spring Well');
+      } else if (archetype === 'bank') {
+        addYProp('sentry_box', 0.4, rows + 0.1, 1.3, 0.85, 'Hired Vault Guard Post');
+        addYProp('wagon', 0.8, -2.5, 2.5, 1.5, 'Iron-Banded Bullion Cart');
+      } else if (archetype === 'baths') {
+        addYProp('woodpile', 0.5, -2.5, Math.min(3.8, cols * 0.48), 1.6, 'Hypocaust Furnace Fuelwood Yard');
+        addYProp('well', cols - 2.2, -2.4, 1.4, 1.4, 'Water Supply Cistern');
+      } else if (archetype === 'civic_hall' || archetype === 'school' || archetype === 'oval_arena') {
+        addYProp('tree', -padLeft + 0.3, -2.5, 1.5, 1.5, 'Civic Shade Tree');
+        addYProp('tree', cols + 0.25, -2.5, 1.5, 1.5, 'Civic Shade Tree');
+        addYProp('bench', Math.max(1.0, cols * 0.35), -2.2, 2.2, 0.75, 'Public Stone Bench');
+      } else {
+        addYProp('well', 0.6, -2.3, 1.3, 1.3, 'Backyard Well');
+        addYProp('woodpile', Math.max(2.6, cols - 2.4), -2.3, 1.8, 1.3, 'Fuelwood & Supplies Stack');
+        addYProp('outhouse', -padLeft + 0.35, -2.5, 1.3, 1.2, 'Timber Privy');
+      }
+    }
+
+    // Add exterior cellar bulkhead hatch in rear/side yard whenever the building has a cellar!
+    if (hasCellar && archetype !== 'oval_arena' && archetype !== 'temple' && archetype !== 'monastery') {
+      addYProp('bulkhead', -padLeft + 0.35, Math.max(0.5, rows - 2.4), 1.35, 1.6, 'Sloped Cellar Bulkhead Doors');
+    }
+
+    const totalCols = cols + padLeft + padRight;
+    const totalRows = rows + padTop + padBottom;
+    const streetY = rows + apronDepth;
+    const rearGateX = Math.max(1, Math.floor(cols * 0.5));
+
+    const zones = [
+      { id: 'yard-rear', name: 'Rear Yard & Service Area', kind: 'yard', x: -padLeft, y: -padTop, w: totalCols, h: padTop },
+      { id: 'yard-left', name: 'West Side Alley', kind: 'alley', x: -padLeft, y: 0, w: padLeft, h: rows + apronDepth },
+      { id: 'yard-right', name: 'East Side Yard', kind: 'alley', x: cols, y: 0, w: padRight, h: rows + apronDepth },
+      { id: 'yard-apron', name: 'Front Entry Apron', kind: 'apron', x: 0, y: rows, w: cols, h: apronDepth },
+      { id: 'yard-street', name: building.streetName || 'City Street', kind: 'street', x: -padLeft, y: streetY, w: totalCols, h: streetDepth }
+    ];
+
+    return {
+      padLeft,
+      padRight,
+      padTop,
+      padBottom,
+      apronDepth,
+      streetDepth,
+      streetY,
+      totalCols,
+      totalRows,
+      totalWidthFeet: totalCols * CELL_FEET,
+      totalDepthFeet: totalRows * CELL_FEET,
+      surface,
+      streetSurface,
+      enclosure: Object.assign({ rearGateX }, enclosure),
+      zones,
+      props
+    };
   }
 
   /**
@@ -1556,6 +1784,9 @@
       }
     }
 
+    const parcelRng = rng.fork('parcel');
+    const parcel = generateBuildingParcel(building, archetype, cols, rows, floors, cultureId, originEra, parcelRng);
+
     return {
       buildingId: building.id,
       buildingName: building.name,
@@ -1565,6 +1796,10 @@
       districtName: building.districtName,
       cultureId,
       originEra,
+      status: building.status || 'active',
+      repurposedFrom: building.repurposedFrom || null,
+      historicalNote: building.historicalNote || null,
+      history: Array.isArray(building.history) ? building.history : [],
       eraStyleLabel: eraStyle.label,
       footprintShape,
       buildingAngle: Number(building.angle || 0),
@@ -1577,6 +1812,7 @@
       depthMeters: Number((rows * CELL_METERS).toFixed(1)),
       widthFeet: cols * CELL_FEET,
       depthFeet: rows * CELL_FEET,
+      parcel,
       defaultFloorIndex: Math.max(0, floors.findIndex((f) => f.level === 0)),
       floors
     };

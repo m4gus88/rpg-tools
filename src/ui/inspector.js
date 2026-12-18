@@ -93,6 +93,52 @@
     `;
   }
 
+  function renderHistoryPanel(item, opts) {
+    const hist = Array.isArray(item && item.history) ? item.history : [];
+    const options = opts || {};
+    const statusLabel =
+      item && item.status === 'repurposed'
+        ? 'Repurposed'
+        : item && item.status === 'surviving'
+          ? 'Surviving'
+          : item && item.status === 'ruin'
+            ? 'Ruined'
+            : (item && item.status) || 'Active';
+    const originEraObj = item && item.originEra && CityGen.getEra ? CityGen.getEra(item.originEra) : null;
+    const originLabel = (originEraObj && originEraObj.name) || (item && item.eraName) || (item && item.originEra) || 'Current Era';
+
+    if (hist.length === 0 && !item.repurposedFrom && !options.alwaysShow) {
+      return '';
+    }
+
+    const chronRows = hist
+      .map(
+        (h) => `
+          <div class="stat-row" style="align-items:flex-start;gap:8px">
+            <span class="stat-key" style="min-width:96px;font-weight:600">${escapeHtml(h.era)}</span>
+            <span class="stat-val" style="text-align:right;font-weight:400">${escapeHtml(h.event)}</span>
+          </div>
+        `
+      )
+      .join('');
+
+    return `
+      <section class="section-card">
+        <h3 class="section-title">
+          <span>${escapeHtml(options.title || 'Architectural History & Continuity')}</span>
+          <span class="mod-pill">${escapeHtml(statusLabel)}</span>
+        </h3>
+        <div class="meta-tags" style="margin-bottom:8px">
+          <span class="tag tag-accent">Origin: ${escapeHtml(originLabel)}</span>
+          ${item.repurposedFrom || item.originalName ? `<span class="tag">Formerly: ${escapeHtml(item.repurposedFrom || item.originalName)}</span>` : ''}
+        </div>
+        ${item.historicalNote && hist.length === 0 ? `<p class="section-desc">${escapeHtml(item.historicalNote)}</p>` : ''}
+        ${chronRows ? `<div class="stat-list" style="margin-bottom:${options.extraRows ? '8px' : '0'}">${chronRows}</div>` : ''}
+        ${options.extraRows ? `<div class="stat-list">${options.extraRows}</div>` : ''}
+      </section>
+    `;
+  }
+
   function renderSelectionInspector(
     container,
     subtitleEl,
@@ -432,6 +478,7 @@
           <div class="meta-tags" style="margin-bottom:8px">
             <span class="tag tag-accent">${escapeHtml(item.category)}</span>
             <span class="tag">${escapeHtml(item.typeName)}</span>
+            ${item.status === 'repurposed' ? '<span class="tag tag-accent">Repurposed Ancient Site</span>' : item.status === 'surviving' ? '<span class="tag tag-accent">Surviving Ancient Structure</span>' : ''}
             ${item.classicalName ? `<span class="tag"><em>${escapeHtml(item.classicalName)}</em></span>` : ''}
           </div>
           <div class="stat-list">
@@ -518,16 +565,14 @@
           `;
         })()}
 
-        <section class="section-card">
-          <h3 class="section-title">Historical Continuity Metadata</h3>
-          <div class="stat-list">
-            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
-            <div class="stat-row"><span class="stat-key">Status</span><span class="stat-val">${escapeHtml(item.status)}</span></div>
-            ${item.repurposedFrom ? `<div class="stat-row"><span class="stat-key">Repurposed From</span><span class="stat-val">${escapeHtml(item.repurposedFrom)}</span></div>` : ''}
+        ${renderHistoryPanel(item, {
+          alwaysShow: true,
+          title: item.history && item.history.length ? 'Building History & Continuity' : 'Historical Continuity Metadata',
+          extraRows: `
             <div class="stat-row"><span class="stat-key">Structural Endurance</span><span class="stat-val">${escapeHtml(endurance)}</span></div>
             <div class="stat-row"><span class="stat-key">Ruin Potential</span><span class="stat-val">${ruinTxt}</span></div>
-          </div>
-        </section>
+          `
+        })}
       `;
     } else if (type === 'district') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · ${manifest.meta.cultureShortName}`;
@@ -605,10 +650,9 @@
             <div class="stat-row"><span class="stat-key">Elevation</span><span class="stat-val">${elev} m</span></div>
             <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
-            ${item.repurposedFrom ? `<div class="stat-row"><span class="stat-key">Built Atop</span><span class="stat-val">${escapeHtml(item.repurposedFrom)}</span></div>` : ''}
           </div>
-          ${item.historicalNote ? `<p class="section-desc" style="margin-top:8px;margin-bottom:0">${escapeHtml(item.historicalNote)}</p>` : ''}
         </section>
+        ${renderHistoryPanel(item, { title: 'Landmark History & Continuity' })}
       `;
     } else if (type === 'ruin') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · Historic Ruin`;
@@ -628,6 +672,7 @@
             <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
           </div>
         </section>
+        ${renderHistoryPanel(item, { title: 'Ruin History & Chronicle' })}
       `;
     } else if (type === 'road') {
       const d = item.details || {};
@@ -667,6 +712,8 @@
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
           </div>
         </section>
+
+        ${renderHistoryPanel(item, { title: 'Road Alignment History' })}
 
         <section class="section-card">
           <h3 class="section-title">
@@ -761,6 +808,7 @@
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
           </div>
         </section>
+        ${renderHistoryPanel(item, { title: 'Bridge History & Continuity' })}
       `;
     }
 
@@ -1250,8 +1298,8 @@
           .map(
             (rs) => `
               <button type="button" class="link-row" data-nav-building="${escapeHtml(rs.buildingId)}">
-                <span><strong>${escapeHtml(rs.name)}</strong> <span class="result-sub">Atop ${escapeHtml(rs.originalName)}</span></span>
-                <span class="mod-pill">Repurposed</span>
+                <span><strong>${escapeHtml(rs.name)}</strong> <span class="result-sub">${rs.status === 'surviving' ? 'Surviving from' : 'Atop'} ${escapeHtml(rs.originalName)}</span></span>
+                <span class="mod-pill">${rs.status === 'surviving' ? 'Surviving' : 'Repurposed'}</span>
               </button>
             `
           )

@@ -141,7 +141,7 @@
       buildingData.settlementName = options.settlementNameOverride;
     }
 
-    // Tag repurposed buildings/landmarks when evolving from earlier era foundations
+    // Tag surviving/repurposed buildings, landmarks, and bridges when evolving from earlier era foundations
     const repurposedNotes = [];
     if (options.repurposeCandidates && options.repurposeCandidates.length > 0) {
       for (const cand of options.repurposeCandidates) {
@@ -149,12 +149,15 @@
           const match = buildingData.buildings.find((b) => cand.targetTypeIds.includes(b.typeId) && !b.repurposedFrom);
           if (match) {
             match.originEra = cand.originEra;
+            match.status = cand.status || 'repurposed';
             match.repurposedFrom = cand.originalName;
             match.historicalNote = cand.note;
+            match.history = typeof cand.buildHistory === 'function' ? cand.buildHistory(match.name, match.typeName) : cand.history || [];
             repurposedNotes.push({
               name: match.name,
               originalName: cand.originalName,
               buildingId: match.id,
+              status: match.status,
               note: cand.note
             });
           }
@@ -162,15 +165,53 @@
           const lm = layout.landmarks.find((l) => l.kind === cand.landmarkKind);
           if (lm) {
             lm.originEra = cand.originEra;
+            lm.status = cand.status || 'repurposed';
             lm.repurposedFrom = cand.originalName;
             lm.historicalNote = cand.note;
+            lm.history = typeof cand.buildHistory === 'function' ? cand.buildHistory(lm.name) : cand.history || [];
             repurposedNotes.push({
               name: lm.name,
               originalName: cand.originalName,
               landmarkId: lm.id,
+              status: lm.status,
               note: cand.note
             });
           }
+        } else if (cand.kind === 'bridge') {
+          const br = (layout.bridges || [])[0];
+          if (br) {
+            br.originEra = cand.originEra;
+            br.status = cand.status || 'surviving';
+            br.repurposedFrom = cand.originalName;
+            br.historicalNote = cand.note;
+            br.history = typeof cand.buildHistory === 'function' ? cand.buildHistory(br.name) : cand.history || [];
+          }
+        }
+      }
+    }
+
+    // Attach era chronicles to inherited Classical arterial roads
+    if (options.historicSkeleton && Array.isArray(options.historicSkeleton.historicRoadSpines)) {
+      const spines = options.historicSkeleton.historicRoadSpines;
+      let sIdx = 0;
+      for (const rd of layout.roads) {
+        if (rd.originEra && rd.originEra !== manifest.meta.eraId && !rd.history && sIdx < spines.length) {
+          const sp = spines[sIdx++];
+          rd.repurposedFrom = sp.originalName;
+          rd.history = [
+            {
+              era: sp.eraName || 'Classical Antiquity',
+              event: `Laid out as ${sp.originalName}, one of the primary paved arteries of ${options.originalSettlementName || 'the ancient city'}.`
+            },
+            {
+              era: 'Late Antiquity & Transition',
+              event: `Even as neighboring blocks shifted and narrowed, the deep stone roadbed kept cart and caravan traffic flowing along this alignment.`
+            },
+            {
+              era: manifest.meta.eraName || 'Medieval Era',
+              event: `Now known as ${rd.name || sp.evolvedName}, surfaced in ${rd.details ? rd.details.surface.toLowerCase() : 'cobbles'} atop the surviving Classical foundation.`
+            }
+          ];
         }
       }
     }
@@ -282,21 +323,29 @@
     const repurposeCandidates = [];
     const baseBuildings = (baseScene.buildingData && baseScene.buildingData.buildings) || [];
 
+    const baseEraLabel = baseMeta.eraName || 'Classical Antiquity';
+    const targetEraObjPreview = CityGen.getEra(targetEraId);
+    const targetEraLabel = (targetEraObjPreview && targetEraObjPreview.name) || 'Medieval Era';
+    const baseCityLabel = (baseScene.buildingData && baseScene.buildingData.settlementName) || baseMeta.seed;
+
     const ruinRules = [
       {
         typeId: 'amphitheatre',
         ruinTitle: 'Ruined Classical Amphitheatre',
-        desc: 'Weathered ashlar arcades and sunken arena floor dating from the Classical era; now partly quarried for stone and rumored to shelter smugglers after dark.'
+        desc: 'Weathered ashlar arcades and sunken arena floor dating from the Classical era; now partly quarried for stone and rumored to shelter smugglers after dark.',
+        midEvent: 'Public spectacles ceased; outer tiers were gradually robbed for ashlar blocks while timber lean-tos and squatters moved into the vaulted arcades.'
       },
       {
         typeId: 'theatre',
         ruinTitle: 'Ruined Classical Theatre',
-        desc: 'Stepped stone seating tiers half-overgrown with ivy and market stalls; locals still gather among its acoustic arches.'
+        desc: 'Stepped stone seating tiers half-overgrown with ivy and market stalls; locals still gather among its acoustic arches.',
+        midEvent: 'Dramatic festivals ended; the proscenium wall collapsed while its curved stone cavea endured as a sheltered hollow and informal quarry.'
       },
       {
         typeId: 'aqueduct_cistern',
         ruinTitle: 'Ancient Aqueduct Arches & Cistern',
-        desc: 'Broken Classical masonry arches and vaulted subterranean cisterns; sections still channel rainwater into neighborhood wells.'
+        desc: 'Broken Classical masonry arches and vaulted subterranean cisterns; sections still channel rainwater into neighborhood wells.',
+        midEvent: 'Long-distance conduit maintenance lapsed during turbulent centuries, leaving weathered brick-and-stone arches and deep subterranean catch basins.'
       }
     ];
 
@@ -310,12 +359,17 @@
           name: rule.ruinTitle,
           originalName: found.name,
           originEra: baseMeta.eraId,
-          eraName: baseMeta.eraName || 'Classical Antiquity',
+          eraName: baseEraLabel,
           status: 'ruin',
           point: { x: found.x, y: found.y },
           radius: Math.max(12, Math.min(26, Math.round(found.boundRadius * 0.85))),
           shape: found.shape || 'oval',
-          description: rule.desc
+          description: rule.desc,
+          history: [
+            { era: baseEraLabel, event: `Constructed as ${found.name} (${found.typeName}) in ${baseCityLabel}.` },
+            { era: 'Late Antiquity & Transition', event: rule.midEvent },
+            { era: targetEraLabel, event: `Stands today as ${rule.ruinTitle}—an unmistakable antique landmark and frequent rumor hub.` }
+          ]
         });
       }
     }
@@ -331,25 +385,36 @@
           name: 'Ruined Classical Thermae',
           originalName: oldBath.name,
           originEra: baseMeta.eraId,
-          eraName: baseMeta.eraName || 'Classical Antiquity',
+          eraName: baseEraLabel,
           status: 'ruin',
           point: { x: oldBath.x, y: oldBath.y },
           radius: Math.max(11, Math.min(20, Math.round(oldBath.boundRadius * 0.8))),
           shape: 'rect',
-          description: 'Collapsed hypocaust vaults and mosaic paving stones from the ancient public baths.'
+          description: 'Collapsed hypocaust vaults and mosaic paving stones from the ancient public baths.',
+          history: [
+            { era: baseEraLabel, event: `Built as ${oldBath.name}, heated by brick hypocaust furnaces and fed by civic conduits.` },
+            { era: 'Late Antiquity & Transition', event: 'Water conduits failed and timber roofing collapsed, leaving half-buried brick vaults and mosaic floors.' },
+            { era: targetEraLabel, event: 'Known to townsfolk as the Ruined Classical Thermae, partially overgrown and scavenged for dressed brick.' }
+          ]
         });
       }
     }
 
-    // Repurposed sacred & civic sites
+    // Repurposed & Surviving sacred, civic, military, infrastructure & noble sites
     const oldTemple = baseBuildings.find((b) => b.typeId === 'major_temple');
     if (oldTemple) {
       repurposeCandidates.push({
         kind: 'building',
         targetTypeIds: ['major_temple'],
         originEra: baseMeta.eraId,
+        status: 'repurposed',
         originalName: oldTemple.name,
-        note: `Raised directly atop the dressed stone podium and subterranean crypt of the Classical ${oldTemple.name}.`
+        note: `Raised directly atop the dressed stone podium and subterranean crypt of the Classical ${oldTemple.name}.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Dedicated as ${oldTemple.name}, principal sanctuary of ${baseCityLabel}.` },
+          { era: 'Late Antiquity & Transition', event: `Ancient cult rites ended; the massive ashlar podium, marble columns, and vaulted cellar remained sacred ground.` },
+          { era: targetEraLabel, event: `Rebuilt and consecrated as ${newName}, reusing Classical stone columns in the interior and keeping the ancient crypt below.` }
+        ]
       });
     }
     const oldCuria = baseBuildings.find((b) => b.typeId === 'curia' || b.typeId === 'basilica');
@@ -358,8 +423,78 @@
         kind: 'building',
         targetTypeIds: ['curia', 'basilica'],
         originEra: baseMeta.eraId,
+        status: 'repurposed',
         originalName: oldCuria.name,
-        note: `Incorporates surviving masonry arcades and foundation vaults from the Classical ${oldCuria.name}.`
+        note: `Incorporates surviving masonry arcades and foundation vaults from the Classical ${oldCuria.name}.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Served as the ${oldCuria.name} where magistrates heard suits and registered civic decrees.` },
+          { era: 'Late Antiquity & Transition', event: `Lower stone arcades and archive vaults weathered centuries of fire and repair while upper timber halls were replaced.` },
+          { era: targetEraLabel, event: `Adapted into ${newName}, retaining the ancient stone ground arches and cellar strongroom beneath Medieval upper chambers.` }
+        ]
+      });
+    }
+    const oldBarracks = baseBuildings.find((b) => b.typeId === 'barracks');
+    if (oldBarracks) {
+      repurposeCandidates.push({
+        kind: 'building',
+        targetTypeIds: ['barracks'],
+        originEra: baseMeta.eraId,
+        status: 'repurposed',
+        originalName: oldBarracks.name,
+        note: `Reinforced and crenellated atop the heavy masonry foundations and holding cells of ${oldBarracks.name}.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Built as ${oldBarracks.name} to quarter the Classical garrison and guard civic approaches.` },
+          { era: 'Late Antiquity & Transition', event: `Thick perimeter walls and subterranean holding cells were repeatedly fortified by successive local commanders.` },
+          { era: targetEraLabel, event: `Expanded into ${newName}, with Medieval battlements raised directly over the older ashlar lower story.` }
+        ]
+      });
+    }
+    const oldBaths = baseBuildings.find((b) => b.typeId === 'public_baths');
+    if (oldBaths) {
+      repurposeCandidates.push({
+        kind: 'building',
+        targetTypeIds: ['public_baths'],
+        originEra: baseMeta.eraId,
+        status: 'surviving',
+        originalName: oldBaths.name,
+        note: `Continuous thermal bathhouse operating atop the vaulted hypocaust and cisterns of ${oldBaths.name}.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Opened as ${oldBaths.name}, famed for its vaulted heated pools and marble paving.` },
+          { era: 'Late Antiquity & Transition', event: `While outer exercise courts were sold off for houses, the central domed hot-rooms and cisterns remained in continuous use.` },
+          { era: targetEraLabel, event: `Continues operating as ${newName}, one of the oldest continuously functioning buildings in the city.` }
+        ]
+      });
+    }
+    const oldGranary = baseBuildings.find((b) => b.typeId === 'granary' || b.typeId === 'docks_wharf' || b.typeId === 'lighthouse');
+    if (oldGranary) {
+      repurposeCandidates.push({
+        kind: 'building',
+        targetTypeIds: [oldGranary.typeId],
+        originEra: baseMeta.eraId,
+        status: 'surviving',
+        originalName: oldGranary.name,
+        note: `Heavy Classical masonry substructure of ${oldGranary.name} repaired and kept in active commercial service.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Constructed as ${oldGranary.name} with buttressed stone foundations engineered for heavy bulk storage and maritime trade.` },
+          { era: 'Late Antiquity & Transition', event: `Buttressed walls and deep stone footings resisted floods and fires far better than surrounding timber structures.` },
+          { era: targetEraLabel, event: `Re-roofed and operated as ${newName}, still displaying weathered Classical mason marks along its lower courses.` }
+        ]
+      });
+    }
+    const oldDomus = baseBuildings.find((b) => b.typeId === 'domus');
+    if (oldDomus) {
+      repurposeCandidates.push({
+        kind: 'building',
+        targetTypeIds: ['domus'],
+        originEra: baseMeta.eraId,
+        status: 'repurposed',
+        originalName: oldDomus.name,
+        note: `Noble residence built over the mosaic cellar and courtyard cistern of ${oldDomus.name}.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Originally ${oldDomus.name}, an affluent courtyard residence of ${baseCityLabel}.` },
+          { era: 'Late Antiquity & Transition', event: `Subdivided and fortified into a stone family compound while the deep wine cellars and cistern endured intact.` },
+          { era: targetEraLabel, event: `Rebuilt as ${newName}; servants still draw water from the Classical courtyard cistern and store casks over faded mosaics below.` }
+        ]
       });
     }
     const oldCitadel = (baseScene.layout.landmarks || []).find((l) => l.kind === 'citadel');
@@ -368,8 +503,45 @@
         kind: 'landmark',
         landmarkKind: 'citadel',
         originEra: baseMeta.eraId,
+        status: 'repurposed',
         originalName: oldCitadel.name,
-        note: `Medieval fortress masonry raised atop the ancient ${oldCitadel.name} hill fortifications.`
+        note: `Medieval fortress masonry raised atop the ancient ${oldCitadel.name} hill fortifications.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Fortified as ${oldCitadel.name}, commanding the highest defensive ground above ${baseCityLabel}.` },
+          { era: 'Late Antiquity & Transition', event: `When lower suburbs shrank, townsfolk sheltered behind these summit walls and strengthened the gatehouse with spolia.` },
+          { era: targetEraLabel, event: `Crowned today by ${newName}, whose curtain towers rise directly off the Classical bedrock terraces.` }
+        ]
+      });
+    }
+    const oldCivic = (baseScene.layout.landmarks || []).find((l) => l.kind === 'civic');
+    if (oldCivic) {
+      repurposeCandidates.push({
+        kind: 'landmark',
+        landmarkKind: 'civic',
+        originEra: baseMeta.eraId,
+        status: 'surviving',
+        originalName: oldCivic.name,
+        note: `Preserves the central open plaza footprint of the Classical ${oldCivic.name}, though Medieval booths encroach along its edges.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Laid out as the paved ${oldCivic.name}, civic and commercial heart of ${baseCityLabel}.` },
+          { era: 'Late Antiquity & Transition', event: `Colonnades gradually gave way to timber stalls and workshops, yet the open central gathering ground never vanished.` },
+          { era: targetEraLabel, event: `Endures as ${newName}, where Medieval market days still unfold over worn Classical paving slabs.` }
+        ]
+      });
+    }
+    const oldBridge = (baseScene.layout.bridges || [])[0];
+    if (oldBridge) {
+      repurposeCandidates.push({
+        kind: 'bridge',
+        originEra: baseMeta.eraId,
+        status: 'surviving',
+        originalName: oldBridge.name,
+        note: `Carries Medieval traffic across the river atop the heavy stone cutwater piers of the Classical ${oldBridge.name}.`,
+        buildHistory: (newName) => [
+          { era: baseEraLabel, event: `Spanned the river as ${oldBridge.name}, anchoring the primary regional road crossing.` },
+          { era: 'Late Antiquity & Transition', event: `Upper arches were patched and timbered after floods, while the submerged Classical stone piers held firm.` },
+          { era: targetEraLabel, event: `Maintained today as ${newName}, with Medieval parapets and toll posts resting on ancient ashlar piers.` }
+        ]
       });
     }
 
@@ -402,6 +574,7 @@
       {
         terrain: baseScene.terrain,
         geoLabels: baseScene.geoLabels,
+        originalSettlementName,
         settlementNameOverride: evolvedSettlementName,
         historicSkeleton: {
           historicWallRings,

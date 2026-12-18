@@ -1092,6 +1092,7 @@
     const fpHoverPill = document.getElementById('fp-hover-pill');
     const fpSidebar = document.getElementById('floorplan-sidebar');
     const fpToggleGrid = document.getElementById('fp-toggle-grid');
+    const fpToggleYard = document.getElementById('fp-toggle-yard');
     const fpToggleProps = document.getElementById('fp-toggle-props');
     const fpToggleLabels = document.getElementById('fp-toggle-labels');
     const fpToggleTokens = document.getElementById('fp-toggle-tokens');
@@ -1104,7 +1105,7 @@
     let activeFpMetrics = null;
     let fpSelected = null;
     let fpHovered = null;
-    const fpOpts = { showGrid: true, showProps: true, showLabels: true, showTokens: true };
+    const fpOpts = { showGrid: true, showYard: true, showProps: true, showLabels: true, showTokens: true };
 
     function formatFpHitLabel(hit) {
       if (!hit || !hit.item) return '';
@@ -1121,6 +1122,9 @@
       }
       if (hit.type === 'room') {
         return `${hit.item.name} (${hit.item.w * activeFloorplan.cellFeet} × ${hit.item.h * activeFloorplan.cellFeet} ft)`;
+      }
+      if (hit.type === 'yard') {
+        return `${hit.item.name} · Exterior Parcel`;
       }
       return '';
     }
@@ -1191,6 +1195,21 @@
         `;
       }
 
+      if (type === 'yard') {
+        const parcel = activeFloorplan.parcel;
+        const wFt = item.w * activeFloorplan.cellFeet;
+        const hFt = item.h * activeFloorplan.cellFeet;
+        const encLabel = parcel && parcel.enclosure ? parcel.enclosure.label : 'Open boundary';
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">Exterior Parcel Zone</div>
+            <div class="fp-room-name">${escapeHtmlLocal(item.name)}</div>
+            <div class="fp-room-meta">${wFt} × ${hFt} ft (${item.w}×${item.h} squares)</div>
+            <div class="fp-room-meta" style="margin-top:4px"><strong>Boundary:</strong> ${escapeHtmlLocal(encLabel)}</div>
+          </div>
+        `;
+      }
+
       return '';
     }
 
@@ -1200,6 +1219,7 @@
       activeFpMetrics = CityGen.ui.floorplan.renderFloorplanCanvas(fpCanvas, activeFloorplan, activeFloorIndex, {
         themeId: viewport.themeId,
         showGrid: fpOpts.showGrid,
+        showYard: fpOpts.showYard,
         showProps: fpOpts.showProps,
         showLabels: fpOpts.showLabels,
         showTokens: fpOpts.showTokens,
@@ -1255,11 +1275,44 @@
           })
           .join('');
 
+        const yardCardHtml =
+          fpOpts.showYard && activeFloorplan.parcel
+            ? (() => {
+                const prc = activeFloorplan.parcel;
+                const yProps = (prc.props || []).map((p) => p.label).filter(Boolean);
+                return `
+                  <div class="fp-room-card">
+                    <div class="fp-room-name">Parcel &amp; Yard (${prc.totalWidthFeet} × ${prc.totalDepthFeet} ft total)</div>
+                    <div class="fp-room-meta">${escapeHtmlLocal(prc.enclosure ? prc.enclosure.label : 'Open Lot')} · Street: ${escapeHtmlLocal(activeFloorplan.streetName || 'City Street')}</div>
+                    ${yProps.length ? `<div class="fp-room-meta" style="margin-top:3px"><strong>Yard Features:</strong> ${escapeHtmlLocal(yProps.join(', '))}</div>` : ''}
+                  </div>
+                `;
+              })()
+            : '';
+
+        const histNoteHtml =
+          activeFloorplan.history && activeFloorplan.history.length > 0
+            ? `
+              <div class="fp-room-card">
+                <div class="io-section-label">Architectural History (${escapeHtmlLocal(activeFloorplan.status === 'surviving' ? 'Surviving' : 'Repurposed')})</div>
+                ${activeFloorplan.repurposedFrom ? `<div class="fp-room-name">Formerly ${escapeHtmlLocal(activeFloorplan.repurposedFrom)}</div>` : ''}
+                ${activeFloorplan.history
+                  .map(
+                    (h) =>
+                      `<div class="fp-room-meta" style="margin-top:3px"><strong>${escapeHtmlLocal(h.era)}:</strong> ${escapeHtmlLocal(h.event)}</div>`
+                  )
+                  .join('')}
+              </div>
+            `
+            : '';
+
         fpSidebar.innerHTML = `
           ${selCardHtml}
           <div class="io-section-label">${escapeHtmlLocal(floor.label)} · ${escapeHtmlLocal(floor.subtitle || '')}</div>
+          ${histNoteHtml}
           ${facNotes}
           ${roomCards}
+          ${yardCardHtml}
         `;
 
         fpSidebar.querySelectorAll('[data-fp-select-token]').forEach((btn) => {
@@ -1310,8 +1363,9 @@
           activeFpMetrics,
           fpOpts
         );
-        const prevKey = fpHovered ? `${fpHovered.type}:${fpHovered.item.id}` : '';
-        const nextKey = hit ? `${hit.type}:${hit.item.id}` : '';
+        const hitKey = (h) => (h && h.item ? `${h.type}:${h.item.id || `${h.item.type}:${h.item.x}:${h.item.y}`}` : '');
+        const prevKey = hitKey(fpHovered);
+        const nextKey = hitKey(hit);
         if (prevKey !== nextKey) {
           fpHovered = hit;
           fpCanvas.style.cursor = hit ? 'pointer' : 'default';
@@ -1327,6 +1381,7 @@
           activeFpMetrics = CityGen.ui.floorplan.renderFloorplanCanvas(fpCanvas, activeFloorplan, activeFloorIndex, {
             themeId: viewport.themeId,
             showGrid: fpOpts.showGrid,
+            showYard: fpOpts.showYard,
             showProps: fpOpts.showProps,
             showLabels: fpOpts.showLabels,
             showTokens: fpOpts.showTokens,
@@ -1344,6 +1399,7 @@
             activeFpMetrics = CityGen.ui.floorplan.renderFloorplanCanvas(fpCanvas, activeFloorplan, activeFloorIndex, {
               themeId: viewport.themeId,
               showGrid: fpOpts.showGrid,
+              showYard: fpOpts.showYard,
               showProps: fpOpts.showProps,
               showLabels: fpOpts.showLabels,
               showTokens: fpOpts.showTokens,
@@ -1424,6 +1480,7 @@
       });
     }
     bindFpToggle(fpToggleGrid, 'showGrid');
+    bindFpToggle(fpToggleYard, 'showYard');
     bindFpToggle(fpToggleProps, 'showProps');
     bindFpToggle(fpToggleLabels, 'showLabels');
     bindFpToggle(fpToggleTokens, 'showTokens');
@@ -1434,6 +1491,7 @@
         const fname = CityGen.ui.floorplan.exportFloorplanPNG(activeFloorplan, activeFloorIndex, {
           themeId: viewport.themeId,
           showGrid: fpOpts.showGrid,
+          showYard: fpOpts.showYard,
           showProps: fpOpts.showProps,
           showLabels: fpOpts.showLabels,
           showTokens: fpOpts.showTokens,
@@ -1450,6 +1508,7 @@
         const svg = CityGen.ui.floorplan.generateFloorplanSVG(activeFloorplan, activeFloorIndex, {
           themeId: viewport.themeId,
           showGrid: fpOpts.showGrid,
+          showYard: fpOpts.showYard,
           showProps: fpOpts.showProps,
           showLabels: fpOpts.showLabels
         });

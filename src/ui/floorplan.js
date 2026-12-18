@@ -39,6 +39,18 @@
         tokenFill: '#fde047',
         tokenText: '#0d223b',
         tokenCrim: '#f87171',
+        yardGrass: '#11304a',
+        yardEarth: '#0f2944',
+        yardCobble: '#143356',
+        yardFlagstone: '#16385e',
+        yardSand: '#122d4c',
+        streetFill: '#0b1e34',
+        streetStroke: '#60a5fa',
+        treeFill: 'rgba(52, 211, 153, 0.28)',
+        treeStroke: '#6ee7b7',
+        gardenFill: 'rgba(52, 211, 153, 0.20)',
+        fenceStroke: '#93c5fd',
+        earthCutFill: '#081729',
         fontFamily: '"Cascadia Code", "Consolas", monospace'
       };
     }
@@ -64,6 +76,18 @@
         tokenFill: '#8b2e16',
         tokenText: '#f7ebd2',
         tokenCrim: '#991b1b',
+        yardGrass: '#cfc9a3',
+        yardEarth: '#d6c39d',
+        yardCobble: '#d4c6a8',
+        yardFlagstone: '#ddd1b5',
+        yardSand: '#decba3',
+        streetFill: '#c4b18e',
+        streetStroke: '#6e5237',
+        treeFill: '#9cae83',
+        treeStroke: '#4c5c38',
+        gardenFill: '#b5bf94',
+        fenceStroke: '#593d27',
+        earthCutFill: '#b49e79',
         fontFamily: 'Georgia, "Palatino Linotype", serif'
       };
     }
@@ -88,6 +112,18 @@
       tokenFill: '#9a3412',
       tokenText: '#ffffff',
       tokenCrim: '#b91c1c',
+      yardGrass: '#dde8d5',
+      yardEarth: '#e5dfd1',
+      yardCobble: '#e2e0da',
+      yardFlagstone: '#eae8e2',
+      yardSand: '#ece2cb',
+      streetFill: '#cfd3d8',
+      streetStroke: '#64748b',
+      treeFill: '#9ec496',
+      treeStroke: '#3f6212',
+      gardenFill: '#bdd8ad',
+      fenceStroke: '#57534e',
+      earthCutFill: '#c7c1b5',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     };
   }
@@ -116,7 +152,24 @@
     press: { kind: 'Heavy Mechanism · Half Cover', note: 'Massive weighted oak beam press used to crush olives or grapes into stone settling basins.' },
     millstone: { kind: 'Heavy Stone · Half Cover', note: 'Paired volcanic-stone grinding mill or potter\'s kick-wheel bolted to the floor.' },
     exam_table: { kind: 'Medical Bench · Half Cover', note: 'Timber examination & surgical table with bronze probes, linen bandages, and herbal salves nearby.' },
-    slipway: { kind: 'Timber Cradle · Difficult Terrain', note: 'Sloped heavy oak keel-blocks holding a ship hull under construction or repair.' }
+    slipway: { kind: 'Timber Cradle · Difficult Terrain', note: 'Sloped heavy oak keel-blocks holding a ship hull under construction or repair.' },
+    tree: { kind: 'Foliage · 3/4 Cover & Climbable', note: 'Mature shade tree offering three-quarters cover behind the trunk and climbable branches reaching upper windows.' },
+    garden_bed: { kind: 'Tilled Plot · Difficult Terrain', note: 'Raised herb, vegetable, or ornamental beds; soft soil leaves clear footprints.' },
+    well: { kind: 'Stone Well · Half Cover & Hazard', note: 'Waist-high stone coping providing half cover; deep shaft drops 20–40 ft to groundwater.' },
+    wagon: { kind: 'Vehicle · 3/4 Cover', note: 'Heavy spoked wooden cart or merchant wagon; can be crawled beneath, vaulted, or rolled down-slope.' },
+    hitching_post: { kind: 'Timber Rail & Trough · Half Cover', note: 'Stout hitching rail and filled water trough; mounts may be tied here during daytime.' },
+    woodpile: { kind: 'Stacked Timber · Half Cover', note: 'Head-high cord of split firewood or beams; climbable onto nearby eaves or easily set alight.' },
+    outhouse: { kind: 'Outbuilding · Full Cover', note: 'Narrow timber privy shack with latched door; useful hiding spot or noisy trap.' },
+    drying_rack: { kind: 'Timber Frame · Concealment', note: 'Tall wooden frame draped with drying hides or dyed cloth; lightly obscures sightlines.' },
+    charcoal_pile: { kind: 'Loose Mound · Difficult Terrain', note: 'Blackened heap of charcoal and slag; kicks up blinding soot clouds if disturbed.' },
+    training_dummy: { kind: 'Practice Yard · Half Cover', note: 'Battered oak pell post and straw archery butt bristling with practice arrows.' },
+    stable_shed: { kind: 'Roofed Outbuilding · Full Cover', note: 'Open-sided timber lean-to or stable shelter with low pitched roof easily climbed to reach 2F.' },
+    grave_stones: { kind: 'Sanctuary Markers · Half Cover', note: 'Weathered carved tombstones and family crypt slabs offering low cover along the churchyard.' },
+    crane: { kind: 'Heavy Winch · Cover & Mechanism', note: 'Swiveling timber loading crane and rope capstan capable of hoisting heavy cargo or crates.' },
+    bulkhead: { kind: 'Exterior Cellar Entry · Locked?', note: 'Sloped double oak cellar doors opening directly into the subterranean level (-1); often padlocked.' },
+    coop_pen: { kind: 'Enclosure · Noisy Obstacle', note: 'Wattle pen holding chickens, geese, or pigs—disturbing it raises an immediate racket!' },
+    sentry_box: { kind: 'Guard Shelter · 3/4 Cover', note: 'Narrow timber watchman booth overlooking the main street entrance.' },
+    laundry_line: { kind: 'Hanging Cloth · Obscures Vision', note: 'Criss-crossing ropes of drying linens that block clear line of sight across the yard.' }
   };
 
   const DOOR_TACTICAL_NOTES = {
@@ -148,6 +201,238 @@
     return pal.floorAlt;
   }
 
+  function yardFillFor(surface, pal) {
+    if (surface === 'grass_garden') return pal.yardGrass;
+    if (surface === 'cobbles') return pal.yardCobble;
+    if (surface === 'flagstones') return pal.yardFlagstone;
+    if (surface === 'sand_gravel') return pal.yardSand;
+    return pal.yardEarth;
+  }
+
+  function drawYardPropCanvas(ctx, prop, cellPx, pal) {
+    const px = prop.x * cellPx;
+    const py = prop.y * cellPx;
+    const pw = prop.w * cellPx;
+    const ph = prop.h * cellPx;
+    ctx.save();
+    if (prop.type === 'tree') {
+      const cx = px + pw * 0.5;
+      const cy = py + ph * 0.5;
+      const r = Math.min(pw, ph) * 0.46;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = pal.treeFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.treeStroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(2.5, r * 0.18), 0, Math.PI * 2);
+      ctx.fillStyle = pal.propStroke;
+      ctx.fill();
+    } else if (prop.type === 'garden_bed') {
+      ctx.fillStyle = pal.gardenFill;
+      ctx.strokeStyle = pal.treeStroke;
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.strokeStyle = pal.treeStroke;
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      for (let ry = py + Math.max(5, ph * 0.25); ry < py + ph - 3; ry += Math.max(5, ph * 0.25)) {
+        ctx.moveTo(px + 3, ry);
+        ctx.lineTo(px + pw - 3, ry);
+      }
+      ctx.stroke();
+    } else if (prop.type === 'well') {
+      const cx = px + pw * 0.5;
+      const cy = py + ph * 0.5;
+      const r = Math.min(pw, ph) * 0.44;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = pal.propFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.wallInner;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.58, 0, Math.PI * 2);
+      ctx.fillStyle = pal.poolFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.9, cy);
+      ctx.lineTo(cx + r * 0.9, cy);
+      ctx.stroke();
+    } else if (prop.type === 'wagon') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(px + pw * 0.1, py + ph * 0.14, pw * 0.72, ph * 0.72);
+      ctx.strokeRect(px + pw * 0.1, py + ph * 0.14, pw * 0.72, ph * 0.72);
+      // Wheels & shafts
+      ctx.fillStyle = pal.wall;
+      const ww = Math.max(3, pw * 0.14);
+      const wh = Math.max(2, ph * 0.12);
+      ctx.fillRect(px + pw * 0.18, py + ph * 0.04, ww, wh);
+      ctx.fillRect(px + pw * 0.6, py + ph * 0.04, ww, wh);
+      ctx.fillRect(px + pw * 0.18, py + ph * 0.84, ww, wh);
+      ctx.fillRect(px + pw * 0.6, py + ph * 0.84, ww, wh);
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.82, py + ph * 0.35);
+      ctx.lineTo(px + pw, py + ph * 0.35);
+      ctx.moveTo(px + pw * 0.82, py + ph * 0.65);
+      ctx.lineTo(px + pw, py + ph * 0.65);
+      ctx.stroke();
+    } else if (prop.type === 'hitching_post') {
+      ctx.fillStyle = pal.poolFill;
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(px, py + ph * 0.18, pw * 0.52, ph * 0.64);
+      ctx.strokeRect(px, py + ph * 0.18, pw * 0.52, ph * 0.64);
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.58, py + ph * 0.5);
+      ctx.lineTo(px + pw, py + ph * 0.5);
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    } else if (prop.type === 'stable_shed' || prop.type === 'outhouse' || prop.type === 'sentry_box' || prop.type === 'coop_pen') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.wallInner;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      // Pitched roof ridge line
+      ctx.beginPath();
+      if (pw >= ph) {
+        ctx.moveTo(px, py + ph * 0.5);
+        ctx.lineTo(px + pw, py + ph * 0.5);
+      } else {
+        ctx.moveTo(px + pw * 0.5, py);
+        ctx.lineTo(px + pw * 0.5, py + ph);
+      }
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (prop.type === 'bulkhead') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.doorStroke;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.5, py);
+      ctx.lineTo(px + pw * 0.5, py + ph);
+      ctx.stroke();
+    } else if (prop.type === 'drying_rack' || prop.type === 'laundry_line') {
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px, py + ph * 0.25);
+      ctx.lineTo(px + pw, py + ph * 0.25);
+      ctx.moveTo(px, py + ph * 0.75);
+      ctx.lineTo(px + pw, py + ph * 0.75);
+      ctx.stroke();
+      ctx.fillStyle = pal.floor;
+      ctx.fillRect(px + pw * 0.15, py + ph * 0.12, pw * 0.28, ph * 0.76);
+      ctx.strokeRect(px + pw * 0.15, py + ph * 0.12, pw * 0.28, ph * 0.76);
+      ctx.fillRect(px + pw * 0.56, py + ph * 0.12, pw * 0.28, ph * 0.76);
+      ctx.strokeRect(px + pw * 0.56, py + ph * 0.12, pw * 0.28, ph * 0.76);
+    } else if (prop.type === 'charcoal_pile') {
+      ctx.beginPath();
+      ctx.ellipse(px + pw * 0.5, py + ph * 0.5, pw * 0.46, ph * 0.44, 0, 0, Math.PI * 2);
+      ctx.fillStyle = pal.wallInner;
+      ctx.fill();
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    } else if (prop.type === 'grave_stones') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.wallInner;
+      ctx.lineWidth = 1.2;
+      const colsG = Math.max(2, Math.floor(pw / Math.max(10, cellPx * 0.6)));
+      const rowsG = Math.max(2, Math.floor(ph / Math.max(10, cellPx * 0.75)));
+      for (let gx = 0; gx < colsG; gx++) {
+        for (let gy = 0; gy < rowsG; gy++) {
+          const sx = px + (gx + 0.2) * (pw / colsG);
+          const sy = py + (gy + 0.2) * (ph / rowsG);
+          ctx.fillRect(sx, sy, (pw / colsG) * 0.55, (ph / rowsG) * 0.45);
+          ctx.strokeRect(sx, sy, (pw / colsG) * 0.55, (ph / rowsG) * 0.45);
+        }
+      }
+    } else if (prop.type === 'training_dummy') {
+      const cy = py + ph * 0.5;
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.25, py + ph * 0.2);
+      ctx.lineTo(px + pw * 0.25, py + ph * 0.8);
+      ctx.moveTo(px + pw * 0.1, cy);
+      ctx.lineTo(px + pw * 0.4, cy);
+      ctx.stroke();
+      const tr = Math.min(pw * 0.22, ph * 0.36);
+      ctx.beginPath();
+      ctx.arc(px + pw * 0.74, cy, tr, 0, Math.PI * 2);
+      ctx.fillStyle = pal.propFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.doorStroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (prop.type === 'crane') {
+      const cx = px + pw * 0.4;
+      const cy = py + ph * 0.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(pw, ph) * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = pal.propFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px + pw, py + ph * 0.15);
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    } else if (prop.type === 'woodpile') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.beginPath();
+      for (let lx = px + 4; lx < px + pw - 2; lx += Math.max(4, pw * 0.2)) {
+        ctx.moveTo(lx, py);
+        ctx.lineTo(lx, py + ph);
+      }
+      ctx.stroke();
+    } else if (prop.type === 'vat') {
+      ctx.fillStyle = pal.poolFill;
+      ctx.strokeStyle = pal.wallInner;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+    } else if (prop.type === 'barrels') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.2;
+      const rB = Math.min(pw, ph) * 0.26;
+      ctx.beginPath();
+      ctx.arc(px + rB * 1.15, py + rB * 1.15, rB, 0, Math.PI * 2);
+      ctx.arc(px + pw - rB * 1.15, py + rB * 1.15, rB, 0, Math.PI * 2);
+      ctx.arc(px + pw * 0.5, py + ph - rB * 1.15, rB, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.propStroke;
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+    }
+    ctx.restore();
+  }
+
   /**
    * Draw a tactical floorplan onto an HTML5 Canvas (live viewer or VTT PNG export).
    */
@@ -163,10 +448,14 @@
     const showLabels = options.showLabels !== false;
     const showProps = options.showProps !== false;
     const showTokens = options.showTokens !== false;
+    const parcel = floorplan.parcel || null;
+    const showYard = options.showYard !== false && Boolean(parcel);
     const vttMode = Boolean(options.vttMode);
 
     const cols = floorplan.cols;
     const rows = floorplan.rows;
+    const totalCols = showYard ? parcel.totalCols : cols;
+    const totalRows = showYard ? parcel.totalRows : rows;
 
     const dpr = vttMode ? 1 : window.devicePixelRatio || 1;
     const cssW = options.width || canvas.clientWidth || 720;
@@ -182,17 +471,156 @@
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
-    const pad = vttMode ? 0 : 42;
+    const pad = vttMode ? 0 : 38;
     const cellPx = vttMode
-      ? Math.min(cssW / cols, cssH / rows)
-      : Math.floor(Math.min((cssW - pad * 2) / cols, (cssH - pad * 2) / rows));
+      ? Math.min(cssW / totalCols, cssH / totalRows)
+      : Math.floor(Math.min((cssW - pad * 2) / totalCols, (cssH - pad * 2) / totalRows));
+    const totalMapW = totalCols * cellPx;
+    const totalMapH = totalRows * cellPx;
+    const totalOx = (cssW - totalMapW) * 0.5;
+    const totalOy = (cssH - totalMapH) * 0.5;
+
     const mapW = cols * cellPx;
     const mapH = rows * cellPx;
-    const ox = (cssW - mapW) * 0.5;
-    const oy = (cssH - mapH) * 0.5;
+    // Building (0, 0) origin in screen coordinates — keeps all interior coords untouched!
+    const ox = totalOx + (showYard ? parcel.padLeft * cellPx : 0);
+    const oy = totalOy + (showYard ? parcel.padTop * cellPx : 0);
 
     ctx.save();
     ctx.translate(ox, oy);
+
+    // 0. Optional Surrounding Parcel / Yard & Street Frontage
+    if (showYard) {
+      const yLeft = -parcel.padLeft * cellPx;
+      const yTop = -parcel.padTop * cellPx;
+      const yFullW = parcel.totalCols * cellPx;
+      const yFullH = parcel.totalRows * cellPx;
+      const streetYpx = parcel.streetY * cellPx;
+      const streetHpx = parcel.streetDepth * cellPx;
+      const yardOnlyH = (parcel.padTop + rows + parcel.apronDepth) * cellPx;
+
+      if (floor.level < 0) {
+        // Subterranean earth/bedrock surrounding the cellar walls
+        ctx.save();
+        ctx.fillStyle = pal.earthCutFill;
+        ctx.fillRect(yLeft, yTop, yFullW, yFullH);
+        ctx.strokeStyle = pal.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let d = -yFullH; d < yFullW + yFullH; d += Math.max(12, cellPx * 0.65)) {
+          ctx.moveTo(yLeft + d, yTop);
+          ctx.lineTo(yLeft + d - yFullH, yTop + yFullH);
+        }
+        ctx.stroke();
+        // Highlight exterior bulkhead entry if present
+        const bh = (parcel.props || []).find((p) => p.type === 'bulkhead');
+        if (bh && showProps) {
+          drawYardPropCanvas(ctx, bh, cellPx, pal);
+        }
+        ctx.restore();
+      } else {
+        ctx.save();
+        // Dim the yard subtly on upper stories (2F+) so the upstairs rooms pop clearly
+        if (floor.level > 0) ctx.globalAlpha = 0.44;
+
+        // Yard ground surface
+        ctx.fillStyle = yardFillFor(parcel.surface, pal);
+        ctx.fillRect(yLeft, yTop, yFullW, yardOnlyH);
+
+        // Front street frontage strip
+        ctx.fillStyle = pal.streetFill;
+        ctx.fillRect(yLeft, streetYpx, yFullW, streetHpx);
+        ctx.strokeStyle = pal.streetStroke;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(yLeft, streetYpx);
+        ctx.lineTo(yLeft + yFullW, streetYpx);
+        ctx.stroke();
+
+        // Parcel perimeter fence / stone wall / palisade (left, top, right — with rear service gate!)
+        if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
+          const enc = parcel.enclosure;
+          const gateXpx = (enc.rearGateX || Math.floor(cols * 0.5)) * cellPx;
+          const gateSpan = cellPx * 1.1;
+          ctx.save();
+          ctx.strokeStyle = enc.kind === 'stone_wall' || enc.kind === 'palisade' ? pal.wallInner : pal.fenceStroke;
+          ctx.lineWidth = enc.kind === 'stone_wall' || enc.kind === 'palisade' ? Math.max(3, cellPx * 0.1) : Math.max(2, cellPx * 0.065);
+          if (enc.kind === 'wattle_fence') ctx.setLineDash([6, 3]);
+          ctx.beginPath();
+          // Left wall
+          ctx.moveTo(yLeft + 2, streetYpx);
+          ctx.lineTo(yLeft + 2, yTop + 2);
+          // Rear wall (split at gate)
+          ctx.lineTo(gateXpx - gateSpan * 0.5, yTop + 2);
+          ctx.moveTo(gateXpx + gateSpan * 0.5, yTop + 2);
+          ctx.lineTo(yLeft + yFullW - 2, yTop + 2);
+          // Right wall
+          ctx.lineTo(yLeft + yFullW - 2, streetYpx);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Rear gate swing mark
+          ctx.strokeStyle = pal.doorStroke;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(gateXpx - gateSpan * 0.5, yTop + 2);
+          ctx.lineTo(gateXpx + gateSpan * 0.5, yTop + 2 + gateSpan * 0.28);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Unified 5-ft grid across yard & street
+        if (showGrid) {
+          ctx.save();
+          ctx.strokeStyle = pal.grid;
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          for (let c = -parcel.padLeft; c <= cols + parcel.padRight; c++) {
+            const x = Math.round(c * cellPx) + 0.5;
+            ctx.moveTo(x, yTop);
+            ctx.lineTo(x, yTop + yFullH);
+          }
+          for (let r = -parcel.padTop; r <= rows + parcel.padBottom; r++) {
+            const y = Math.round(r * cellPx) + 0.5;
+            ctx.moveTo(yLeft, y);
+            ctx.lineTo(yLeft + yFullW, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Yard props (trees, wells, wagons, stables, gardens, drying racks, etc.)
+        if (showProps && Array.isArray(parcel.props)) {
+          for (const yp of parcel.props) {
+            drawYardPropCanvas(ctx, yp, cellPx, pal);
+          }
+        }
+
+        // Street name label along front street strip
+        if (showLabels) {
+          const sFs = Math.max(9, Math.min(12, Math.round(cellPx * 0.24)));
+          ctx.font = `600 italic ${sFs}px ${pal.fontFamily}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = pal.textHalo;
+          const stLabel = (floorplan.streetName || 'City Street').toUpperCase();
+          ctx.strokeText(stLabel, mapW * 0.5, streetYpx + streetHpx * 0.5);
+          ctx.fillStyle = pal.text;
+          ctx.fillText(stLabel, mapW * 0.5, streetYpx + streetHpx * 0.5);
+        }
+
+        ctx.restore();
+
+        // Subtle roof-eaves elevation shadow beneath upper floors (2F+)
+        if (floor.level > 0 && !floor.isOval && !floor.isCircular) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+          ctx.fillRect(6, 6, mapW, mapH);
+          ctx.restore();
+        }
+      }
+    }
 
     // 1. Rooms fill
     if (floor.isOval) {
@@ -523,6 +951,9 @@
       if (target.type === 'room' && target.item) {
         const rm = target.item;
         drawHighlightBox(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx, isSel);
+      } else if (target.type === 'yard' && target.item && showYard) {
+        const z = target.item;
+        drawHighlightBox(z.x * cellPx, z.y * cellPx, z.w * cellPx, z.h * cellPx, isSel);
       } else if (target.type === 'prop' && target.item) {
         const p = target.item;
         drawHighlightBox(p.x * cellPx - 2, p.y * cellPx - 2, p.w * cellPx + 4, p.h * cellPx + 4, isSel);
@@ -587,8 +1018,11 @@
       ctx.font = `600 11px ${pal.fontFamily}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
+      const dimLabel = showYard
+        ? `${totalCols} × ${totalRows} sq (${parcel.totalWidthFeet} × ${parcel.totalDepthFeet} ft incl. yard)`
+        : `${cols} × ${rows} sq (${floorplan.widthFeet} × ${floorplan.depthFeet} ft)`;
       ctx.fillText(
-        `1 square = 5 ft (1.5 m) · ${cols} × ${rows} squares (${floorplan.widthFeet} × ${floorplan.depthFeet} ft) · Shape: ${floorplan.footprintShape || 'rect'}`,
+        `1 sq = 5 ft (1.5 m) · ${dimLabel} · Shape: ${floorplan.footprintShape || 'rect'}`,
         14,
         cssH - 10
       );
@@ -623,11 +1057,11 @@
     }
 
     ctx.restore();
-    return { ox, oy, cellPx, mapW, mapH, cols, rows };
+    return { ox, oy, cellPx, mapW, mapH, cols, rows, totalCols, totalRows, showYard };
   }
 
   /**
-   * Hit-test a canvas pixel coordinate (sx, sy) against tokens, props, doors, and rooms.
+   * Hit-test a canvas pixel coordinate (sx, sy) against tokens, props (interior + yard), doors, rooms, and yard zones.
    */
   function hitTestFloorplan(floorplan, floorIndex, sx, sy, metrics, opts) {
     if (!floorplan || !metrics) return null;
@@ -637,6 +1071,8 @@
     const options = opts || {};
     const showTokens = options.showTokens !== false;
     const showProps = options.showProps !== false;
+    const parcel = floorplan.parcel || null;
+    const showYard = Boolean(metrics.showYard && parcel);
     const { ox, oy, cellPx, mapW, mapH } = metrics;
     const gx = (sx - ox) / cellPx;
     const gy = (sy - oy) / cellPx;
@@ -658,13 +1094,22 @@
       if (best) return best;
     }
 
-    // 2. Props & Stairs
+    // 2. Interior & Exterior Yard Props & Stairs
     if (showProps) {
       const pad = 4 / cellPx;
       for (const rm of floor.rooms) {
         for (const p of rm.props || []) {
           if (gx >= p.x - pad && gx <= p.x + p.w + pad && gy >= p.y - pad && gy <= p.y + p.h + pad) {
             return { type: 'prop', item: p, room: rm };
+          }
+        }
+      }
+      if (showYard && Array.isArray(parcel.props)) {
+        const yardRoomStub = { name: floor.level < 0 ? 'Exterior Cellar Access' : 'Exterior Parcel / Yard' };
+        for (const yp of parcel.props) {
+          if (floor.level < 0 && yp.type !== 'bulkhead') continue;
+          if (gx >= yp.x - pad && gx <= yp.x + yp.w + pad && gy >= yp.y - pad && gy <= yp.y + yp.h + pad) {
+            return { type: 'prop', item: yp, room: yardRoomStub, isYard: true };
           }
         }
       }
@@ -680,10 +1125,19 @@
       }
     }
 
-    // 4. Rooms
+    // 4. Interior Rooms
     for (const rm of floor.rooms) {
       if (gx >= rm.x && gx <= rm.x + rm.w && gy >= rm.y && gy <= rm.y + rm.h) {
         return { type: 'room', item: rm, room: rm };
+      }
+    }
+
+    // 5. Exterior Parcel / Yard Zones & Street Frontage
+    if (showYard && floor.level >= 0 && Array.isArray(parcel.zones)) {
+      for (const z of parcel.zones) {
+        if (gx >= z.x && gx <= z.x + z.w && gy >= z.y && gy <= z.y + z.h) {
+          return { type: 'yard', item: z, room: z };
+        }
       }
     }
 
@@ -699,8 +1153,12 @@
     const options = opts || {};
     const floor = floorplan.floors[floorIndex] || floorplan.floors[0];
     const pxPerSquare = options.pxPerSquare || 140;
-    const w = floorplan.cols * pxPerSquare;
-    const h = floorplan.rows * pxPerSquare;
+    const parcel = floorplan.parcel || null;
+    const showYard = options.showYard !== false && Boolean(parcel);
+    const outCols = showYard ? parcel.totalCols : floorplan.cols;
+    const outRows = showYard ? parcel.totalRows : floorplan.rows;
+    const w = outCols * pxPerSquare;
+    const h = outRows * pxPerSquare;
 
     const off = document.createElement('canvas');
     renderFloorplanCanvas(off, floorplan, floorIndex, {
@@ -709,13 +1167,14 @@
       showLabels: options.showLabels !== false,
       showProps: options.showProps !== false,
       showTokens: Boolean(options.showTokens),
+      showYard,
       vttMode: true,
       width: w,
       height: h
     });
 
     const slug = CityGen.exporter.slugify(`${floorplan.buildingName}-${floor.label}`);
-    const fname = `${slug}-${floorplan.cols}x${floorplan.rows}.png`;
+    const fname = `${slug}-${outCols}x${outRows}.png`;
 
     if (typeof off.toBlob === 'function') {
       off.toBlob((blob) => {
@@ -744,19 +1203,66 @@
     const showGrid = options.showGrid !== false;
     const showLabels = options.showLabels !== false;
     const showProps = options.showProps !== false;
+    const parcel = floorplan.parcel || null;
+    const showYard = options.showYard !== false && Boolean(parcel);
     const cellPx = options.cellPx || 60;
     const pad = 44;
+    const outCols = showYard ? parcel.totalCols : floorplan.cols;
+    const outRows = showYard ? parcel.totalRows : floorplan.rows;
     const mapW = floorplan.cols * cellPx;
     const mapH = floorplan.rows * cellPx;
-    const width = mapW + pad * 2;
-    const height = mapH + pad * 2 + 28;
+    const totalW = outCols * cellPx;
+    const totalH = outRows * cellPx;
+    const width = totalW + pad * 2;
+    const height = totalH + pad * 2 + 28;
+    const bOx = pad + (showYard ? parcel.padLeft * cellPx : 0);
+    const bOy = pad + (showYard ? parcel.padTop * cellPx : 0);
 
     const out = [];
     out.push(`<?xml version="1.0" encoding="UTF-8"?>`);
     out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`);
     out.push(`<rect width="${width}" height="${height}" fill="${escXml(pal.bg)}"/>`);
     out.push(`<text x="${pad}" y="26" font-family="${escXml(pal.fontFamily)}" font-size="16" font-weight="700" fill="${escXml(pal.text)}">${escXml(floorplan.buildingName)} — ${escXml(floor.label)}</text>`);
-    out.push(`<g transform="translate(${pad}, ${pad})">`);
+    out.push(`<g transform="translate(${bOx}, ${bOy})">`);
+
+    // Optional Parcel / Yard & Street Frontage
+    if (showYard) {
+      const yL = -parcel.padLeft * cellPx;
+      const yT = -parcel.padTop * cellPx;
+      const stY = parcel.streetY * cellPx;
+      const stH = parcel.streetDepth * cellPx;
+      const yH = (parcel.padTop + floorplan.rows + parcel.apronDepth) * cellPx;
+      out.push(`<g id="parcel-yard"${floor.level > 0 ? ' opacity="0.45"' : ''}>`);
+      if (floor.level < 0) {
+        out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${totalH}" fill="${escXml(pal.earthCutFill)}"/>`);
+      } else {
+        out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${yH}" fill="${escXml(yardFillFor(parcel.surface, pal))}"/>`);
+        out.push(`<rect x="${yL}" y="${stY}" width="${totalW}" height="${stH}" fill="${escXml(pal.streetFill)}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.5"/>`);
+        if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
+          out.push(`<polyline points="${yL + 2},${stY} ${yL + 2},${yT + 2} ${yL + totalW - 2},${yT + 2} ${yL + totalW - 2},${stY}" fill="none" stroke="${escXml(pal.fenceStroke)}" stroke-width="3"/>`);
+        }
+        if (showProps) {
+          for (const yp of parcel.props || []) {
+            const px = yp.x * cellPx;
+            const py = yp.y * cellPx;
+            const pw = yp.w * cellPx;
+            const ph = yp.h * cellPx;
+            if (yp.type === 'tree') {
+              out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.min(pw, ph) * 0.45}" fill="${escXml(pal.treeFill)}" stroke="${escXml(pal.treeStroke)}" stroke-width="1.5"/>`);
+            } else if (yp.type === 'well') {
+              out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.min(pw, ph) * 0.42}" fill="${escXml(pal.poolFill)}" stroke="${escXml(pal.wallInner)}" stroke-width="2.2"/>`);
+            } else {
+              const fill = yp.type === 'garden_bed' ? pal.gardenFill : yp.type === 'vat' ? pal.poolFill : pal.propFill;
+              out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(fill)}" stroke="${escXml(pal.propStroke)}" stroke-width="1.4"/>`);
+            }
+          }
+        }
+        if (showLabels) {
+          out.push(`<text x="${mapW * 0.5}" y="${stY + stH * 0.5}" font-family="${escXml(pal.fontFamily)}" font-size="11" font-style="italic" font-weight="600" text-anchor="middle" dominant-baseline="central" fill="${escXml(pal.text)}">${escXml((floorplan.streetName || 'City Street').toUpperCase())}</text>`);
+        }
+      }
+      out.push(`</g>`);
+    }
 
     // Rooms
     if (floor.isOval) {
@@ -774,12 +1280,16 @@
 
     // 5-ft Grid
     if (showGrid) {
+      const cMin = showYard ? -parcel.padLeft : 0;
+      const cMax = showYard ? floorplan.cols + parcel.padRight : floorplan.cols;
+      const rMin = showYard ? -parcel.padTop : 0;
+      const rMax = showYard ? floorplan.rows + parcel.padBottom : floorplan.rows;
       out.push(`<g id="combat-grid" stroke="${escXml(pal.grid)}" stroke-width="1">`);
-      for (let c = 0; c <= floorplan.cols; c++) {
-        out.push(`<line x1="${c * cellPx}" y1="0" x2="${c * cellPx}" y2="${mapH}"/>`);
+      for (let c = cMin; c <= cMax; c++) {
+        out.push(`<line x1="${c * cellPx}" y1="${rMin * cellPx}" x2="${c * cellPx}" y2="${rMax * cellPx}"/>`);
       }
-      for (let r = 0; r <= floorplan.rows; r++) {
-        out.push(`<line x1="0" y1="${r * cellPx}" x2="${mapW}" y2="${r * cellPx}"/>`);
+      for (let r = rMin; r <= rMax; r++) {
+        out.push(`<line x1="${cMin * cellPx}" y1="${r * cellPx}" x2="${cMax * cellPx}" y2="${r * cellPx}"/>`);
       }
       out.push(`</g>`);
     }
@@ -836,7 +1346,7 @@
     }
 
     out.push(`</g>`);
-    out.push(`<text x="${pad}" y="${height - 14}" font-family="${escXml(pal.fontFamily)}" font-size="11" fill="${escXml(pal.text)}">Scale: 1 square = 5 ft (1.5 m) · ${floorplan.cols}×${floorplan.rows} squares (${floorplan.widthFeet}×${floorplan.depthFeet} ft)</text>`);
+    out.push(`<text x="${pad}" y="${height - 14}" font-family="${escXml(pal.fontFamily)}" font-size="11" fill="${escXml(pal.text)}">Scale: 1 square = 5 ft (1.5 m) · ${outCols}×${outRows} squares (${outCols * 5}×${outRows * 5} ft${showYard ? ' incl. parcel/yard' : ''})</text>`);
     out.push(`</svg>`);
     return out.join('\n');
   }

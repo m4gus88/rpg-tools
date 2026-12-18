@@ -1638,10 +1638,19 @@ test('Phase 6A: Classical -> Medieval continuity engine preserves immutable terr
     }
   }
 
-  // 5. Repurposed sacred/civic foundation check
-  const repurposedBld = medieval.buildingData.buildings.find((b) => b.repurposedFrom);
-  assert.ok(repurposedBld, 'At least one Medieval landmark building should be repurposed atop Classical foundations');
-  assert.strictEqual(repurposedBld.originEra, 'classical');
+  // 5. Repurposed & surviving foundation chronicles (buildings, landmarks, ruins, bridges, roads & floorplans)
+  const historicBlds = medieval.buildingData.buildings.filter((b) => b.repurposedFrom && Array.isArray(b.history) && b.history.length >= 3);
+  assert.ok(historicBlds.length >= 2, 'Multiple Medieval buildings should carry 3-era architectural histories');
+  assert.strictEqual(historicBlds[0].originEra, 'classical');
+  assert.ok(['repurposed', 'surviving'].includes(historicBlds[0].status));
+  const repFp = CityGen.sim.generateFloorplan({ building: historicBlds[0], manifest: medieval.manifest });
+  assert.strictEqual(repFp.repurposedFrom, historicBlds[0].repurposedFrom, 'Floorplan must carry building repurposedFrom provenance');
+  assert.ok(Array.isArray(repFp.history) && repFp.history.length >= 3, 'Floorplan must carry building 3-era history');
+  assert.ok(medieval.layout.historicRuins.every((r) => Array.isArray(r.history) && r.history.length >= 3), 'Every Classical ruin must have a 3-era chronicle');
+  assert.ok(medieval.layout.roads.some((r) => Array.isArray(r.history) && r.history.length >= 3), 'Inherited Classical roads must carry road alignment history');
+  if (medieval.layout.bridges.length > 0) {
+    assert.ok(Array.isArray(medieval.layout.bridges[0].history) && medieval.layout.bridges[0].history.length >= 3, 'Primary surviving bridge must carry pier continuity history');
+  }
 
   // 6. Test in-place advanceTimelineToNextEra from a standalone Classical city
   const classicOnly = CityGen.sim.generateEraTimeline({
@@ -1671,6 +1680,76 @@ test('Phase 6A: Classical -> Medieval continuity engine preserves immutable terr
   assert.strictEqual(checked.payload.params.foundingEraId, 'classical');
 
   console.log(`  [CONTINUITY-6A] Verified Classical (${classical.buildingData.settlementName}) -> Medieval (${medieval.buildingData.settlementName}): ${medieval.layout.historicWallRings.length} wall ring, ${medieval.layout.historicRuins.length} ruins, ${medieval.continuity.inheritedSurnames.length} lineages`);
+});
+
+test('Floorplan Parcel & Yard: generates building-specific yard features, hit-testing, and toggleable SVG output', () => {
+  const snap = CityGen.sim.generateCitySnapshot({
+    seed: 'YARD-CHECK-4K',
+    eraId: 'medieval',
+    cultureId: 'feudal_west',
+    settlementAge: 'established',
+    targetPopulation: 4000,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+
+  const checks = [
+    { typeId: 'inn', shape: 'courtyard', width: 14, depth: 12, expectProp: 'hitching_post' },
+    { typeId: 'tanner', shape: 'rect', width: 12, depth: 10, expectProp: 'drying_rack' },
+    { typeId: 'monastery', shape: 'courtyard', width: 20, depth: 18, expectProp: 'grave_stones' },
+    { typeId: 'barracks', shape: 'courtyard', width: 18, depth: 15, expectProp: 'training_dummy' },
+    { typeId: 'cottage', shape: 'rect', width: 9, depth: 8, expectProp: 'coop_pen' },
+    { typeId: 'blacksmith', shape: 'rect', width: 12, depth: 10, expectProp: 'charcoal_pile' }
+  ];
+
+  for (const ch of checks) {
+    const dummy = {
+      id: `yard-${ch.typeId}`,
+      name: `Test ${ch.typeId}`,
+      typeId: ch.typeId,
+      typeName: ch.typeId,
+      category: 'trade',
+      shape: ch.shape,
+      width: ch.width,
+      depth: ch.depth,
+      households: 1,
+      workers: 4,
+      originEra: 'medieval',
+      streetName: 'High Guild Street',
+      districtName: 'Market Ward'
+    };
+    const fp = CityGen.sim.generateFloorplan({ building: dummy, manifest: snap.manifest });
+    assert.ok(fp.parcel, `${ch.typeId} floorplan must include a parcel object`);
+    assert.ok(fp.parcel.totalCols > fp.cols && fp.parcel.totalRows > fp.rows, 'Parcel dimensions must surround building');
+    assert.ok(
+      fp.parcel.props.some((p) => p.type === ch.expectProp),
+      `${ch.typeId} parcel should include ${ch.expectProp}`
+    );
+
+    // Hit-test an exterior yard prop with showYard=true
+    const targetProp = fp.parcel.props.find((p) => p.type === ch.expectProp);
+    const cellPx = 30;
+    const ox = fp.parcel.padLeft * cellPx;
+    const oy = fp.parcel.padTop * cellPx;
+    const metricsWithYard = { ox, oy, cellPx, mapW: fp.cols * cellPx, mapH: fp.rows * cellPx, showYard: true };
+    const hit = CityGen.ui.floorplan.hitTestFloorplan(
+      fp,
+      fp.defaultFloorIndex,
+      ox + (targetProp.x + targetProp.w * 0.5) * cellPx,
+      oy + (targetProp.y + targetProp.h * 0.5) * cellPx,
+      metricsWithYard,
+      { showProps: true, showTokens: true }
+    );
+    assert.ok(hit && hit.type === 'prop' && hit.item.type === ch.expectProp, `hitTestFloorplan should click yard prop ${ch.expectProp}`);
+
+    // Verify SVG honors showYard toggle cleanly
+    const svgWithYard = CityGen.ui.floorplan.generateFloorplanSVG(fp, fp.defaultFloorIndex, { showYard: true });
+    const svgInteriorOnly = CityGen.ui.floorplan.generateFloorplanSVG(fp, fp.defaultFloorIndex, { showYard: false });
+    assert.ok(svgWithYard.includes('id="parcel-yard"'), 'SVG with showYard=true must include parcel-yard group');
+    assert.ok(svgWithYard.includes('HIGH GUILD STREET'), 'SVG with showYard=true must label street frontage');
+    assert.strictEqual(svgInteriorOnly.includes('id="parcel-yard"'), false, 'SVG with showYard=false must omit parcel-yard');
+  }
+  console.log('  [PARCEL-YARD] Verified function-specific yards, exterior prop hit-testing & toggleable SVG export');
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);
