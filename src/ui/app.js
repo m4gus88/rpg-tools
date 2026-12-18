@@ -105,7 +105,19 @@
     const selfTestBtn = document.getElementById('self-test-btn');
     const selfTestOut = document.getElementById('self-test-output');
 
+    const searchInput = document.getElementById('search-input');
+    const searchClearBtn = document.getElementById('search-clear-btn');
+    const filterCategorySelect = document.getElementById('filter-category-select');
+    const filterDistrictSelect = document.getElementById('filter-district-select');
+    const searchStatusBar = document.getElementById('search-status-bar');
+    const searchMatchCount = document.getElementById('search-match-count');
+    const modeDimBtn = document.getElementById('mode-dim-btn');
+    const modeHideBtn = document.getElementById('mode-hide-btn');
+    const searchFitBtn = document.getElementById('search-fit-btn');
+
     let currentState = null;
+    let currentSearch = null;
+    let hideNonMatches = false;
 
     // Populate eras
     const eras = CityGen.listEras();
@@ -153,15 +165,101 @@
       }
     });
 
+    function syncFilterDropdowns() {
+      const era = CityGen.getEra(eraSelect.value);
+      const prevCat = filterCategorySelect.value || 'all';
+      const cats = [{ id: 'all', label: 'All Categories' }];
+      if (era && Array.isArray(era.categories)) {
+        era.categories.forEach((c) => cats.push({ id: c.id, label: c.label }));
+      }
+      cats.push({ id: 'residential', label: 'Residential Homes' });
+      filterCategorySelect.innerHTML = cats
+        .map((c) => `<option value="${c.id}">${c.label}</option>`)
+        .join('');
+      if (cats.some((c) => c.id === prevCat)) {
+        filterCategorySelect.value = prevCat;
+      }
+
+      const districts = (currentState && currentState.layout && currentState.layout.districts) || [];
+      filterDistrictSelect.innerHTML =
+        '<option value="all">All Districts</option>' +
+        districts.map((d) => `<option value="${d.id}">${d.name}</option>`).join('');
+      filterDistrictSelect.value = 'all';
+    }
+
+    function navigateById(type, id) {
+      if (!currentState) return;
+      if (type === 'building') {
+        const b = currentState.buildingData.buildings.find((x) => x.id === id);
+        if (b) openSelection('building', b, true);
+      } else if (type === 'district') {
+        const d = currentState.layout.districts.find((x) => x.id === id);
+        if (d) openSelection('district', d, true);
+      } else if (type === 'landmark') {
+        const lm = currentState.layout.landmarks.find((x) => x.id === id);
+        if (lm) openSelection('landmark', lm, true);
+      } else if (type === 'gate') {
+        const g = currentState.layout.fortifications.gates.find((x) => x.id === id);
+        if (g) openSelection('gate', g, true);
+      } else if (type === 'street') {
+        const r = currentState.layout.roads.find((x) => x.id === id);
+        if (r) openSelection('road', r, true);
+      } else if (type === 'geo') {
+        const g = (currentState.geoLabels || []).find((x) => x.id === id);
+        if (g) {
+          viewport.selectAndFocus('geo', { x: g.x, y: g.y });
+        }
+      }
+    }
+
+    function applySearchFilter(showResultsInInspector) {
+      if (!currentState) return;
+      const result = CityGen.sim.searchCity(currentState, {
+        query: searchInput.value,
+        category: filterCategorySelect.value,
+        districtId: filterDistrictSelect.value,
+        hideNonMatches
+      });
+      currentSearch = result;
+      viewport.setFilterState(result);
+
+      searchClearBtn.hidden = !result.isActive;
+      searchStatusBar.hidden = !result.isActive;
+      if (result.isActive) {
+        const label = result.totalMatches === 1 ? '1 match' : `${result.totalMatches.toLocaleString('en-US')} matches`;
+        searchMatchCount.textContent = label;
+        if (showResultsInInspector !== false) {
+          CityGen.ui.renderSearchResults(inspectorContent, result, {
+            onNavigate: navigateById,
+            onClear: clearSearchFilter
+          });
+        }
+      } else if (showResultsInInspector !== false) {
+        showCityOverview();
+      }
+    }
+
+    function clearSearchFilter() {
+      searchInput.value = '';
+      filterCategorySelect.value = 'all';
+      filterDistrictSelect.value = 'all';
+      applySearchFilter(true);
+    }
+
     function openSelection(type, item, shouldFocus) {
       if (!currentState) return;
       if (!item) {
-        showCityOverview();
+        if (currentSearch && currentSearch.isActive) {
+          applySearchFilter(true);
+        } else {
+          showCityOverview();
+        }
         return;
       }
       if (shouldFocus) {
         viewport.selectAndFocus(type, item);
       }
+      const hasActiveSearch = Boolean(currentSearch && currentSearch.isActive);
       CityGen.ui.renderSelectionInspector(
         inspectorContent,
         inspectorSubtitle,
@@ -173,7 +271,15 @@
         currentState.region,
         currentState.buildingData,
         {
-          onBack: showCityOverview,
+          backLabel: hasActiveSearch ? '← Back to Search Results' : '← Back to City Overview',
+          onBack: () => {
+            viewport.clearSelection();
+            if (currentSearch && currentSearch.isActive) {
+              applySearchFilter(true);
+            } else {
+              showCityOverview();
+            }
+          },
           onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
         }
       );
@@ -191,8 +297,15 @@
         currentState.layout,
         currentState.buildingData,
         {
-          onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
-        }
+          onNavigate: (navType, navItem) => {
+            if (navType === 'geo') {
+              viewport.selectAndFocus('geo', navItem);
+            } else {
+              openSelection(navType, navItem, true);
+            }
+          }
+        },
+        currentState.geoLabels
       );
     }
 
@@ -280,11 +393,46 @@
         layout
       });
 
-      currentState = { manifest, region, terrain, layout, buildingData };
+      const geoLabels = CityGen.sim.generateGeographyLabels(terrain, manifest);
+
+      currentState = { manifest, region, terrain, layout, buildingData, geoLabels };
       CityGen.currentState = currentState;
       viewport.setScene(currentState);
+      syncFilterDropdowns();
       showCityOverview();
+      // Re-apply active text/category filter across the freshly generated city if any
+      if (searchInput.value.trim() || filterCategorySelect.value !== 'all') {
+        applySearchFilter(true);
+      } else {
+        currentSearch = null;
+        viewport.setFilterState(null);
+        searchClearBtn.hidden = true;
+        searchStatusBar.hidden = true;
+      }
     }
+
+    // Wire Search & Filter bar events
+    searchInput.addEventListener('input', () => applySearchFilter(true));
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') clearSearchFilter();
+    });
+    filterCategorySelect.addEventListener('change', () => applySearchFilter(true));
+    filterDistrictSelect.addEventListener('change', () => applySearchFilter(true));
+    searchClearBtn.addEventListener('click', clearSearchFilter);
+    searchFitBtn.addEventListener('click', () => viewport.fitMatches());
+
+    modeDimBtn.addEventListener('click', () => {
+      hideNonMatches = false;
+      modeDimBtn.classList.add('is-active');
+      modeHideBtn.classList.remove('is-active');
+      applySearchFilter(false);
+    });
+    modeHideBtn.addEventListener('click', () => {
+      hideNonMatches = true;
+      modeHideBtn.classList.add('is-active');
+      modeDimBtn.classList.remove('is-active');
+      applySearchFilter(false);
+    });
 
     popSlider.value = String(popToSlider(popInput.value));
     popSlider.addEventListener('input', () => {

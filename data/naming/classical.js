@@ -39,6 +39,18 @@
       fishmonger: 'Piscarii (Fishmongers)',
       oil_wine_press: 'Vinarii (Vintners)',
       merchant_house: 'Negotiatores (Merchants)'
+    },
+    geo: {
+      river: ['Flumen Aurelius', 'Flumen Tiberis', 'Flumen Arnus', 'Flumen Rubico', 'Flumen Volturnus', 'Flumen Aufidus'],
+      seashore: ['Mare Internum', 'Sinus Ostiensis', 'Mare Tyrrhenum', 'Sinus Baianus', 'Mare Hadriaticum'],
+      island: ['Mare Internum', 'Mare Tyrrhenum', 'Sinus Insulae'],
+      lake: ['Lacus Albanus', 'Lacus Trasimenus', 'Lacus Nemorensis', 'Lacus Bolsena', 'Lacus Fucinus'],
+      mountains: ['Montes Apennini', 'Montes Ferri', 'Montes Sabini', 'Montes Albani', 'Montes Aurunci'],
+      hills: ['Colles Tusculi', 'Colles Sabini', 'Colles Falerni', 'Colles Latini', 'Colles Etrusci'],
+      forest: ['Silva Ciminia', 'Silva Litana', 'Silva Sila', 'Silva Gallinaria', 'Lucus Feroniae'],
+      desert: ['Deserta Syrtis', 'Harenae Rubrae', 'Solitudo Austri', 'Campi Aridi'],
+      marsh: ['Paludes Pontinae', 'Palus Ostiensis', 'Paludes Laurentinae', 'Vada Volaterrana'],
+      plains: ['Ager Falernus', 'Campus Latinus', 'Campus Stellatis', 'Ager Campanus', 'Campus Aurelius']
     }
   });
 
@@ -75,6 +87,18 @@
       fishmonger: 'Ichthyopolai (Fishmongers)',
       oil_wine_press: 'Oinopolai (Vintners)',
       merchant_house: 'Emporoi (Merchants)'
+    },
+    geo: {
+      river: ['Potamos Alpheios', 'Potamos Maiandros', 'Potamos Eurotas', 'Potamos Strymon', 'Potamos Kephisos', 'Potamos Axios'],
+      seashore: ['Aigaion Pelagos', 'Thalassa Ionia', 'Kolpos Korinthios', 'Kolpos Thermaios', 'Thalassa Myrtoa'],
+      island: ['Aigaion Pelagos', 'Thalassa Kykladon', 'Kolpos Delios'],
+      lake: ['Limne Kopais', 'Limne Trichonis', 'Limne Boibeis', 'Limne Stymphalia', 'Limne Kastoria'],
+      mountains: ['Oros Parnassos', 'Oros Taygetos', 'Oros Pindos', 'Oros Pelion', 'Oros Olympos'],
+      hills: ['Lophoi Arkadias', 'Akrai Attikai', 'Lophoi Boiotias', 'Koryphai Ionias'],
+      forest: ['Alsos Artemidos', 'Drymos Nemeas', 'Hyle Arkadias', 'Alsos Dodonas'],
+      desert: ['Eremos Libyes', 'Ammos Kyrenes', 'Eremos Notia', 'Xera Pedia'],
+      marsh: ['Helos Lernes', 'Helos Kopaidon', 'Limnothalassa', 'Helos Marathonos'],
+      plains: ['Pedion Thessalias', 'Pedion Messenias', 'Pedion Eleusinos', 'Chora Ionias', 'Pedion Argolid']
     }
   });
 
@@ -111,6 +135,18 @@
       fishmonger: 'Fish Stalls',
       oil_wine_press: 'Orchard Presses',
       merchant_house: 'Silk & Spice Arcade'
+    },
+    geo: {
+      river: ['Rud-e Karun', 'Rud-e Tigra', 'Rud-e Oxus', 'Rud-e Kurush', 'Rud-e Zayandeh', 'Rud-e Aras'],
+      seashore: ['Darya-ye Pars', 'Khalij-e Hormoz', 'Darya-ye Makran', 'Darya-ye Mazandaran'],
+      island: ['Darya-ye Pars', 'Khalij-e Hormoz', 'Darya-ye Jonub'],
+      lake: ['Daryacheh Zareh', 'Daryacheh Urmia', 'Daryacheh Bakhtegan', 'Daryacheh Hamun'],
+      mountains: ['Kuh-e Zagros', 'Kuh-e Alborz', 'Kuh-e Alvand', 'Kuh-e Damavand', 'Kuh-e Bisotun'],
+      hills: ['Tapeh-ye Mithra', 'Tapeh-ye Susa', 'Tappeh-ha-ye Pars', 'Foothills of Ecbatana'],
+      forest: ['Cedar Woods of Spenta', 'Hyrcanian Woods', 'Oak Groves of Zagros', 'Cypress Forest of Anahita'],
+      desert: ['Dasht-e Kavir', 'Dasht-e Lut', 'Salt Wastes of Pars', 'Red Sands of Karman'],
+      marsh: ['Reed Marshes of Susiana', 'Hawr-e Tigra', 'Shatt Fens', 'Salt Marshes of Zareh'],
+      plains: ['Plain of Nisa', 'Dasht-e Marvdasht', 'Plain of Arbela', 'Steppe of Parthia', 'Meadows of Media']
     }
   });
 
@@ -147,6 +183,18 @@
       fishmonger: 'Net-Menders Quay',
       oil_wine_press: 'Date & Wine Row',
       merchant_house: 'Stewards Walk'
+    },
+    geo: {
+      river: ['Iteru (Great River)', 'Branch of Hapi', 'Pelusiac Channel', 'Canopic Nile', 'Canal of Sesostris'],
+      seashore: ['Wadj-Ur (Great Green Sea)', 'Bay of Canopus', 'Red Sea Gulf', 'Gulf of Berenike'],
+      island: ['Wadj-Ur (Great Green)', 'Delta Waters', 'Bay of Pharos'],
+      lake: ['Lake Moeris', 'Lake Mareotis', 'Birket Qarun', 'Sacred Pool of Amun', 'Lake Menzaleh'],
+      mountains: ['Gebel Qoseir', 'Red-Land Crags', 'Eastern Wadi Peaks', 'Gebel Barkal', 'Porphyry Range'],
+      hills: ['Limestone Escarpment', 'West-Bank Cliffs', 'Sandstone Bluffs', 'Ridges of Thebes'],
+      forest: ['Acacia Groves of Hathor', 'Sycamore Woods', 'Date-Palm Groves', 'Tamarisk Thickets'],
+      desert: ['Deshret (The Red Land)', 'Western Sands', 'Libyan Wastes', 'Eastern Wadi Desert'],
+      marsh: ['Papyrus Fens of Chemmis', 'Delta Reed Marshes', 'Floodplain Swamps', 'Sobek Marshes'],
+      plains: ['Kemet (Black Land)', 'Alluvial Flats', 'Faiyum Basin', 'Barley Floodplain']
     }
   });
 
@@ -183,6 +231,18 @@
       fishmonger: 'Weir & Net Path',
       oil_wine_press: 'Mead & Cask Lane',
       merchant_house: 'Amber & Tin Row'
+    },
+    geo: {
+      river: ['Afon Sequana', 'Afon Dubris', 'River Rhenos', 'River Liger', 'Afon Tamesis', 'River Rhodanos'],
+      seashore: ['Mor Glas (Green Sea)', 'Bay of Lugus', 'Mare Britannicum', 'Western Firth'],
+      island: ['Mor Glas', 'Firth of Nodens', 'Western Sea'],
+      lake: ['Llyn Camulos', 'Loch Belenos', 'Llyn Taranis', 'Loch Epona', 'Mirror Tarn'],
+      mountains: ['Slieve Taranis', 'Iron Crags', 'Cevenna Peaks', 'High Pennines', 'Boar-Back Ridge'],
+      hills: ['Green Tors', 'Dun Ridges', 'Barrow Downs', 'Chalk Uplands', 'Cairn Heights'],
+      forest: ['Coed Cernunnos', 'Hercynian Oakwood', 'Arduenna Forest', 'Great Birchwood', 'Sacred Ashwood'],
+      desert: ['Stony Barrens', 'Sun-Baked Heath', 'Dry Chalk Wastes', 'Wind-Scoured Moor'],
+      marsh: ['Mire of Nodens', 'Peat Fens', 'Alder Bog', 'Sunken Carr', 'Reed Fen'],
+      plains: ['Magos Belenos', 'Epona Pastures', 'Green Valley', 'Clover Meadowlands', 'High Downs']
     }
   });
 })(globalThis.CityGen = globalThis.CityGen || {});

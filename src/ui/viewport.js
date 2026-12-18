@@ -62,6 +62,9 @@
         buildings: true,
         walls: true,
         landmarks: true,
+        streetLabels: true,
+        gateLabels: true,
+        geoLabels: true,
         grid: false
       };
 
@@ -70,12 +73,14 @@
       this.terrain = null;
       this.layout = null;
       this.buildingData = null;
+      this.geoLabels = [];
 
       this._terrainCanvas = null;
       this._terrainCacheKey = '';
 
       this._hovered = null;
       this._selected = null;
+      this.filterState = null;
 
       this._isDragging = false;
       this._dragDistance = 0;
@@ -238,14 +243,78 @@
       this.render();
     }
 
+    setFilterState(filterState) {
+      this.filterState = filterState && filterState.isActive ? filterState : null;
+      this.render();
+    }
+
+    fitMatches() {
+      if (!this.filterState || !this.filterState.isActive) return;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+
+      const addPt = (x, y) => {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      };
+
+      for (const b of this.filterState.matchedBuildings) {
+        addPt(b.x - b.width, b.y - b.depth);
+        addPt(b.x + b.width, b.y + b.depth);
+      }
+      if (!Number.isFinite(minX)) {
+        for (const r of this.filterState.matchedStreets) {
+          for (const p of r.points) addPt(p.x, p.y);
+        }
+      }
+      if (!Number.isFinite(minX)) {
+        for (const d of this.filterState.matchedDistricts) {
+          for (const p of d.polygon) addPt(p.x, p.y);
+        }
+      }
+      if (!Number.isFinite(minX)) return;
+
+      this.camera.x = (minX + maxX) * 0.5;
+      this.camera.y = (minY + maxY) * 0.5;
+      const spanW = Math.max(90, (maxX - minX) * 1.35);
+      const spanH = Math.max(90, (maxY - minY) * 1.35);
+      const z = Math.min(this._width / spanW, this._height / spanH);
+      this.camera.zoom = CityGen.core.geom.clamp(z, this.camera.minZoom, Math.min(2.6, this.camera.maxZoom));
+      this.render();
+      this._updateHud();
+    }
+
     selectAndFocus(type, item) {
       this._selected = item ? { type, item } : null;
       if (item) {
-        const x = item.x !== undefined ? item.x : item.point ? item.point.x : item.centroid ? item.centroid.x : 0;
-        const y = item.y !== undefined ? item.y : item.point ? item.point.y : item.centroid ? item.centroid.y : 0;
+        let x = 0;
+        let y = 0;
+        if (item.x !== undefined) {
+          x = item.x;
+          y = item.y;
+        } else if (item.point) {
+          x = item.point.x;
+          y = item.point.y;
+        } else if (item.centroid) {
+          x = item.centroid.x;
+          y = item.centroid.y;
+        } else if (Array.isArray(item.points) && item.points.length > 0) {
+          const mid = item.points[Math.floor(item.points.length * 0.5)];
+          x = mid.x;
+          y = mid.y;
+        } else if (type === 'wall' && this.terrain) {
+          this.fitToSettlement();
+          this._selected = { type, item };
+          this.render();
+          return;
+        }
         this.camera.x = x;
         this.camera.y = y;
-        if (type === 'building' && this.camera.zoom < 1.35) {
+        if ((type === 'building' || type === 'gate') && this.camera.zoom < 1.35) {
           this.camera.zoom = 1.6;
         }
       }
@@ -253,14 +322,16 @@
       this._updateHud();
     }
 
-    setScene({ manifest, region, terrain, layout, buildingData }) {
+    setScene({ manifest, region, terrain, layout, buildingData, geoLabels }) {
       this.manifest = manifest;
       this.region = region;
       this.terrain = terrain;
       this.layout = layout;
       this.buildingData = buildingData || null;
+      this.geoLabels = Array.isArray(geoLabels) ? geoLabels : [];
       this._hovered = null;
       this._selected = null;
+      this.filterState = null;
       this._updateHoverReadout();
 
       this._bakeTerrainIfNeeded();
@@ -288,7 +359,27 @@
       if (!this.layout) return null;
       const G = CityGen.core.geom;
 
-      // 1. Individual Buildings FIRST (so temples/barracks perched atop the Acropolis/Capitolium are clickable!)
+      // 1. Gates (compact high-priority targets on fortification walls)
+      if (this.layers.walls && this.layout.fortifications.wallType !== 'none') {
+        const gateR = Math.max(11, 14 / this.camera.zoom);
+        for (const gate of this.layout.fortifications.gates) {
+          if (G.dist(worldPt, gate.point) <= gateR) {
+            return { type: 'gate', item: gate };
+          }
+        }
+      }
+
+      // 2. Bridges
+      if (this.layers.roads) {
+        const brR = Math.max(15, 14 / this.camera.zoom);
+        for (const br of this.layout.bridges) {
+          if (G.dist(worldPt, br.center) <= brR) {
+            return { type: 'bridge', item: br };
+          }
+        }
+      }
+
+      // 3. Individual Buildings (O(1) SpatialHash lookup!)
       if (this.layers.buildings && this.buildingData && this.buildingData.index) {
         const candidates = this.buildingData.index.queryBounds({
           minX: worldPt.x - 24,
@@ -300,6 +391,14 @@
         let closestDist = Infinity;
         for (let i = 0; i < candidates.length; i++) {
           const b = candidates[i];
+          if (
+            this.filterState &&
+            this.filterState.isActive &&
+            this.filterState.hideNonMatches &&
+            !this.filterState.matchedBuildingIds.has(b.id)
+          ) {
+            continue;
+          }
           const dx = worldPt.x - b.x;
           const dy = worldPt.y - b.y;
           const cos = Math.cos(-b.angle);
@@ -324,27 +423,48 @@
         }
       }
 
-      // 2. Gates
-      if (this.layers.walls) {
-        const gateR = Math.max(12, 14 / this.camera.zoom);
-        for (const gate of this.layout.fortifications.gates) {
-          if (G.dist(worldPt, gate.point) <= gateR) {
-            return { type: 'gate', item: gate };
+      // 4. Fortification Wall perimeter (main wall or outer proteichisma wall)
+      if (this.layers.walls && this.layout.fortifications.wallPolygon.length >= 3) {
+        const wallTol = Math.max(6, 9 / this.camera.zoom);
+        const polys = [this.layout.fortifications.wallPolygon];
+        if (this.layout.fortifications.outerWallPolygon) {
+          polys.push(this.layout.fortifications.outerWallPolygon);
+        }
+        for (const poly of polys) {
+          for (let i = 0; i < poly.length; i++) {
+            const a = poly[i];
+            const b = poly[(i + 1) % poly.length];
+            if (G.pointToSegmentDist(worldPt, a, b) <= wallTol) {
+              return {
+                type: 'wall',
+                item: Object.assign({ id: 'city-wall' }, this.layout.fortifications)
+              };
+            }
           }
         }
       }
 
-      // 3. Bridges
-      if (this.layers.roads) {
-        const brR = Math.max(16, 15 / this.camera.zoom);
-        for (const br of this.layout.bridges) {
-          if (G.dist(worldPt, br.center) <= brR) {
-            return { type: 'bridge', item: br };
+      // 5. Roads / Streets
+      if (this.layers.roads && this.layout.roads.length > 0) {
+        const roadTol = Math.max(5.5, 8 / this.camera.zoom);
+        let bestRoad = null;
+        let bestRoadDist = roadTol;
+        for (let i = 0; i < this.layout.roads.length; i++) {
+          const r = this.layout.roads[i];
+          for (let s = 0; s < r.points.length - 1; s++) {
+            const d = G.pointToSegmentDist(worldPt, r.points[s], r.points[s + 1]);
+            if (d < bestRoadDist) {
+              bestRoadDist = d;
+              bestRoad = r;
+            }
           }
+        }
+        if (bestRoad) {
+          return { type: 'road', item: bestRoad };
         }
       }
 
-      // 4. Landmarks (open Forum plaza, Citadel terrace, Harbor piers, Necropolis)
+      // 6. Landmarks (open Forum plaza, Citadel terrace, Harbor piers, Necropolis)
       if (this.layers.landmarks) {
         for (const lm of this.layout.landmarks) {
           const hitR = Math.max(lm.radius, 18 / this.camera.zoom);
@@ -354,7 +474,7 @@
         }
       }
 
-      // 5. Districts
+      // 7. Districts
       if (this.layers.districts) {
         for (const dist of this.layout.districts) {
           if (G.pointInPolygon(worldPt, dist.polygon)) {
@@ -377,12 +497,20 @@
       el.hidden = false;
       if (type === 'building') {
         el.textContent = `${item.name} · ${item.typeName} · ${item.streetName}`;
+      } else if (type === 'road') {
+        const surf = item.details ? item.details.surface : item.tier;
+        el.textContent = `${item.name || 'Unnamed Street'} · ${surf}`;
+      } else if (type === 'wall') {
+        const kind = item.wallDetails ? item.wallDetails.kind : 'City Wall';
+        const perim = this.manifest && this.manifest.fortifications.wallPerimeterMeters;
+        el.textContent = perim ? `${kind} · ${perim.toLocaleString('en-US')} m` : kind;
       } else if (type === 'district') {
         el.textContent = `${item.name} (${item.areaHa} ha)`;
       } else if (type === 'landmark') {
         el.textContent = `${item.name} · ${item.subtitle || 'Landmark'}`;
       } else if (type === 'gate') {
-        el.textContent = `${item.name} · Fortification Gate`;
+        const st = item.details ? item.details.structure : 'Fortification Gate';
+        el.textContent = `${item.name} · ${st}`;
       } else if (type === 'bridge') {
         el.textContent = `${item.name} · River Crossing`;
       }
@@ -726,6 +854,50 @@
         ctx.stroke();
       }
 
+      // 2.5 Highlight Streets matching active search query
+      if (this.filterState && this.filterState.isActive && this.filterState.matchedStreetIds.size > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(234, 88, 12, 0.32)';
+        ctx.lineWidth = Math.max(10, 14 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
+        ctx.beginPath();
+        for (const r of this.layout.roads) {
+          if (!this.filterState.matchedStreetIds.has(r.id)) continue;
+          r.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ea580c';
+        ctx.lineWidth = Math.max(3.5, 4.5 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2.6 Highlight Hovered or Selected Road
+      const activeRoadIds = new Set();
+      if (this._hovered && this._hovered.type === 'road') activeRoadIds.add(this._hovered.item.id);
+      if (this._selected && this._selected.type === 'road') activeRoadIds.add(this._selected.item.id);
+      if (activeRoadIds.size > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const r of this.layout.roads) {
+          if (!activeRoadIds.has(r.id)) continue;
+          const isSel = this._selected && this._selected.type === 'road' && this._selected.item.id === r.id;
+          ctx.beginPath();
+          r.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.strokeStyle = isSel ? 'rgba(194, 65, 12, 0.38)' : 'rgba(234, 88, 12, 0.28)';
+          ctx.lineWidth = Math.max(10, 13 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
+          ctx.stroke();
+
+          ctx.strokeStyle = isSel ? '#c2410c' : '#ea580c';
+          ctx.lineWidth = Math.max(3.5, 4.5 / Math.sqrt(Math.max(0.3, this.camera.zoom)));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // 3. Stone Bridges over River
       for (const br of this.layout.bridges) {
         const isSel = this._selected && this._selected.type === 'bridge' && this._selected.item.id === br.id;
@@ -759,45 +931,196 @@
         ctx.fillStyle = '#475569';
         ctx.fillText(txt, pt.x, pt.y);
       }
+    }
 
-      // 5. Zoom-aware internal Street Name Labels (appear cleanly when zoomed in)
-      if (this.camera.zoom >= 0.78) {
-        const fs = Math.max(6.5, Math.min(9.5, 9.5 / this.camera.zoom));
-        ctx.font = `600 ${fs}px ${fontFamily}`;
+    _drawGeographyLabelsWorld(ctx) {
+      if (!this.layers.geoLabels || !this.geoLabels || this.geoLabels.length === 0) return;
+      const fontFamily = getComputedStyle(document.body).fontFamily;
+
+      const styles = {
+        water: { color: '#1d5f83', halo: 'rgba(235, 245, 250, 0.88)', weight: '600 italic', size: 12.5 },
+        relief: { color: '#57534e', halo: 'rgba(248, 246, 240, 0.88)', weight: '700 italic', size: 12 },
+        forest: { color: '#3f6212', halo: 'rgba(244, 247, 238, 0.88)', weight: '600 italic', size: 11.5 },
+        marsh: { color: '#0f766e', halo: 'rgba(240, 248, 246, 0.88)', weight: '600 italic', size: 11 },
+        desert: { color: '#92400e', halo: 'rgba(248, 242, 228, 0.88)', weight: '600 italic', size: 12 },
+        plains: { color: '#64748b', halo: 'rgba(248, 247, 242, 0.88)', weight: '600 italic', size: 11.5 }
+      };
+
+      for (const gl of this.geoLabels) {
+        const st = styles[gl.style] || styles.plains;
+        const fs = Math.max(9.5, Math.min(18, st.size / this.camera.zoom));
+
+        ctx.save();
+        ctx.translate(gl.x, gl.y);
+        if (gl.angle) ctx.rotate(gl.angle);
+        ctx.font = `${st.weight} ${fs}px ${fontFamily}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const drawnCenters = [];
 
-        for (const road of this.layout.roads) {
-          if (!road.name || road.tier === 'highway' || road.tier === 'lane') continue;
-          if (road.points.length < 2) continue;
-          const midIdx = Math.floor((road.points.length - 1) * 0.5);
-          const a = road.points[midIdx];
-          const b = road.points[Math.min(road.points.length - 1, midIdx + 1)];
-          if (CityGen.core.geom.dist(a, b) < 18) continue;
+        const text = gl.style === 'relief' || gl.feature === 'seashore' || gl.feature === 'island'
+          ? gl.name.toUpperCase()
+          : gl.name;
 
-          const mx = (a.x + b.x) * 0.5;
-          const my = (a.y + b.y) * 0.5;
-          // Prevent overlapping street labels
-          if (drawnCenters.some((c) => Math.hypot(c.x - mx, c.y - my) < 62 / this.camera.zoom)) {
-            continue;
+        ctx.lineWidth = 3.5 / this.camera.zoom;
+        ctx.strokeStyle = st.halo;
+        ctx.strokeText(text, 0, 0);
+        ctx.fillStyle = st.color;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    _drawStreetLabelsWorld(ctx) {
+      if (!this.layout || !this.layers.roads || !this.layers.streetLabels) return;
+      const fontFamily = getComputedStyle(document.body).fontFamily;
+      const filterActive = Boolean(this.filterState && this.filterState.isActive && this.filterState.matchedStreetIds.size > 0);
+
+      // Show arterial streets at all normal zooms; reveal secondary streets as user zooms in
+      const showSecondary = this.camera.zoom >= 0.62;
+      const fs = Math.max(6.5, Math.min(10.5, 9.5 / this.camera.zoom));
+      ctx.font = `600 ${fs}px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const drawnCenters = [];
+      const minSpacing = 72 / this.camera.zoom;
+
+      const sortedRoads = this.layout.roads
+        .filter((r) => r.name && r.tier !== 'highway' && r.tier !== 'lane' && r.points.length >= 2)
+        .sort((a, b) => {
+          const aMatch = filterActive && this.filterState.matchedStreetIds.has(a.id) ? 0 : 1;
+          const bMatch = filterActive && this.filterState.matchedStreetIds.has(b.id) ? 0 : 1;
+          if (aMatch !== bMatch) return aMatch - bMatch;
+          if (a.tier === 'arterial' && b.tier !== 'arterial') return -1;
+          if (b.tier === 'arterial' && a.tier !== 'arterial') return 1;
+          return 0;
+        });
+
+      for (const road of sortedRoads) {
+        const isMatched = filterActive && this.filterState.matchedStreetIds.has(road.id);
+        if (!isMatched && road.tier === 'secondary' && !showSecondary) continue;
+
+        let bestIdx = Math.floor((road.points.length - 1) * 0.5);
+        let bestLen = 0;
+        for (let i = 0; i < road.points.length - 1; i++) {
+          const l = CityGen.core.geom.dist(road.points[i], road.points[i + 1]);
+          if (l > bestLen) {
+            bestLen = l;
+            bestIdx = i;
           }
-          drawnCenters.push({ x: mx, y: my });
+        }
+        if (bestLen < 16) continue;
 
-          let ang = Math.atan2(b.y - a.y, b.x - a.x);
-          if (ang > Math.PI * 0.5 || ang < -Math.PI * 0.5) ang += Math.PI;
+        const a = road.points[bestIdx];
+        const b = road.points[bestIdx + 1];
+        const mx = (a.x + b.x) * 0.5;
+        const my = (a.y + b.y) * 0.5;
 
-          ctx.save();
-          ctx.translate(mx, my);
-          ctx.rotate(ang);
-          ctx.lineWidth = 2.6 / this.camera.zoom;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-          ctx.strokeText(road.name, 0, -4 / this.camera.zoom);
-          ctx.fillStyle = '#475569';
-          ctx.fillText(road.name, 0, -4 / this.camera.zoom);
-          ctx.restore();
+        if (!isMatched && drawnCenters.some((c) => Math.hypot(c.x - mx, c.y - my) < minSpacing)) {
+          continue;
+        }
+        drawnCenters.push({ x: mx, y: my });
+
+        let ang = Math.atan2(b.y - a.y, b.x - a.x);
+        if (ang > Math.PI * 0.5 || ang < -Math.PI * 0.5) ang += Math.PI;
+
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang);
+        ctx.lineWidth = 3 / this.camera.zoom;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.strokeText(road.name, 0, -5 / this.camera.zoom);
+        ctx.fillStyle = isMatched ? '#c2410c' : road.tier === 'arterial' ? '#334155' : '#64748b';
+        ctx.fillText(road.name, 0, -5 / this.camera.zoom);
+        ctx.restore();
+      }
+    }
+
+    _drawGateLabelsWorld(ctx) {
+      if (!this.layout || !this.layers.walls || !this.layers.gateLabels) return;
+      const gates = this.layout.fortifications.gates;
+      if (!gates || gates.length === 0 || this.layout.fortifications.wallType === 'none') return;
+
+      const G = CityGen.core.geom;
+      const civic = this.terrain ? this.terrain.anchors.civicCenter : { x: 0, y: 0 };
+      const fontFamily = getComputedStyle(document.body).fontFamily;
+      const fs = Math.max(7, Math.min(10.5, 9.5 / this.camera.zoom));
+
+      ctx.save();
+      ctx.font = `700 ${fs}px ${fontFamily}`;
+      ctx.textBaseline = 'middle';
+
+      for (const g of gates) {
+        const outDir = G.normalize(G.sub(g.point, civic));
+        const offset = Math.max(14, 16 / this.camera.zoom);
+        const lx = g.point.x + outDir.x * offset;
+        const ly = g.point.y + outDir.y * offset;
+
+        ctx.textAlign = outDir.x > 0.28 ? 'left' : outDir.x < -0.28 ? 'right' : 'center';
+        ctx.lineWidth = 3.2 / this.camera.zoom;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeText(g.name, lx, ly);
+        ctx.fillStyle = '#9a3412';
+        ctx.fillText(g.name, lx, ly);
+      }
+      ctx.restore();
+    }
+
+    _drawSingleBuilding(ctx, b, fillStyle, strokeStyle, lineWidth, drawHalo) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      if (drawHalo) {
+        const pad = Math.max(3.5, 6 / this.camera.zoom);
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.25)';
+        ctx.beginPath();
+        if (b.shape === 'round') {
+          ctx.arc(0, 0, b.width * 0.5 + pad, 0, Math.PI * 2);
+        } else if (b.shape === 'oval') {
+          ctx.ellipse(0, 0, b.width * 0.5 + pad, b.depth * 0.5 + pad, 0, 0, Math.PI * 2);
+        } else {
+          ctx.rect(-(b.width * 0.5 + pad), -(b.depth * 0.5 + pad), b.width + pad * 2, b.depth + pad * 2);
+        }
+        ctx.fill();
+      }
+
+      ctx.fillStyle = fillStyle;
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+
+      if (b.shape === 'round') {
+        const r = b.width * 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (b.shape === 'oval') {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, b.width * 0.5, b.depth * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(0, 0, b.width * 0.28, b.depth * 0.28, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#f3f1e8';
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const hw = b.width * 0.5;
+        const hd = b.depth * 0.5;
+        ctx.beginPath();
+        ctx.rect(-hw, -hd, b.width, b.depth);
+        ctx.fill();
+        ctx.stroke();
+
+        if (b.shape === 'courtyard' && this.camera.zoom >= 0.42) {
+          ctx.fillStyle = '#f5f3ec';
+          ctx.fillRect(-hw * 0.44, -hd * 0.42, b.width * 0.44, b.depth * 0.42);
+          ctx.strokeRect(-hw * 0.44, -hd * 0.42, b.width * 0.44, b.depth * 0.42);
         }
       }
+
+      ctx.restore();
     }
 
     _drawBuildingsWorld(ctx) {
@@ -808,7 +1131,6 @@
       const hoveredId = this._hovered && this._hovered.type === 'building' ? this._hovered.item.id : null;
       const selectedId = this._selected && this._selected.type === 'building' ? this._selected.item.id : null;
 
-      // Compute visible world bounds for fast frustum culling
       const halfW = (this._width * 0.5) / this.camera.zoom + 45;
       const halfH = (this._height * 0.5) / this.camera.zoom + 45;
       const minX = this.camera.x - halfW;
@@ -817,57 +1139,64 @@
       const maxY = this.camera.y + halfH;
 
       const baseLineW = Math.max(0.6, Math.min(1.4, 1.0 / this.camera.zoom));
+      const filterActive = Boolean(this.filterState && this.filterState.isActive);
+      const hideOthers = Boolean(filterActive && this.filterState.hideNonMatches);
+      const matchedIds = filterActive ? this.filterState.matchedBuildingIds : null;
 
+      const highlighted = [];
+
+      // Pass 1: Normal buildings (or dimmed non-matches when a search filter is active)
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
         if (b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
 
+        if (filterActive) {
+          if (matchedIds.has(b.id)) {
+            highlighted.push(b);
+            continue;
+          }
+          if (hideOthers) continue;
+
+          // Greyed-out muted silhouette so city context stays legible while matches pop
+          this._drawSingleBuilding(
+            ctx,
+            b,
+            'rgba(195, 200, 206, 0.36)',
+            'rgba(148, 163, 184, 0.42)',
+            baseLineW * 0.85,
+            false
+          );
+          continue;
+        }
+
         const palette = BUILDING_COLORS[b.category] || BUILDING_COLORS.residential;
         const isSel = b.id === selectedId;
         const isHov = b.id === hoveredId;
+        this._drawSingleBuilding(
+          ctx,
+          b,
+          isSel ? '#f97316' : isHov ? '#fb923c' : palette.fill,
+          isSel || isHov ? '#7c2d12' : palette.stroke,
+          isSel ? baseLineW * 2.4 : isHov ? baseLineW * 1.8 : baseLineW,
+          false
+        );
+      }
 
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(b.angle);
-
-        ctx.fillStyle = isSel ? '#f97316' : isHov ? '#fb923c' : palette.fill;
-        ctx.strokeStyle = isSel || isHov ? '#7c2d12' : palette.stroke;
-        ctx.lineWidth = isSel ? baseLineW * 2.4 : isHov ? baseLineW * 1.8 : baseLineW;
-
-        if (b.shape === 'round') {
-          const r = b.width * 0.5;
-          ctx.beginPath();
-          ctx.arc(0, 0, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (b.shape === 'oval') {
-          ctx.beginPath();
-          ctx.ellipse(0, 0, b.width * 0.5, b.depth * 0.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          // Open arena / stage center
-          ctx.beginPath();
-          ctx.ellipse(0, 0, b.width * 0.28, b.depth * 0.28, 0, 0, Math.PI * 2);
-          ctx.fillStyle = '#f3f1e8';
-          ctx.fill();
-          ctx.stroke();
-        } else {
-          const hw = b.width * 0.5;
-          const hd = b.depth * 0.5;
-          ctx.beginPath();
-          ctx.rect(-hw, -hd, b.width, b.depth);
-          ctx.fill();
-          ctx.stroke();
-
-          // Open-air peristyle courtyard cutout for Domus / Baths / Caravanserai / Civic Halls
-          if (b.shape === 'courtyard' && this.camera.zoom >= 0.42) {
-            ctx.fillStyle = '#f5f3ec';
-            ctx.fillRect(-hw * 0.44, -hd * 0.42, b.width * 0.44, b.depth * 0.42);
-            ctx.strokeRect(-hw * 0.44, -hd * 0.42, b.width * 0.44, b.depth * 0.42);
-          }
+      // Pass 2: Matching buildings drawn ON TOP with vivid contrast + glow halo
+      if (filterActive && highlighted.length > 0) {
+        for (let i = 0; i < highlighted.length; i++) {
+          const b = highlighted[i];
+          const isSel = b.id === selectedId;
+          const isHov = b.id === hoveredId;
+          this._drawSingleBuilding(
+            ctx,
+            b,
+            isSel ? '#c2410c' : isHov ? '#fb923c' : '#ea580c',
+            isSel ? '#431407' : '#7c2d12',
+            isSel ? baseLineW * 2.6 : baseLineW * 1.8,
+            true
+          );
         }
-
-        ctx.restore();
       }
     }
 
@@ -878,6 +1207,8 @@
       if (!poly || poly.length < 3) return;
 
       const isCeltic = this.layout.meta.cultureId === 'celtic';
+      const wallSelected = this._selected && this._selected.type === 'wall';
+      const wallHovered = this._hovered && this._hovered.type === 'wall';
 
       ctx.save();
       ctx.lineJoin = 'round';
@@ -887,8 +1218,8 @@
         ctx.beginPath();
         f.outerWallPolygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.closePath();
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = 2.2 / this.camera.zoom;
+        ctx.strokeStyle = wallSelected || wallHovered ? '#ea580c' : '#64748b';
+        ctx.lineWidth = (wallSelected ? 3.2 : 2.2) / this.camera.zoom;
         ctx.stroke();
       }
 
@@ -897,15 +1228,21 @@
       poly.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.closePath();
 
+      if (wallSelected || wallHovered) {
+        ctx.strokeStyle = wallSelected ? 'rgba(194, 65, 12, 0.35)' : 'rgba(234, 88, 12, 0.25)';
+        ctx.lineWidth = 10 / this.camera.zoom;
+        ctx.stroke();
+      }
+
       if (f.wallType === 'none') {
-        ctx.strokeStyle = 'rgba(100, 116, 139, 0.65)';
-        ctx.lineWidth = 1.6 / this.camera.zoom;
+        ctx.strokeStyle = wallSelected || wallHovered ? '#c2410c' : 'rgba(100, 116, 139, 0.65)';
+        ctx.lineWidth = (wallSelected || wallHovered ? 2.4 : 1.6) / this.camera.zoom;
         ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (f.wallType === 'palisade') {
-        ctx.strokeStyle = '#92400e';
-        ctx.lineWidth = 3.2 / this.camera.zoom;
+        ctx.strokeStyle = wallSelected || wallHovered ? '#ea580c' : '#92400e';
+        ctx.lineWidth = (wallSelected ? 4.4 : 3.2) / this.camera.zoom;
         ctx.stroke();
       } else {
         // Drop shadow for crisp architectural wall depth
@@ -913,7 +1250,7 @@
         ctx.lineWidth = 6.5 / this.camera.zoom;
         ctx.stroke();
 
-        ctx.strokeStyle = isCeltic ? '#78350f' : '#1e293b';
+        ctx.strokeStyle = wallSelected ? '#c2410c' : wallHovered ? '#ea580c' : isCeltic ? '#78350f' : '#1e293b';
         ctx.lineWidth = (f.wallType === 'double_wall_citadel' ? 4.4 : 3.6) / this.camera.zoom;
         ctx.stroke();
       }
@@ -921,7 +1258,7 @@
       // Watchtowers
       if (f.wallType !== 'none' && f.towers.length > 0) {
         const ts = Math.max(4.5, 5.5 / this.camera.zoom);
-        ctx.fillStyle = isCeltic ? '#78350f' : '#1e293b';
+        ctx.fillStyle = wallSelected || wallHovered ? '#c2410c' : isCeltic ? '#78350f' : '#1e293b';
         for (const t of f.towers) {
           ctx.fillRect(t.x - ts * 0.5, t.y - ts * 0.5, ts, ts);
         }
@@ -932,7 +1269,14 @@
         const gs = Math.max(7, 8.5 / this.camera.zoom);
         for (const g of f.gates) {
           const isSel = this._selected && this._selected.type === 'gate' && this._selected.item.id === g.id;
-          ctx.fillStyle = isSel ? '#b45309' : '#9a3412';
+          const isHov = this._hovered && this._hovered.type === 'gate' && this._hovered.item.id === g.id;
+          if (isSel || isHov) {
+            ctx.beginPath();
+            ctx.arc(g.point.x, g.point.y, gs * 1.15, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(234, 88, 12, 0.30)';
+            ctx.fill();
+          }
+          ctx.fillStyle = isSel ? '#c2410c' : isHov ? '#f97316' : '#9a3412';
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.6 / this.camera.zoom;
           ctx.beginPath();
@@ -1092,11 +1436,14 @@
       ctx.translate(-this.camera.x, -this.camera.y);
 
       this._drawTerrainWorld(ctx);
+      this._drawGeographyLabelsWorld(ctx);
       this._drawDistrictsWorld(ctx);
       this._drawRoadsWorld(ctx);
       this._drawLandmarkGroundsWorld(ctx);
       this._drawBuildingsWorld(ctx);
       this._drawWallsWorld(ctx);
+      this._drawStreetLabelsWorld(ctx);
+      this._drawGateLabelsWorld(ctx);
       this._drawLandmarkLabelsWorld(ctx);
 
       ctx.restore();

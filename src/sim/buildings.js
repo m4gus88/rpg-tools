@@ -177,6 +177,57 @@
   }
 
   /**
+   * Ensure a building footprint respects a clean defensive intervallum clearance
+   * from curtain walls, outer proteichisma walls, and gatehouses.
+   */
+  function isClearOfWalls(x, y, radius, layout) {
+    const f = layout.fortifications;
+    if (!f || f.wallType === 'none') return true;
+    const G = CityGen.core.geom;
+    const pt = { x, y };
+    const margin = f.wallType === 'palisade' ? 4.5 : 5.5;
+    const minWallDist = radius + margin;
+
+    const poly = f.wallPolygon;
+    if (poly && poly.length >= 3) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        if (G.pointToSegmentDist(pt, a, b) < minWallDist) {
+          return false;
+        }
+      }
+    }
+
+    // Double-walled cities: keep clear of outer wall AND the killing-zone corridor between walls
+    const outer = f.outerWallPolygon;
+    if (outer && outer.length >= 3) {
+      for (let i = 0; i < outer.length; i++) {
+        const a = outer[i];
+        const b = outer[(i + 1) % outer.length];
+        if (G.pointToSegmentDist(pt, a, b) < minWallDist) {
+          return false;
+        }
+      }
+      if (poly && poly.length >= 3 && G.pointInPolygon(pt, outer) && !G.pointInPolygon(pt, poly)) {
+        return false;
+      }
+    }
+
+    // Keep clear of gatehouse plazas
+    if (f.gates) {
+      const minGateDist = radius + 9;
+      for (let i = 0; i < f.gates.length; i++) {
+        if (G.dist(pt, f.gates[i].point) < minGateDist) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * Generate candidate building lots along road frontages + subtle inner-block infill.
    */
   function generateCandidateLots(layout, terrain, manifest, roadHash, rng) {
@@ -231,6 +282,7 @@
       }
 
       if (!inCitadelPrecinct && !isClearOfRoads(x, y, 4.2, roadHash)) return;
+      if (!isClearOfWalls(x, y, 4.5, layout)) return;
 
       const dist = findDistrict({ x, y });
       const insideWall = hasWalls ? G.pointInPolygon({ x, y }, wallPoly) : true;
@@ -489,6 +541,9 @@
         return null;
       }
       if (!lot.inCitadelPrecinct && !isClearOfRoads(lot.x, lot.y, Math.min(spec.width, spec.depth) * 0.42, roadHash)) {
+        return null;
+      }
+      if (!isClearOfWalls(lot.x, lot.y, boundRadius, layout)) {
         return null;
       }
       if (!isClearOfPlaced(lot.x, lot.y, boundRadius, placedHash)) {

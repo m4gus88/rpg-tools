@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0, Phase 1, Phase 1.5, Phase 2, and Phase 3 Complete (Ready for **Phase 4 — Population, Households & Social Graph**)
+- **Active Phase:** Phase 0–3.5 Complete (Ready for **Phase 4 — Population, Households & Social Graph**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 20 automated tests (40,000-pop metropolis full Phase 0–3 generation runs in ~237 ms with 1,150 clickable buildings); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 24 automated tests (including segment-sampled road-water/bridge verification and road/wall/gate detail checks); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:**
@@ -26,7 +26,13 @@
   - `data/naming/classical.js` & `src/sim/naming.js` — Cultural naming corpora for all 5 Classical cultures (`roman`, `greek`, `persian`, `egyptian`, `celtic`): settlement names, contextual street names (derived from dominant trades, nearby gates, harbor/river, citadel, or district), pantheon-aware temples/shrines, evocative inns/caravanserais, and family/workshop names.
   - `src/sim/buildings.js` — Road-frontage + infill parcel generation with `SpatialHash` collision & road clearance, spatial-affinity specialized building placement (docks by harbor, tanneries/fullers near river, inns/guards by gates, civic halls around Forum/Agora/Bazaar, extramural sites outside walls), residential fill (*Domus* courtyards, *Insulae*, cottages, Celtic roundhouses), and `SpatialHash` hit-testing index.
   - `src/ui/viewport.js` & `src/ui/inspector.js` — Color-coded architectural building footprint rendering (`rect`, `courtyard`, `round`, `oval`), zoom-aware rotated street labels, `Buildings` layer toggle, bottom-center live hover pill, full **Building Inspector View**, and clickable drill-down navigation between City Overview ↔ Districts ↔ Buildings (with pan/zoom focus).
-  - `tests/verify.js` — 20 automated tests covering Phase 0–3 determinism, dry-land & spatial invariants, cultural shapes/naming, `SpatialHash` lookup, and full-pipeline performance.
+  - `tests/verify.js` — 21 automated tests covering Phase 0–3.5 determinism, dry-land & landmark clearance invariants, Citadel hilltop placement, cultural shapes/naming, global search/filter (including Phase 4 people hook), and full-pipeline performance.
+- **Phase 3.5 — Global Search, Filter & Map Highlighting (Pulled Forward from Phase 5):**
+  - `src/sim/search.js` — Headless multi-word search & filter engine across Buildings (name, type, classical name, category, street address, district, zone), Streets, Districts, Landmarks, Gates, and Phase 4 People hooks (highlighting both home and workplace buildings).
+  - `src/ui/viewport.js` — Vivid terracotta highlight halos for matching buildings, amber highlighting for matching streets, 1-click **Dim** (grey out non-matches) vs. **Only** (hide non-matches) toggle, and **Fit** to frame matches.
+  - `index.html`, `styles/main.css`, `src/ui/inspector.js`, `src/ui/app.js` — Sticky Search & Filter bar above the Inspector with Category & District dropdowns, live match count, grouped clickable results, and `← Back to Search Results` navigation.
+  - **Map Labels & Named Geography:** Added cultural geography naming tables (`data/naming/classical.js` + `generateGeographyLabels` in `src/sim/naming.js`) naming active rivers, seas, lakes, mountains, hills, forests, deserts, marshes, and plains across all 5 cultures, plus toggleable **Streets**, **Gates**, and **Geo** label layers on the Canvas, a clickable Surrounding Geography list in the Inspector, and search support.
+  - **Clickable Roads, Walls & Gates:** Added grounded structural details in `src/sim/layout.js` (road surface paved/dirt, width, length, drainage, traffic; wall material, height, thickness, ditch/parapet, palisade vs. ashlar vs. *Murus Gallicus* vs. mudbrick; gatehouse defenses & customs), full Canvas hover/click hit-testing & highlights, and linked Road/Wall/Gate Inspector views.
 
 ---
 

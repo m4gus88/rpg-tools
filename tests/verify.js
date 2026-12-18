@@ -22,11 +22,20 @@ require('../src/sim/terrain.js');
 require('../src/sim/layout.js');
 require('../src/sim/naming.js');
 require('../src/sim/buildings.js');
+require('../src/sim/search.js');
 
 const CityGen = globalThis.CityGen;
 const { createRNG, hashSeed } = CityGen.core;
 const G = CityGen.core.geom;
-const { generateDemographics, generateRegionalContext, generateTerrain, generateLayout, generateBuildings } = CityGen.sim;
+const {
+  generateDemographics,
+  generateRegionalContext,
+  generateTerrain,
+  generateLayout,
+  generateBuildings,
+  generateGeographyLabels,
+  searchCity
+} = CityGen.sim;
 
 let passed = 0;
 function test(name, fn) {
@@ -577,6 +586,220 @@ test('Cultural footprint shapes & names differ authentically across all 5 cultur
 
   console.log('\n=== Phase 3 Cultural Buildings & Naming Snapshot (Pop 5,000) ===');
   rows.forEach((r) => console.log(r));
+});
+
+console.log('\n=== Phase 3.5: Global Search & Filter ===');
+
+test('Search filters buildings by type, street address, category, district, and Phase 4 people hook', () => {
+  const seed = 'SEARCH-CITY-5K';
+  const features = ['hills', 'river', 'seashore'];
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 5000,
+    terrainFeatures: features,
+    role: 'port'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((5000 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
+  const scene = { manifest, region, terrain, layout, buildingData };
+
+  // 1. Inactive search returns empty non-active state
+  const empty = searchCity(scene, { query: '', category: 'all', districtId: 'all' });
+  assert.strictEqual(empty.isActive, false);
+
+  // 2. Search by building type ("bakery")
+  const bakeries = searchCity(scene, { query: 'bakery' });
+  assert.strictEqual(bakeries.isActive, true);
+  assert.ok(bakeries.matchedBuildings.length >= 1);
+  assert.ok(bakeries.matchedBuildings.every((b) => `${b.name} ${b.typeName} ${b.streetName}`.toLowerCase().includes('bakery') || b.streetName.toLowerCase().includes('baker')));
+
+  // 3. Search by exact street address
+  const sampleBld = buildingData.buildings[0];
+  const byStreet = searchCity(scene, { query: sampleBld.streetName });
+  assert.ok(byStreet.matchedBuildingIds.has(sampleBld.id), 'Searching street address should match building on that street');
+
+  // 4. Category + District combined filter
+  const firstDistrict = layout.districts[0];
+  const combo = searchCity(scene, { category: 'residential', districtId: firstDistrict.id });
+  assert.strictEqual(combo.isActive, true);
+  assert.ok(combo.matchedBuildings.every((b) => b.category === 'residential' && b.districtId === firstDistrict.id));
+
+  // 5. Phase 4 people hook highlights both home and workplace buildings
+  const bHome = buildingData.buildings[0];
+  const bWork = buildingData.buildings[1];
+  const sceneWithPeople = Object.assign({}, scene, {
+    populationData: {
+      people: [
+        {
+          id: 'npc-1',
+          name: 'Marcus Aurelius Faber',
+          occupation: 'Master Blacksmith',
+          homeBuildingId: bHome.id,
+          workplaceBuildingId: bWork.id,
+          districtId: bHome.districtId
+        }
+      ]
+    }
+  });
+  const npcRes = searchCity(sceneWithPeople, { query: 'Marcus Faber' });
+  assert.strictEqual(npcRes.matchedPeople.length, 1);
+  assert.ok(npcRes.matchedBuildingIds.has(bHome.id), 'Matching person should highlight home building');
+  assert.ok(npcRes.matchedBuildingIds.has(bWork.id), 'Matching person should highlight workplace building');
+});
+
+test('Geography labels name every active terrain feature culturally and integrate with search', () => {
+  const seed = 'GEO-ATLAS-7';
+  const features = ['mountains', 'hills', 'forest', 'river', 'seashore', 'lake', 'marsh'];
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'greek',
+    settlementAge: 'established',
+    targetPopulation: 6000,
+    terrainFeatures: features,
+    role: 'port'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((6000 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
+  const geo1 = generateGeographyLabels(terrain, manifest);
+  const geo2 = generateGeographyLabels(terrain, manifest);
+
+  assert.deepStrictEqual(geo1, geo2, 'Geography labels must be deterministic');
+  const namedFeatures = new Set(geo1.map((g) => g.feature));
+  assert.strictEqual(namedFeatures.has('river'), true, 'River should be named');
+  assert.strictEqual(namedFeatures.has('seashore'), true, 'Sea should be named');
+  assert.strictEqual(namedFeatures.has('mountains'), true, 'Mountains should be named');
+  assert.strictEqual(namedFeatures.has('forest'), true, 'Forest should be named');
+
+  // Verify searching by river name finds it cleanly
+  const riverLabel = geo1.find((g) => g.feature === 'river');
+  const scene = { manifest, region, terrain, layout, buildingData, geoLabels: geo1 };
+  const geoSearch = searchCity(scene, { query: riverLabel.name });
+  assert.ok(geoSearch.matchedGeo.some((g) => g.id === riverLabel.id), 'Search should find named geography features');
+
+  console.log(`  [GEO] Greek site named features: ${geo1.map((g) => `${g.feature}=${g.name}`).join(' | ')}`);
+});
+
+test('Zero road points wade into river or sea outside actual bridge decks', () => {
+  const testSeeds = ['AURELIA-142', 'CORINTH-88', 'PERSIS-303', 'THEBES-99', 'BIBRACTE-12'];
+  const cultures = ['roman', 'greek', 'persian', 'egyptian', 'celtic'];
+  const features = ['hills', 'river', 'seashore'];
+
+  for (let i = 0; i < testSeeds.length; i++) {
+    const seed = testSeeds[i];
+    const cultureId = cultures[i];
+    const manifest = generateDemographics({
+      seed,
+      eraId: 'classical',
+      cultureId,
+      settlementAge: 'established',
+      targetPopulation: 6000,
+      terrainFeatures: features,
+      role: 'auto'
+    });
+    const region = generateRegionalContext(manifest);
+    const terrain = generateTerrain({
+      seed,
+      terrainFeatures: features,
+      referenceRadiusMeters: Math.sqrt(((6000 / 155) * 10000) / Math.PI)
+    });
+    const layout = generateLayout({ manifest, terrain, region });
+
+    for (const road of layout.roads) {
+      for (let s = 0; s < road.points.length - 1; s++) {
+        const a = road.points[s];
+        const b = road.points[s + 1];
+        const steps = Math.max(2, Math.ceil(G.dist(a, b) / 8));
+        for (let k = 0; k <= steps; k++) {
+          const pt = G.lerpVec(a, b, k / steps);
+          const inRiver = terrain.isInRiver(pt.x, pt.y);
+          const inSea = terrain.sampleElevation(pt.x, pt.y) < 0.8;
+          if (inRiver || inSea) {
+            const onBridge = layout.bridges.some(
+              (br) => G.pointToSegmentDist(pt, br.a, br.b) <= Math.max(15, br.width * 0.95)
+            );
+            assert.ok(
+              onBridge,
+              `Road "${road.id}" (${road.tier}) in ${seed}/${cultureId} crossed water at (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) without a bridge`
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
+test('Roads, walls, and gates carry grounded architectural details across cultures & scales', () => {
+  const smallCeltic = generateDemographics({
+    seed: 'DETAIL-TEST',
+    eraId: 'classical',
+    cultureId: 'celtic',
+    settlementAge: 'young',
+    targetPopulation: 900,
+    terrainFeatures: ['hills', 'forest'],
+    role: 'trade_hub'
+  });
+  const tSmall = generateTerrain({ seed: 'DETAIL-TEST', terrainFeatures: ['hills', 'forest'], referenceRadiusMeters: 140 });
+  const lSmall = generateLayout({ manifest: smallCeltic, terrain: tSmall, region: generateRegionalContext(smallCeltic) });
+  assert.ok(lSmall.fortifications.wallDetails.kind.includes('Palisade'), '900-pop trade town should report Timber Palisade');
+  assert.ok(lSmall.roads.every((r) => r.details && r.details.surface && r.details.widthMeters > 0));
+  assert.strictEqual(lSmall.roads[0].details.isPaved, false, 'Celtic roads should be unpaved/dirt/gravel');
+
+  const bigRoman = generateDemographics({
+    seed: 'DETAIL-TEST',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'ancient',
+    targetPopulation: 12000,
+    terrainFeatures: ['hills', 'river'],
+    role: 'capital'
+  });
+  const tBig = generateTerrain({ seed: 'DETAIL-TEST', terrainFeatures: ['hills', 'river'], referenceRadiusMeters: 500 });
+  const lBig = generateLayout({ manifest: bigRoman, terrain: tBig, region: generateRegionalContext(bigRoman) });
+  assert.ok(lBig.fortifications.wallDetails.kind.includes('Ashlar'), 'Large Roman city should report Ashlar Stone walls');
+  assert.ok(lBig.fortifications.wallDetails.heightMeters >= 6, 'Stone wall should have realistic height');
+  assert.ok(lBig.roads.some((r) => r.details.isPaved), 'Large Roman city should have paved flagstone/cobble roads');
+  assert.ok(lBig.fortifications.gates.every((g) => g.details && g.details.structure && g.details.doors));
+
+  // Verify zero buildings intersect fortification walls, outer walls, or gatehouses
+  const bBig = generateBuildings({ manifest: bigRoman, terrain: tBig, layout: lBig });
+  const wallPoly = lBig.fortifications.wallPolygon;
+  const outerPoly = lBig.fortifications.outerWallPolygon;
+  for (const b of bBig.buildings) {
+    for (let i = 0; i < wallPoly.length; i++) {
+      const d = G.pointToSegmentDist(b, wallPoly[i], wallPoly[(i + 1) % wallPoly.length]);
+      assert.ok(d >= b.boundRadius + 4, `Building ${b.id} intersects curtain wall (${d.toFixed(1)}m < ${b.boundRadius + 4}m)`);
+    }
+    if (outerPoly) {
+      for (let i = 0; i < outerPoly.length; i++) {
+        const d = G.pointToSegmentDist(b, outerPoly[i], outerPoly[(i + 1) % outerPoly.length]);
+        assert.ok(d >= b.boundRadius + 4, `Building ${b.id} intersects outer wall`);
+      }
+      assert.strictEqual(
+        G.pointInPolygon(b, outerPoly) && !G.pointInPolygon(b, wallPoly),
+        false,
+        `Building ${b.id} sits inside double-wall corridor`
+      );
+    }
+    for (const g of lBig.fortifications.gates) {
+      assert.ok(G.dist(b, g.point) >= b.boundRadius + 8, `Building ${b.id} blocks gate ${g.name}`);
+    }
+  }
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

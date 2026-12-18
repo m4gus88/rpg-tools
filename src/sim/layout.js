@@ -84,20 +84,48 @@
   }
 
   /**
+   * Check whether a point is strictly dry and clear of both sea/lake and the river channel + bank buffer.
+   */
+  function isStrictlyDry(pt, terrain, bankMargin) {
+    if (terrain.sampleElevation(pt.x, pt.y) < 1.1) return false;
+    if (terrain.river) {
+      const rInfo = terrain.distToRiver(pt.x, pt.y);
+      const halfClear = rInfo.width * 0.56 + (bankMargin || 4);
+      if (rInfo.dist < halfClear) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Check whether a point lies on or immediately adjacent to any existing bridge deck.
+   */
+  function isOnAnyBridge(pt, bridges) {
+    const G = CityGen.core.geom;
+    for (let i = 0; i < bridges.length; i++) {
+      const br = bridges[i];
+      if (G.pointToSegmentDist(pt, br.a, br.b) <= Math.max(12, br.width * 0.85)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Clip a line segment [a, b] against polygon containment & dry land, returning 0+ dry sub-polylines.
    */
-  function clipSegmentToDryPolygon(a, b, polygon, terrain, allowBridges, stepMeters) {
+  function clipSegmentToDryPolygon(a, b, polygon, terrain, allowBridges, stepMeters, bridges) {
     const G = CityGen.core.geom;
     const totalLen = G.dist(a, b);
     if (totalLen < 4) return [];
-    const steps = Math.max(4, Math.ceil(totalLen / (stepMeters || 14)));
+    const steps = Math.max(6, Math.ceil(totalLen / (stepMeters || 6)));
     const chunks = [];
     let current = [];
 
     for (let i = 0; i <= steps; i++) {
       const p = G.lerpVec(a, b, i / steps);
       const inside = !polygon || G.pointInPolygon(p, polygon);
-      const dry = terrain.sampleElevation(p.x, p.y) >= 0.8 && (allowBridges || !terrain.isInRiver(p.x, p.y));
+      const onBridge = allowBridges && bridges && isOnAnyBridge(p, bridges);
+      const dry = onBridge || isStrictlyDry(p, terrain, 3);
       if (inside && dry) {
         current.push(p);
       } else {
@@ -107,6 +135,99 @@
     }
     if (current.length >= 2) chunks.push(current);
     return chunks;
+  }
+
+  /**
+   * Remove redundant collinear intermediate points created during fine-step water clipping,
+   * keeping crisp long straight segments and exact curves for road rendering & lot sampling.
+   */
+  function simplifyPolyline(pts, minSegmentLen, angleTol) {
+    if (!pts || pts.length <= 2) return pts;
+    const G = CityGen.core.geom;
+    const minLen = minSegmentLen || 22;
+    const cosTol = Math.cos(angleTol || 0.08);
+    const out = [pts[0]];
+
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = out[out.length - 1];
+      const curr = pts[i];
+      const next = pts[i + 1];
+      const dPrev = G.dist(prev, curr);
+      if (dPrev < 5) continue;
+
+      const v1 = G.normalize(G.sub(curr, prev));
+      const v2 = G.normalize(G.sub(next, curr));
+      const straight = G.dot(v1, v2) >= cosTol;
+      if (!straight || dPrev >= minLen) {
+        out.push(curr);
+      }
+    }
+    const last = pts[pts.length - 1];
+    if (G.dist(out[out.length - 1], last) >= 2) {
+      out.push(last);
+    }
+    return out;
+  }
+
+  /**
+   * Sanitize any polyline (e.g. curved lanes, rings, organic tracks) against river & sea,
+   * splitting it cleanly at water edges unless passing over a bridge deck.
+   */
+  function sanitizePolylineAgainstWater(pts, terrain, bridges, allowBridges) {
+    if (!pts || pts.length < 2) return [];
+    const G = CityGen.core.geom;
+    const chunks = [];
+    let current = [];
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const segLen = G.dist(a, b);
+      const subSteps = Math.max(1, Math.ceil(segLen / 6));
+      for (let s = 0; s < subSteps; s++) {
+        const p = G.lerpVec(a, b, s / subSteps);
+        const ok = (allowBridges && isOnAnyBridge(p, bridges)) || isStrictlyDry(p, terrain, 2.5);
+        if (ok) {
+          current.push(p);
+        } else {
+          if (current.length >= 2) chunks.push(simplifyPolyline(current, 24, 0.08));
+          current = [];
+        }
+      }
+    }
+    const last = pts[pts.length - 1];
+    if ((allowBridges && isOnAnyBridge(last, bridges)) || isStrictlyDry(last, terrain, 2.5)) {
+      current.push(last);
+    }
+    if (current.length >= 2) chunks.push(simplifyPolyline(current, 24, 0.08));
+    return chunks.filter((c) => c.length >= 2 && G.dist(c[0], c[c.length - 1]) >= 8);
+  }
+
+  /**
+   * Detect exact intersection(s) between a polyline and the terrain river centerline.
+   */
+  function findRiverCrossingsOnPolyline(pts, terrain) {
+    if (!terrain.river || !pts || pts.length < 2) return [];
+    const G = CityGen.core.geom;
+    const rPts = terrain.river.points;
+    const hits = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let k = 0; k < rPts.length - 1; k++) {
+        const hit = G.segmentIntersection(pts[i], pts[i + 1], rPts[k], rPts[k + 1]);
+        if (hit) {
+          const tangent = G.normalize(G.sub(rPts[k + 1], rPts[k]));
+          hits.push({
+            point: { x: hit.x, y: hit.y },
+            riverIdx: k,
+            roadSegIdx: i,
+            tangent,
+            normal: G.perp(tangent),
+            width: terrain.river.widths[k] || terrain.river.baseWidth
+          });
+        }
+      }
+    }
+    return hits;
   }
 
   /**
@@ -129,34 +250,42 @@
   }
 
   /**
-   * Trace a terrain-aware organic highway from startPt to endPt avoiding deep water & steep slopes.
+   * Trace a terrain-aware organic highway from startPt to endPt avoiding sea, lake,
+   * meandering river channels, and steep slopes.
    */
   function traceTerrainRoad(startPt, endPt, terrain, rng, wobbleScale) {
     const G = CityGen.core.geom;
     const totalDist = G.dist(startPt, endPt);
-    const segments = Math.max(6, Math.min(22, Math.round(totalDist / 48)));
+    const segments = Math.max(6, Math.min(26, Math.round(totalDist / 38)));
     const pts = [startPt];
     const dir = G.normalize(G.sub(endPt, startPt));
     const perp = G.perp(dir);
     const phase = rng.float(0, Math.PI * 2);
-    const wobble = (wobbleScale || 0.08) * totalDist;
+    const wobble = (wobbleScale || 0.06) * totalDist;
 
     for (let i = 1; i < segments; i++) {
       const t = i / segments;
       const base = G.lerpVec(startPt, endPt, t);
       const env = Math.sin(t * Math.PI);
       const offset = Math.sin(t * Math.PI * 2 + phase) * wobble * env;
-      let candidate = G.add(base, G.scale(perp, offset));
+      const candidate = G.add(base, G.scale(perp, offset));
 
-      // Search small lateral offsets for flatter & dry footing
+      // Search lateral offsets for dry, river-clear, low-slope footing
       let bestPt = candidate;
       let bestCost = Infinity;
-      for (let k = -3; k <= 3; k++) {
+      for (let k = -5; k <= 5; k++) {
         const probe = G.add(candidate, G.scale(perp, k * 14));
         const h = terrain.sampleElevation(probe.x, probe.y);
         const slope = terrain.sampleSlope(probe.x, probe.y);
-        const waterPenalty = h < 0.8 ? 500 - h * 40 : 0;
-        const cost = waterPenalty + slope * 120 + Math.abs(k) * 3.5;
+        let waterPenalty = h < 1.1 ? 1200 - h * 50 : 0;
+        if (terrain.river) {
+          const rInfo = terrain.distToRiver(probe.x, probe.y);
+          const safeDist = rInfo.width * 0.72 + 6;
+          if (rInfo.dist < safeDist) {
+            waterPenalty += 950 + (safeDist - rInfo.dist) * 25;
+          }
+        }
+        const cost = waterPenalty + slope * 110 + Math.abs(k) * 3.0;
         if (cost < bestCost) {
           bestCost = cost;
           bestPt = probe;
@@ -237,6 +366,203 @@
     // Pull every vertex onto dry land (hugging coastline / avoiding deep sea or lake)
     const dryPts = rawPts.map((pt) => pullToDryLand(pt, center, terrain, 1.4));
     return { polygon: dryPts, orientAngle };
+  }
+
+  /**
+   * Compute total polyline length in meters.
+   */
+  function polylineLength(pts) {
+    const G = CityGen.core.geom;
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      total += G.dist(pts[i], pts[i + 1]);
+    }
+    return Math.round(total);
+  }
+
+  /**
+   * Build historically grounded surface, width, drainage, and traffic specs for a road.
+   */
+  function describeRoad(tier, cultureId, population, ageId) {
+    const isSmall = population < 650;
+    const isLarge = population >= 4500;
+
+    const surfaceByCulture = {
+      roman: {
+        highway: isSmall ? 'Compacted Gravel & Stone Causeway' : 'Basalt Flagstone Paved (Via Strata)',
+        arterial: isSmall ? 'Gravel & Stone Slabs' : 'Dressed Basalt Flagstones',
+        secondary: isSmall ? 'Packed Dirt & Gravel' : 'Cobblestone Paved',
+        lane: isLarge ? 'Narrow Cobbles & Packed Earth' : 'Packed Dirt & Gravel'
+      },
+      greek: {
+        highway: isSmall ? 'Wheel-Rutted Limestone Track' : 'Dressed Stone & Packed Gravel',
+        arterial: isSmall ? 'Packed Stone & Earth' : 'Limestone Flagstone Paved',
+        secondary: isSmall ? 'Packed Earth & Gravel' : 'Fitted Fieldstone & Gravel',
+        lane: 'Stepped Earth & Cobbles'
+      },
+      persian: {
+        highway: isSmall ? 'Compacted Caravan Track' : 'Gravel & Stone Royal Road',
+        arterial: isSmall ? 'Packed Clay & Stone' : 'Brick & Stone Paved (Shaded Arcade)',
+        secondary: isSmall ? 'Hard-Packed Earth' : 'Fired Brick & Packed Clay',
+        lane: 'Narrow Shaded Clay Alley'
+      },
+      egyptian: {
+        highway: 'Packed Silt, Sand & Stone Causeway',
+        arterial: isSmall ? 'Compacted Mudbrick & Silt' : 'Limestone Processional Slabs',
+        secondary: 'Hard-Packed Mudbrick & Earth',
+        lane: 'Narrow Packed Earth & Sand'
+      },
+      celtic: {
+        highway: 'Timber-Corduroy & Compacted Gravel',
+        arterial: isLarge ? 'Gravel Metalled Track with Timber Kerbs' : 'Compacted Dirt & Gravel Track',
+        secondary: 'Packed Dirt & Wheel-Rutted Gravel',
+        lane: 'Winding Dirt & Turf Path'
+      }
+    };
+
+    const cultureTable = surfaceByCulture[cultureId] || surfaceByCulture.roman;
+    const surface = cultureTable[tier] || 'Packed Earth & Gravel';
+    const isPaved = /flagstone|cobble|slab|brick|paved/i.test(surface);
+
+    const widthMeters =
+      tier === 'highway' ? (isLarge ? 8.5 : 6.5)
+      : tier === 'arterial' ? (isLarge ? 9.5 : 7.0)
+      : tier === 'secondary' ? 4.5
+      : 2.8;
+
+    const condition =
+      ageId === 'young'
+        ? 'Freshly laid with crisp edges'
+        : ageId === 'ancient'
+          ? isPaved
+            ? 'Deeply wheel-rutted and patched over centuries'
+            : 'Deeply sunken and worn by generations of carts'
+          : 'Well-traveled and periodically repaired';
+
+    const drainage =
+      isPaved && isLarge && (cultureId === 'roman' || cultureId === 'greek' || cultureId === 'persian')
+        ? 'Crowned surface with stone curbs and storm drains'
+        : tier === 'highway' || tier === 'arterial'
+          ? 'Crowned camber with open roadside ditches'
+          : 'Unlined surface runoff (muddy in heavy rain)';
+
+    const traffic =
+      tier === 'highway'
+        ? 'Two-way ox-carts, merchant caravans, and mounted couriers'
+        : tier === 'arterial'
+          ? 'Busy two-way wagons, litters, and heavy foot traffic'
+          : tier === 'secondary'
+            ? 'Single cart width with pedestrian passing space'
+            : 'Foot traffic, pack mules, and handcarts only';
+
+    return {
+      surface,
+      isPaved,
+      widthMeters,
+      condition,
+      drainage,
+      traffic
+    };
+  }
+
+  /**
+   * Build grounded structural specifications for the city's fortification perimeter.
+   */
+  function describeFortificationWall(fort, cultureId, ageId) {
+    const wt = fort.wallType;
+    const condition =
+      ageId === 'young'
+        ? 'Newly raised; sharp stonework and sound timber'
+        : ageId === 'ancient'
+          ? 'Ancient lower courses topped with later repairs and buttresses'
+          : 'Solid, weathered, and actively maintained by civic masons';
+
+    if (wt === 'none') {
+      return {
+        kind: 'Unfortified Boundary (Pomerium)',
+        material: 'Boundary stones, low field walls, and open approaches',
+        heightMeters: 0,
+        thicknessMeters: 0,
+        hasDitch: false,
+        hasWalkway: false,
+        condition: 'Open settlement boundary with no defensive curtain wall'
+      };
+    }
+
+    if (wt === 'palisade') {
+      return {
+        kind: 'Timber Palisade & Earthen Rampart',
+        material: 'Sharpened oak/pine logs set atop an earthen bank behind a dry ditch (fossa)',
+        heightMeters: 3.4,
+        thicknessMeters: 1.5,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    const isDouble = wt === 'double_wall_citadel';
+    if (cultureId === 'celtic') {
+      return {
+        kind: isDouble ? 'Concentric Murus Gallicus Ramparts' : 'Murus Gallicus Timber-Laced Rampart',
+        material: 'Interlocking iron-spiked oak beams packed with earth/rubble and faced in drystone masonry',
+        heightMeters: isDouble ? 7.2 : 5.8,
+        thicknessMeters: 3.8,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    if (cultureId === 'persian' || cultureId === 'egyptian') {
+      return {
+        kind: isDouble ? 'Double Mudbrick & Stone Curtain Walls' : 'Battered Mudbrick & Stone Curtain Wall',
+        material: 'Massive sun-baked mudbrick core resting on stone foundations with crenellated parapet',
+        heightMeters: isDouble ? 9.5 : 7.4,
+        thicknessMeters: isDouble ? 4.4 : 3.4,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    return {
+      kind: isDouble ? 'Double Ashlar Stone Curtain Walls (Proteichisma)' : 'Ashlar Stone Curtain Wall',
+      material: 'Mortared rubble core faced in tightly fitted dressed limestone/granite ashlar blocks',
+      heightMeters: isDouble ? 9.0 : 6.8,
+      thicknessMeters: isDouble ? 3.4 : 2.5,
+      hasDitch: true,
+      hasWalkway: true,
+      condition
+    };
+  }
+
+  /**
+   * Build grounded details for a fortification gatehouse.
+   */
+  function describeGatehouse(fort, cultureId, population) {
+    if (fort.wallType === 'palisade') {
+      return {
+        structure: 'Fortified Timber Gatehouse & Ditch Causeway',
+        doors: 'Heavy iron-strapped double oak gates with wooden bar',
+        customs: population >= 800 ? 'Watch booth collecting local market tolls' : 'Simple timber watch post',
+        hours: 'Open dawn to dusk; barred and watched after nightfall'
+      };
+    }
+    if (cultureId === 'celtic') {
+      return {
+        structure: 'Inward-Turned Pincer Gate (Zangentor) & Timber Bridge',
+        doors: 'Massive timber gate leaves beneath an overhead fighting gallery',
+        customs: 'Tribal gate wardens levying cattle and metal tariffs',
+        hours: 'Guarded continuously; narrowed to foot passage at dusk'
+      };
+    }
+    return {
+      structure: population >= 6000 ? 'Twin-Towered Vaulted Stone Gatehouse' : 'Vaulted Stone Gatehouse with Flanking Towers',
+      doors: population >= 4000 ? 'Bronze-sheathed oak doors with iron portcullis & inner courtyard' : 'Iron-bound double oak doors with murder-holes above',
+      customs: population >= 1500 ? 'Dedicated customs table (portorium), guardroom, and magistrate seal check' : 'Watch guardroom inspecting incoming carts',
+      hours: 'Open dawn to dusk; sealed after curfew except by magistrate pass'
+    };
   }
 
   /**
@@ -386,16 +712,95 @@
     const roads = [];
     let roadCounter = 0;
 
-    function addRoad(points, tier, label) {
+    function addRoad(points, tier, label, allowBridges) {
       if (!points || points.length < 2) return;
-      roads.push({
-        id: `road-${roadCounter++}`,
-        tier,
-        label: label || '',
-        points,
-        originEra: eraId,
-        status: 'active'
-      });
+      const cleanChunks = sanitizePolylineAgainstWater(points, terrain, bridges, Boolean(allowBridges));
+      const baseDetails = describeRoad(tier, cultureId, manifest.summary.population, manifest.meta.settlementAge);
+      for (let i = 0; i < cleanChunks.length; i++) {
+        roads.push({
+          id: `road-${roadCounter++}`,
+          tier,
+          label: i === 0 ? label || '' : '',
+          points: cleanChunks[i],
+          details: Object.assign({ lengthMeters: polylineLength(cleanChunks[i]) }, baseDetails),
+          originEra: eraId,
+          status: 'active'
+        });
+      }
+    }
+
+    /**
+     * Route a road between startPt and endPt so that any river crossing passes cleanly
+     * perpendicular across a real stone bridge deck (reusing a nearby bridge or constructing one).
+     */
+    function routeRoadWithBridges(startPt, endPt, wobbleScale) {
+      const direct = traceTerrainRoad(startPt, endPt, terrain, rng, wobbleScale);
+      const crossings = findRiverCrossingsOnPolyline(direct, terrain);
+      if (crossings.length === 0) {
+        return { points: direct, usedBridge: null };
+      }
+
+      // Check if an existing bridge is reasonably close to the first crossing
+      const firstHit = crossings[0];
+      let chosenBridge = null;
+      let bestDist = Infinity;
+      for (const br of bridges) {
+        const d = G.dist(br.center, firstHit.point);
+        if (d < Math.max(180, urbanRadius * 0.9) && d < bestDist) {
+          bestDist = d;
+          chosenBridge = br;
+        }
+      }
+
+      // If crossing is far out on a regional highway, build a proper stone bridge right at the crossing!
+      if (!chosenBridge) {
+        const halfSpan = firstHit.width * 0.72;
+        chosenBridge = {
+          id: `bridge-${bridges.length}`,
+          name: 'Highway Stone Bridge',
+          center: firstHit.point,
+          a: G.add(firstHit.point, G.scale(firstHit.normal, -halfSpan)),
+          b: G.add(firstHit.point, G.scale(firstHit.normal, halfSpan)),
+          width: Math.max(8, Math.min(15, firstHit.width * 0.34)),
+          originEra: eraId,
+          status: 'active'
+        };
+        bridges.push(chosenBridge);
+      }
+
+      // Approach the bridge cleanly from each dry abutment (a vs b)
+      const bridgeAxis = G.normalize(G.sub(chosenBridge.b, chosenBridge.a));
+      const padA = G.add(chosenBridge.a, G.scale(bridgeAxis, -10));
+      const padB = G.add(chosenBridge.b, G.scale(bridgeAxis, 10));
+      const startToA = G.dist(startPt, padA) + G.dist(endPt, padB);
+      const startToB = G.dist(startPt, padB) + G.dist(endPt, padA);
+      const entryEnd = startToA <= startToB ? padA : padB;
+      const exitEnd = startToA <= startToB ? padB : padA;
+
+      const partA = traceTerrainRoad(startPt, entryEnd, terrain, rng, (wobbleScale || 0.05) * 0.7);
+      const partB = traceTerrainRoad(exitEnd, endPt, terrain, rng, (wobbleScale || 0.05) * 0.7);
+
+      // Ensure any secondary meander crossing along partA or partB also gets a clean bridge if needed
+      const combined = partA.concat([chosenBridge.center], partB);
+      const remainingHits = findRiverCrossingsOnPolyline(combined, terrain);
+      for (const h of remainingHits) {
+        const alreadyBridged = bridges.some((b) => G.dist(b.center, h.point) < b.width * 1.8 + 18);
+        if (!alreadyBridged && terrain.sampleElevation(h.point.x, h.point.y) >= 0.4) {
+          const hs = h.width * 0.72;
+          bridges.push({
+            id: `bridge-${bridges.length}`,
+            name: 'Stone Crossing Bridge',
+            center: h.point,
+            a: G.add(h.point, G.scale(h.normal, -hs)),
+            b: G.add(h.point, G.scale(h.normal, hs)),
+            width: Math.max(8, Math.min(14, h.width * 0.32)),
+            originEra: eraId,
+            status: 'active'
+          });
+        }
+      }
+
+      return { points: combined, usedBridge: chosenBridge };
     }
 
     const neighbors = (region && Array.isArray(region.neighbors)) ? region.neighbors : [];
@@ -429,16 +834,15 @@
       }
 
       // Land highway or river-bank trade road
-      // Find a dry map-edge entry near the neighbor's bearing
+      // Find a dry, river-clear map-edge entry near the neighbor's bearing
       let entryAngle = rad;
       let edgePt = { x: Math.cos(entryAngle) * mapEdgeR, y: Math.sin(entryAngle) * mapEdgeR };
-      if (terrain.sampleElevation(edgePt.x, edgePt.y) < 1.0) {
-        // Rotate slightly to find dry land entry
-        for (let step = 1; step <= 10; step++) {
+      if (!isStrictlyDry(edgePt, terrain, 12)) {
+        for (let step = 1; step <= 14; step++) {
           for (const sign of [1, -1]) {
-            const testAng = rad + sign * step * 0.16;
+            const testAng = rad + sign * step * 0.14;
             const testPt = { x: Math.cos(testAng) * mapEdgeR, y: Math.sin(testAng) * mapEdgeR };
-            if (terrain.sampleElevation(testPt.x, testPt.y) >= 1.5) {
+            if (isStrictlyDry(testPt, terrain, 12)) {
               entryAngle = testAng;
               edgePt = testPt;
               step = 99;
@@ -448,24 +852,10 @@
         }
       }
 
-      // If highway crosses the river, route via nearest bridge
-      let highwayPts;
-      let usedBridge = null;
-      if (bridges.length > 0 && terrain.river) {
-        // Check if edgePt and civic lie on opposite sides of the river
-        const br = bridges[0];
-        const sideCivic = G.dot(G.sub(civic, br.center), G.normalize(G.sub(br.b, br.a)));
-        const sideEdge = G.dot(G.sub(edgePt, br.center), G.normalize(G.sub(br.b, br.a)));
-        if (sideCivic * sideEdge < 0) {
-          usedBridge = br;
-          const partA = traceTerrainRoad(edgePt, br.center, terrain, rng, 0.06);
-          const partB = traceTerrainRoad(br.center, civic, terrain, rng, 0.04);
-          highwayPts = partA.concat(partB.slice(1));
-        }
-      }
-      if (!highwayPts) {
-        highwayPts = traceTerrainRoad(edgePt, civic, terrain, rng, 0.07);
-      }
+      // Route highway cleanly across bridges whenever it meets the meandering river
+      const routed = routeRoadWithBridges(edgePt, civic, 0.06);
+      const highwayPts = routed.points;
+      const usedBridge = routed.usedBridge;
 
       externalRoutes.push({
         id: `route-${nb.id}`,
@@ -474,7 +864,7 @@
         points: highwayPts,
         viaBridge: usedBridge ? usedBridge.id : null
       });
-      addRoad(highwayPts, 'highway', `Road to ${nb.name}`);
+      addRoad(highwayPts, 'highway', `Road to ${nb.name}`, true);
 
       // Detect exact intersection of highway with fortification wall to place Gatehouse
       if (fort.wallType !== 'none') {
@@ -492,6 +882,7 @@
                 point: { x: hit.x, y: hit.y },
                 tangent,
                 neighborName: nb.name,
+                details: describeGatehouse(fort, cultureId, manifest.summary.population),
                 originEra: eraId,
                 status: 'active'
               });
@@ -505,8 +896,9 @@
 
     // Add a Harbor Gate if harbor lies just outside the wall
     if (fort.wallType !== 'none' && harbor) {
-      const toHarbor = traceTerrainRoad(civic, harbor.point, terrain, rng, 0.03);
-      addRoad(toHarbor, 'arterial', 'Harbor Way');
+      const harborRouted = routeRoadWithBridges(civic, harbor.point, 0.03);
+      const toHarbor = harborRouted.points;
+      addRoad(toHarbor, 'arterial', 'Harbor Way', true);
       for (let i = 0; i < toHarbor.length - 1; i++) {
         let hitFound = false;
         for (let j = 0; j < wallPolygon.length; j++) {
@@ -522,6 +914,7 @@
                 point: { x: hit.x, y: hit.y },
                 tangent: G.normalize(G.sub(wB, wA)),
                 neighborName: null,
+                details: describeGatehouse(fort, cultureId, manifest.summary.population),
                 originEra: eraId,
                 status: 'active'
               });
@@ -654,7 +1047,7 @@
       }
 
       if (citadel) {
-        addRoad(traceTerrainRoad(civic, citadel, terrain, rng, 0.14), 'arterial', 'Sacred Way');
+        addRoad(routeRoadWithBridges(civic, citadel, 0.1).points, 'arterial', 'Sacred Way', true);
       }
     } else if (roadPattern === 'citadel_bazaar_radial') {
       // Persian: Covered Bazaar spine + concentric ring streets + radial neighborhood spokes
@@ -693,16 +1086,16 @@
         addRoad(traceTerrainRoad(civic, tip, terrain, rng, 0.08), s % 2 === 0 ? 'arterial' : 'secondary');
       }
       if (citadel) {
-        addRoad(traceTerrainRoad(civic, citadel, terrain, rng, 0.06), 'arterial', 'Royal Citadel Road');
+        addRoad(routeRoadWithBridges(civic, citadel, 0.05).points, 'arterial', 'Royal Citadel Road', true);
       }
     } else if (roadPattern === 'river_processional_axis') {
       // Egyptian: Broad Processional Way from Harbor/River to Temple Precinct + river-parallel avenues
       const reach = walledRadius * 1.12;
       if (harbor) {
-        addRoad(traceTerrainRoad(harbor.point, civic, terrain, rng, 0.02), 'arterial', 'Processional Way (Dromos)');
+        addRoad(routeRoadWithBridges(harbor.point, civic, 0.02).points, 'arterial', 'Processional Way (Dromos)', true);
       }
       if (citadel) {
-        addRoad(traceTerrainRoad(civic, citadel, terrain, rng, 0.03), 'arterial', 'Nomarch Avenue');
+        addRoad(routeRoadWithBridges(civic, citadel, 0.03).points, 'arterial', 'Nomarch Avenue', true);
       }
       const stepLong = G.clamp(walledRadius / 4.2, 34, 62);
       const stepCross = stepLong * 0.82;
@@ -771,13 +1164,13 @@
         addRoad(traceTerrainRoad(p1, p2, terrain, rng, 0.16), 'lane');
       }
       if (citadel) {
-        addRoad(traceTerrainRoad(civic, citadel, terrain, rng, 0.15), 'arterial', 'Dun Track');
+        addRoad(routeRoadWithBridges(civic, citadel, 0.12).points, 'arterial', 'Dun Track', true);
       }
     }
 
     // Ensure Citadel always connects cleanly if not already linked
     if (citadel && roadPattern === 'roman_castrum_grid') {
-      addRoad(traceTerrainRoad(civic, citadel, terrain, rng, 0.05), 'arterial', 'Via Sacra');
+      addRoad(routeRoadWithBridges(civic, citadel, 0.04).points, 'arterial', 'Via Sacra', true);
     }
 
     // 5. Coherent Urban Districts (Voronoi cells clipped to urban footprint)
@@ -1004,6 +1397,7 @@
         wallType: fort.wallType,
         wallPolygon,
         outerWallPolygon,
+        wallDetails: describeFortificationWall(fort, cultureId, manifest.meta.settlementAge),
         gates,
         towers
       },

@@ -106,6 +106,7 @@
     callbacks
   ) {
     const onBack = callbacks && callbacks.onBack;
+    const backLabel = (callbacks && callbacks.backLabel) || '← Back to City Overview';
     const onNavigate = callbacks && callbacks.onNavigate;
 
     if (!selection || !selection.item) {
@@ -137,7 +138,11 @@
           <div class="stat-list">
             <div class="stat-row">
               <span class="stat-key">Street Address</span>
-              <span class="stat-val">${escapeHtml(item.streetName)}</span>
+              <span class="stat-val">
+                ${item.streetId
+                  ? `<button type="button" class="inline-link-btn" data-nav-road="${escapeHtml(item.streetId)}">${escapeHtml(item.streetName)}</button>`
+                  : escapeHtml(item.streetName)}
+              </span>
             </div>
             <div class="stat-row">
               <span class="stat-key">District</span>
@@ -261,8 +266,99 @@
           </div>
         </section>
       `;
+    } else if (type === 'road') {
+      const d = item.details || {};
+      const roadTitle = item.name || 'Unnamed Street';
+      if (subtitleEl) subtitleEl.textContent = `${roadTitle} · ${item.tier}`;
+      const streetBuildings = buildingData
+        ? buildingData.buildings.filter((b) => b.streetId === item.id)
+        : [];
+      const bRows = streetBuildings.length
+        ? streetBuildings
+            .slice(0, 30)
+            .map(
+              (b) => `
+                <button type="button" class="link-row" data-nav-building="${escapeHtml(b.id)}">
+                  <span><strong>${escapeHtml(b.name)}</strong> <span style="color:#64748b">(${escapeHtml(b.typeName)})</span></span>
+                  <span class="mono" style="color:#64748b;font-size:11px">${escapeHtml(b.category)}</span>
+                </button>
+              `
+            )
+            .join('')
+        : '<p class="empty-state">No buildings directly fronting this stretch.</p>';
+
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(roadTitle)}</h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            <span class="tag tag-accent">${escapeHtml(item.tier)}</span>
+            <span class="tag">${d.isPaved ? 'Paved' : 'Unpaved / Dirt'}</span>
+            ${d.widthMeters ? `<span class="tag mono">${d.widthMeters} m wide</span>` : ''}
+            ${d.lengthMeters ? `<span class="tag mono">${fmt(d.lengthMeters)} m long</span>` : ''}
+          </div>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Surface</span><span class="stat-val">${escapeHtml(d.surface || 'Packed Earth')}</span></div>
+            <div class="stat-row"><span class="stat-key">Condition</span><span class="stat-val">${escapeHtml(d.condition || 'Maintained')}</span></div>
+            <div class="stat-row"><span class="stat-key">Drainage</span><span class="stat-val">${escapeHtml(d.drainage || 'Roadside runoff')}</span></div>
+            <div class="stat-row"><span class="stat-key">Typical Traffic</span><span class="stat-val">${escapeHtml(d.traffic || 'Local pedestrians & carts')}</span></div>
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
+          </div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Buildings Along This Street</span>
+            <span class="mono" style="font-weight:500">${fmt(streetBuildings.length)}</span>
+          </h3>
+          <div class="stat-list">${bRows}</div>
+        </section>
+      `;
+    } else if (type === 'wall') {
+      const wd = item.wallDetails || {};
+      const fort = manifest.fortifications;
+      if (subtitleEl) subtitleEl.textContent = `${wd.kind || fort.name} · Defenses`;
+
+      const gateLinks = item.gates && item.gates.length
+        ? item.gates
+            .map(
+              (g) => `
+                <button type="button" class="link-row" data-nav-gate="${escapeHtml(g.id)}">
+                  <span><strong>${escapeHtml(g.name)}</strong></span>
+                  <span class="mono" style="font-size:11px;color:#64748b">${g.neighborName ? `→ ${escapeHtml(g.neighborName)}` : 'Harbor'}</span>
+                </button>
+              `
+            )
+            .join('')
+        : '<p class="empty-state">No fortified gatehouses (unwalled settlement).</p>';
+
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(wd.kind || fort.name)}</h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            <span class="tag tag-accent">${escapeHtml(item.wallType.replace(/_/g, ' '))}</span>
+            ${fort.wallPerimeterMeters > 0 ? `<span class="tag mono">${fmt(fort.wallPerimeterMeters)} m perimeter</span>` : '<span class="tag">Unwalled</span>'}
+            ${wd.heightMeters > 0 ? `<span class="tag mono">${wd.heightMeters} m tall</span>` : ''}
+          </div>
+          <p class="section-desc">${escapeHtml(wd.material || fort.description)}</p>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Wall Height &amp; Thickness</span><span class="stat-val">${wd.heightMeters > 0 ? `${wd.heightMeters} m high · ${wd.thicknessMeters} m thick` : 'None'}</span></div>
+            <div class="stat-row"><span class="stat-key">Defensive Ditch &amp; Walkway</span><span class="stat-val">${wd.hasDitch ? 'Dry Ditch (Fossa) &amp; Parapet Walk' : 'None'}</span></div>
+            <div class="stat-row"><span class="stat-key">Outer Wall (Proteichisma)</span><span class="stat-val">${item.outerWallPolygon ? 'Yes (Double Circuit)' : 'No'}</span></div>
+            <div class="stat-row"><span class="stat-key">Watchtowers &amp; Gates</span><span class="stat-val">${fmt(item.towers ? item.towers.length : 0)} towers · ${fmt(item.gates ? item.gates.length : 0)} gates</span></div>
+            <div class="stat-row"><span class="stat-key">Condition</span><span class="stat-val">${escapeHtml(wd.condition || 'Maintained')}</span></div>
+            <div class="stat-row"><span class="stat-key">Watch &amp; Garrison Force</span><span class="stat-val">${fmt(manifest.security.watchCount)} watch · ${fmt(manifest.security.garrisonCount)} garrison</span></div>
+          </div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">Fortified Gates (Click to Focus)</h3>
+          <div class="stat-list">${gateLinks}</div>
+        </section>
+      `;
     } else if (type === 'gate') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · Fortification Gate`;
+      const gd = item.details || {};
+      const wd = layout && layout.fortifications && layout.fortifications.wallDetails;
       const linkedNeighbor =
         region && item.neighborName
           ? region.neighbors.find((n) => n.name === item.neighborName)
@@ -270,9 +366,17 @@
       bodyHtml = `
         <section class="section-card">
           <h3 class="section-title">${escapeHtml(item.name)}</h3>
-          <p class="section-desc">Fortified gateway piercing the ${escapeHtml(manifest.fortifications.name)}.</p>
+          <p class="section-desc"><strong>${escapeHtml(gd.structure || 'Fortified Gatehouse')}</strong></p>
           <div class="stat-list">
-            <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
+            <div class="stat-row"><span class="stat-key">Doors &amp; Defenses</span><span class="stat-val">${escapeHtml(gd.doors || 'Reinforced timber gates')}</span></div>
+            <div class="stat-row"><span class="stat-key">Watch &amp; Customs</span><span class="stat-val">${escapeHtml(gd.customs || 'Watch guardroom')}</span></div>
+            <div class="stat-row"><span class="stat-key">Curfew &amp; Access</span><span class="stat-val">${escapeHtml(gd.hours || 'Open dawn to dusk')}</span></div>
+            <div class="stat-row">
+              <span class="stat-key">Attached Wall</span>
+              <span class="stat-val">
+                <button type="button" class="inline-link-btn" data-nav-wall="city-wall">${escapeHtml((wd && wd.kind) || manifest.fortifications.name)}</button>
+              </span>
+            </div>
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
             ${linkedNeighbor ? `<div class="stat-row"><span class="stat-key">Highway Leads To</span><span class="stat-val">${escapeHtml(linkedNeighbor.name)} (${linkedNeighbor.distanceDays}d)</span></div>` : ''}
           </div>
@@ -295,7 +399,7 @@
 
     container.innerHTML = `
       <div>
-        <button type="button" id="inspector-back-btn" class="back-btn">← Back to City Overview</button>
+        <button type="button" id="inspector-back-btn" class="back-btn">${escapeHtml(backLabel)}</button>
       </div>
       ${bodyHtml}
     `;
@@ -320,10 +424,31 @@
           if (d) onNavigate('district', d);
         });
       });
+      container.querySelectorAll('[data-nav-road]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rid = btn.getAttribute('data-nav-road');
+          const r = layout && layout.roads.find((x) => x.id === rid);
+          if (r) onNavigate('road', r);
+        });
+      });
+      container.querySelectorAll('[data-nav-gate]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gid = btn.getAttribute('data-nav-gate');
+          const g = layout && layout.fortifications.gates.find((x) => x.id === gid);
+          if (g) onNavigate('gate', g);
+        });
+      });
+      container.querySelectorAll('[data-nav-wall]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (layout && layout.fortifications) {
+            onNavigate('wall', Object.assign({ id: 'city-wall' }, layout.fortifications));
+          }
+        });
+      });
     }
   }
 
-  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks) {
+  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks, geoLabels) {
     if (!manifest) {
       container.innerHTML = '<p class="empty-state">No settlement generated yet.</p>';
       return;
@@ -502,6 +627,27 @@
         `
         : '';
 
+    const geoHtml =
+      Array.isArray(geoLabels) && geoLabels.length > 0
+        ? `
+          <section class="section-card">
+            <h3 class="section-title">Surrounding Geography</h3>
+            <div class="stat-list">
+              ${geoLabels
+                .map(
+                  (gl) => `
+                  <button type="button" class="link-row" data-nav-geo="${escapeHtml(gl.id)}">
+                    <span><strong>${escapeHtml(gl.name)}</strong></span>
+                    <span class="mono" style="font-size:11px;color:#64748b">${escapeHtml(gl.feature)}</span>
+                  </button>
+                `
+                )
+                .join('')}
+            </div>
+          </section>
+        `
+        : '';
+
     const modifiersHtml = modifierLog.length
       ? `
         <section class="section-card">
@@ -559,6 +705,8 @@
       ${notesHtml}
 
       ${districtsHtml}
+
+      ${geoHtml}
 
       ${regionTradeHtml}
 
@@ -655,10 +803,198 @@
           if (d) onNavigate('district', d);
         });
       });
+      container.querySelectorAll('[data-nav-geo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gid = btn.getAttribute('data-nav-geo');
+          const g = Array.isArray(geoLabels) && geoLabels.find((x) => x.id === gid);
+          if (g) onNavigate('geo', g);
+        });
+      });
+    }
+  }
+
+  function renderSearchResults(container, searchResult, callbacks) {
+    const onNavigate = callbacks && callbacks.onNavigate;
+    const onClear = callbacks && callbacks.onClear;
+
+    if (!searchResult || !searchResult.isActive) return;
+
+    if (searchResult.totalMatches === 0) {
+      container.innerHTML = `
+        <section class="section-card">
+          <h3 class="section-title">No Matching Results</h3>
+          <p class="section-desc">Try searching by building type (e.g. <em>bakery</em>, <em>temple</em>, <em>inn</em>), street name, district, or clearing a filter.</p>
+          <button type="button" id="empty-clear-search-btn" class="btn btn-secondary btn-sm">Clear Search &amp; Filters</button>
+        </section>
+      `;
+      const btn = document.getElementById('empty-clear-search-btn');
+      if (btn && typeof onClear === 'function') btn.addEventListener('click', onClear);
+      return;
+    }
+
+    let html = '';
+
+    // 1. Matching Citizens / People (Phase 4 ready)
+    if (searchResult.matchedPeople.length > 0) {
+      const pRows = searchResult.matchedPeople
+        .slice(0, 40)
+        .map(
+          (p) => `
+          <button type="button" class="link-row" data-sr-type="person" data-sr-id="${escapeHtml(p.id)}">
+            <span>
+              <strong>${escapeHtml(p.name)}</strong>
+              <span class="result-sub">${escapeHtml(p.occupation || '')}${p.districtName ? ` · ${escapeHtml(p.districtName)}` : ''}</span>
+            </span>
+          </button>
+        `
+        )
+        .join('');
+      html += `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Citizens</span>
+            <span class="mono">${fmt(searchResult.matchedPeople.length)}</span>
+          </h3>
+          <div class="stat-list">${pRows}</div>
+        </section>
+      `;
+    }
+
+    // 2. Matching Buildings
+    if (searchResult.matchedBuildings.length > 0) {
+      const shown = searchResult.matchedBuildings.slice(0, 80);
+      const bRows = shown
+        .map(
+          (b) => `
+          <button type="button" class="link-row" data-sr-type="building" data-sr-id="${escapeHtml(b.id)}">
+            <span>
+              <strong>${escapeHtml(b.name)}</strong>
+              <span class="result-sub">${escapeHtml(b.typeName)} · ${escapeHtml(b.streetName)} · ${escapeHtml(b.districtName)}</span>
+            </span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">${escapeHtml(b.category)}</span>
+          </button>
+        `
+        )
+        .join('');
+      const capNote =
+        searchResult.matchedBuildings.length > shown.length
+          ? `<p class="section-desc" style="margin:6px 0 0">Showing first ${shown.length} of ${fmt(searchResult.matchedBuildings.length)} matching buildings (all highlighted on map).</p>`
+          : '';
+      html += `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Buildings (Click to Focus)</span>
+            <span class="mono">${fmt(searchResult.matchedBuildings.length)}</span>
+          </h3>
+          <div class="stat-list">${bRows}</div>
+          ${capNote}
+        </section>
+      `;
+    }
+
+    // 3. Matching Streets
+    if (searchResult.matchedStreets.length > 0) {
+      const sRows = searchResult.matchedStreets
+        .slice(0, 25)
+        .map(
+          (r) => `
+          <button type="button" class="link-row" data-sr-type="street" data-sr-id="${escapeHtml(r.id)}">
+            <span><strong>${escapeHtml(r.name)}</strong></span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">${escapeHtml(r.tier)}</span>
+          </button>
+        `
+        )
+        .join('');
+      html += `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Streets</span>
+            <span class="mono">${fmt(searchResult.matchedStreets.length)}</span>
+          </h3>
+          <div class="stat-list">${sRows}</div>
+        </section>
+      `;
+    }
+
+    // 4. Matching Districts, Landmarks & Gates
+    if (searchResult.matchedDistricts.length > 0) {
+      const dRows = searchResult.matchedDistricts
+        .map(
+          (d) => `
+          <button type="button" class="link-row" data-sr-type="district" data-sr-id="${escapeHtml(d.id)}">
+            <span><strong>${escapeHtml(d.name)}</strong> <span style="color:#64748b">(${escapeHtml(d.zone)})</span></span>
+            <span class="mono" style="font-size:10.5px">${d.areaHa} ha</span>
+          </button>
+        `
+        )
+        .join('');
+      html += `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Districts</span>
+            <span class="mono">${fmt(searchResult.matchedDistricts.length)}</span>
+          </h3>
+          <div class="stat-list">${dRows}</div>
+        </section>
+      `;
+    }
+
+    if (
+      searchResult.matchedLandmarks.length > 0 ||
+      searchResult.matchedGates.length > 0 ||
+      (searchResult.matchedGeo && searchResult.matchedGeo.length > 0)
+    ) {
+      const lmRows = searchResult.matchedLandmarks
+        .map(
+          (lm) => `
+          <button type="button" class="link-row" data-sr-type="landmark" data-sr-id="${escapeHtml(lm.id)}">
+            <span><strong>${escapeHtml(lm.name)}</strong><span class="result-sub">${escapeHtml(lm.subtitle || lm.kind)}</span></span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">landmark</span>
+          </button>
+        `
+        )
+        .join('');
+      const gRows = searchResult.matchedGates
+        .map(
+          (g) => `
+          <button type="button" class="link-row" data-sr-type="gate" data-sr-id="${escapeHtml(g.id)}">
+            <span><strong>${escapeHtml(g.name)}</strong></span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">gate</span>
+          </button>
+        `
+        )
+        .join('');
+      const geoRows = (searchResult.matchedGeo || [])
+        .map(
+          (gl) => `
+          <button type="button" class="link-row" data-sr-type="geo" data-sr-id="${escapeHtml(gl.id)}">
+            <span><strong>${escapeHtml(gl.name)}</strong></span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">${escapeHtml(gl.feature)}</span>
+          </button>
+        `
+        )
+        .join('');
+      html += `
+        <section class="section-card">
+          <h3 class="section-title">Landmarks, Gates &amp; Geography</h3>
+          <div class="stat-list">${lmRows}${gRows}${geoRows}</div>
+        </section>
+      `;
+    }
+
+    container.innerHTML = html;
+
+    if (typeof onNavigate === 'function') {
+      container.querySelectorAll('[data-sr-type]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          onNavigate(btn.getAttribute('data-sr-type'), btn.getAttribute('data-sr-id'));
+        });
+      });
     }
   }
 
   CityGen.ui = CityGen.ui || {};
   CityGen.ui.renderInspector = renderInspector;
   CityGen.ui.renderSelectionInspector = renderSelectionInspector;
+  CityGen.ui.renderSearchResults = renderSearchResults;
 })(globalThis.CityGen = globalThis.CityGen || {});

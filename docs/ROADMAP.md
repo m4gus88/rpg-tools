@@ -85,7 +85,7 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ## Phase 5 — GM Usability, Search & Offline Save/Export
 **Goal:** Make the tool genuinely useful at the TTRPG table.
 
-- [ ] Global search & filter bar (find NPCs by name/job, buildings by type/district, streets, factions).
+- [x] Global search & filter bar (find buildings by name/type/category/address/district, streets, landmarks, gates — with **Dim** / **Only** map highlighting & Phase 4 people hooks ready).
 - [ ] Map styling polish (parchment/blueprint/clean themes, scale bar, compass rose, legend, layer toggles).
 - [ ] Full offline Save / Load (`.json` export/import + IndexedDB local library).
 - [ ] Map image export (high-DPI PNG & SVG) and GM notes export (Markdown / Obsidian-ready).

@@ -241,9 +241,231 @@
     return `${surname}'s ${shortType}`;
   }
 
+  /**
+   * Generate deterministic culturally authentic names & clean world-space label anchors
+   * for every geographic feature present in terrain.meta.features.
+   */
+  function generateGeographyLabels(terrain, manifest) {
+    const G = CityGen.core.geom;
+    const { seed, eraId, cultureId } = manifest.meta;
+    const pack = getNamingPack(eraId, cultureId);
+    const geoTable = (pack && pack.geo) || {};
+    const rng = CityGen.core.createRNG(seed).fork(`naming:geo:${eraId}:${cultureId}`);
+
+    const features = terrain.meta.features || [];
+    const wr = terrain.meta.worldRadius;
+    const urbanR = terrain.meta.urbanRadius;
+    const civic = terrain.anchors.civicCenter;
+    const size = terrain.grid.size;
+    const cellWorld = terrain.grid.cellWorld;
+    const elev = terrain.grid.elevation;
+    const forestMask = terrain.grid.forestMask;
+    const marshMask = terrain.grid.marshMask;
+
+    const labels = [];
+
+    function pickGeoName(featureId, fallback) {
+      const pool = geoTable[featureId];
+      return pool && pool.length ? rng.pick(pool) : fallback;
+    }
+
+    // Helper: average world position of cells matching a predicate
+    function findRegionCentroid(predicate) {
+      let sx = 0;
+      let sy = 0;
+      let count = 0;
+      for (let j = 4; j < size - 4; j += 2) {
+        const wy = -wr + j * cellWorld;
+        for (let i = 4; i < size - 4; i += 2) {
+          const wx = -wr + i * cellWorld;
+          const idx = j * size + i;
+          if (predicate(wx, wy, idx)) {
+            sx += wx;
+            sy += wy;
+            count++;
+          }
+        }
+      }
+      if (count < 4) return null;
+      return { x: sx / count, y: sy / count, count };
+    }
+
+    // 1. River label placed smoothly along an uncluttered outer stretch of the river
+    if (features.includes('river') && terrain.river && terrain.river.points.length >= 6) {
+      const pts = terrain.river.points;
+      // Pick an upstream or downstream point well clear of the urban core
+      let chosenIdx = Math.floor(pts.length * 0.22);
+      if (G.dist(pts[chosenIdx], civic) < urbanR * 1.15) {
+        chosenIdx = Math.floor(pts.length * 0.78);
+      }
+      chosenIdx = G.clamp(chosenIdx, 2, pts.length - 3);
+      const a = pts[chosenIdx - 1];
+      const b = pts[chosenIdx + 1];
+      let angle = Math.atan2(b.y - a.y, b.x - a.x);
+      if (angle > Math.PI * 0.5 || angle < -Math.PI * 0.5) angle += Math.PI;
+
+      labels.push({
+        id: 'geo-river',
+        feature: 'river',
+        name: pickGeoName('river', 'Great River'),
+        x: Number(pts[chosenIdx].x.toFixed(1)),
+        y: Number(pts[chosenIdx].y.toFixed(1)),
+        angle: Number(angle.toFixed(3)),
+        style: 'water'
+      });
+    }
+
+    // 2. Seashore / Island Sea label over deep open water
+    if (features.includes('seashore') || features.includes('island')) {
+      const fKey = features.includes('seashore') ? 'seashore' : 'island';
+      const seaPt = findRegionCentroid((wx, wy, idx) => {
+        if (elev[idx] >= -7) return false;
+        if (features.includes('island')) {
+          const ang = Math.atan2(wy, wx);
+          const diff = Math.abs(Math.atan2(Math.sin(ang - terrain.meta.seaAngle), Math.cos(ang - terrain.meta.seaAngle)));
+          return diff < 0.85 && Math.hypot(wx, wy) > wr * 0.62;
+        }
+        return true;
+      });
+      if (seaPt) {
+        labels.push({
+          id: `geo-${fKey}`,
+          feature: fKey,
+          name: pickGeoName(fKey, 'Open Sea'),
+          x: Number(seaPt.x.toFixed(1)),
+          y: Number(seaPt.y.toFixed(1)),
+          angle: 0,
+          style: 'water'
+        });
+      }
+    }
+
+    // 3. Lake label over lake water basin (excluding sea side if seashore is also active)
+    if (features.includes('lake')) {
+      const seaDir = { x: Math.cos(terrain.meta.seaAngle), y: Math.sin(terrain.meta.seaAngle) };
+      const lakePt = findRegionCentroid((wx, wy, idx) => {
+        if (elev[idx] >= -1.5) return false;
+        if (features.includes('seashore') || features.includes('island')) {
+          // Lake lies away from deep sea direction
+          const proj = wx * seaDir.x + wy * seaDir.y;
+          return proj < urbanR * 0.45 && Math.hypot(wx, wy) < wr * 0.86;
+        }
+        return true;
+      });
+      if (lakePt) {
+        labels.push({
+          id: 'geo-lake',
+          feature: 'lake',
+          name: pickGeoName('lake', 'Highland Lake'),
+          x: Number(lakePt.x.toFixed(1)),
+          y: Number(lakePt.y.toFixed(1)),
+          angle: 0,
+          style: 'water'
+        });
+      }
+    }
+
+    // 4. Mountains label over high mountain massif
+    if (features.includes('mountains')) {
+      const mtnPt = findRegionCentroid((wx, wy, idx) => elev[idx] > 56 && G.dist({ x: wx, y: wy }, civic) > urbanR * 0.9);
+      if (mtnPt) {
+        labels.push({
+          id: 'geo-mountains',
+          feature: 'mountains',
+          name: pickGeoName('mountains', 'High Mountains'),
+          x: Number(mtnPt.x.toFixed(1)),
+          y: Number(mtnPt.y.toFixed(1)),
+          angle: 0,
+          style: 'relief'
+        });
+      }
+    }
+
+    // 5. Hills label over hilly countryside outside the urban walls
+    if (features.includes('hills')) {
+      const hillPt = findRegionCentroid((wx, wy, idx) => {
+        const d = G.dist({ x: wx, y: wy }, civic);
+        return elev[idx] > 24 && elev[idx] < 54 && d > urbanR * 1.18 && d < wr * 0.85;
+      });
+      if (hillPt) {
+        labels.push({
+          id: 'geo-hills',
+          feature: 'hills',
+          name: pickGeoName('hills', 'Rolling Hills'),
+          x: Number(hillPt.x.toFixed(1)),
+          y: Number(hillPt.y.toFixed(1)),
+          angle: 0,
+          style: 'relief'
+        });
+      }
+    }
+
+    // 6. Forest label over woodland canopy
+    if (features.includes('forest')) {
+      const forestPt = findRegionCentroid((wx, wy, idx) => forestMask[idx] > 0.46 && elev[idx] > 3);
+      if (forestPt) {
+        labels.push({
+          id: 'geo-forest',
+          feature: 'forest',
+          name: pickGeoName('forest', 'Ancient Woods'),
+          x: Number(forestPt.x.toFixed(1)),
+          y: Number(forestPt.y.toFixed(1)),
+          angle: 0,
+          style: 'forest'
+        });
+      }
+    }
+
+    // 7. Marsh label over wetland pockets
+    if (features.includes('marsh')) {
+      const marshPt = findRegionCentroid((wx, wy, idx) => marshMask[idx] > 0.46 && elev[idx] > 0.4);
+      if (marshPt) {
+        labels.push({
+          id: 'geo-marsh',
+          feature: 'marsh',
+          name: pickGeoName('marsh', 'Reed Marshes'),
+          x: Number(marshPt.x.toFixed(1)),
+          y: Number(marshPt.y.toFixed(1)),
+          angle: 0,
+          style: 'marsh'
+        });
+      }
+    }
+
+    // 8. Desert or Plains countryside label on open flat dry terrain
+    for (const biome of ['desert', 'plains']) {
+      if (!features.includes(biome)) continue;
+      const pt = findRegionCentroid((wx, wy, idx) => {
+        const d = G.dist({ x: wx, y: wy }, civic);
+        if (d < urbanR * 1.35 || d > wr * 0.84) return false;
+        if (elev[idx] < 3 || elev[idx] > 34) return false;
+        if (forestMask[idx] > 0.45 || marshMask[idx] > 0.45) return false;
+        // Avoid stacking right on top of another already-placed geo label
+        for (const existing of labels) {
+          if (Math.hypot(wx - existing.x, wy - existing.y) < wr * 0.25) return false;
+        }
+        return true;
+      });
+      if (pt) {
+        labels.push({
+          id: `geo-${biome}`,
+          feature: biome,
+          name: pickGeoName(biome, biome === 'desert' ? 'Great Wastes' : 'Fertile Plains'),
+          x: Number(pt.x.toFixed(1)),
+          y: Number(pt.y.toFixed(1)),
+          angle: 0,
+          style: biome
+        });
+      }
+    }
+
+    return labels;
+  }
+
   CityGen.sim = CityGen.sim || {};
   CityGen.sim.getNamingPack = getNamingPack;
   CityGen.sim.generateSettlementName = generateSettlementName;
   CityGen.sim.nameStreets = nameStreets;
   CityGen.sim.nameBuilding = nameBuilding;
+  CityGen.sim.generateGeographyLabels = generateGeographyLabels;
 })(globalThis.CityGen = globalThis.CityGen || {});

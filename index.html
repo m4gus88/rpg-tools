@@ -137,6 +137,10 @@
         <button type="button" class="tool-btn is-active" data-layer="buildings">Buildings</button>
         <button type="button" class="tool-btn is-active" data-layer="walls">Walls</button>
         <button type="button" class="tool-btn is-active" data-layer="landmarks">Landmarks</button>
+        <span class="layer-sep" aria-hidden="true"></span>
+        <button type="button" class="tool-btn is-active" data-layer="streetLabels" title="Toggle Street Names">Streets</button>
+        <button type="button" class="tool-btn is-active" data-layer="gateLabels" title="Toggle Gate Names">Gates</button>
+        <button type="button" class="tool-btn is-active" data-layer="geoLabels" title="Toggle Geography Names">Geo</button>
         <button type="button" class="tool-btn" data-layer="grid">Grid</button>
       </div>
 
@@ -166,6 +170,37 @@
         <span id="inspector-era-badge" class="era-badge">Classical</span>
       </header>
 
+      <!-- Global Search & Filter Bar (Buildings, Streets, Districts; People in Phase 4) -->
+      <div class="search-bar-wrap" aria-label="Search and Filter Map">
+        <div class="search-input-row">
+          <input
+            type="search"
+            id="search-input"
+            class="text-input search-input"
+            placeholder="Search buildings, types, streets, districts…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="search-clear-btn" class="btn btn-secondary btn-xs" title="Clear search &amp; filters" hidden>
+            Clear
+          </button>
+        </div>
+        <div class="filter-select-row">
+          <select id="filter-category-select" class="select-input select-sm" aria-label="Filter by Category"></select>
+          <select id="filter-district-select" class="select-input select-sm" aria-label="Filter by District"></select>
+        </div>
+        <div id="search-status-bar" class="search-status-bar" hidden>
+          <span id="search-match-count" class="mono">0 matches</span>
+          <div class="search-status-actions">
+            <div class="mode-toggle" role="group" aria-label="Non-matching buildings display">
+              <button type="button" id="mode-dim-btn" class="mode-btn is-active" title="Grey out non-matching buildings">Dim</button>
+              <button type="button" id="mode-hide-btn" class="mode-btn" title="Show only matching buildings">Only</button>
+            </div>
+            <button type="button" id="search-fit-btn" class="btn btn-secondary btn-xs" title="Zoom map to matching items">Fit</button>
+          </div>
+        </div>
+      </div>
+
       <div id="inspector-content" class="panel-body inspector-body">
         <p class="empty-state">Configure parameters and generate a settlement to inspect its census.</p>
       </div>
@@ -185,6 +220,7 @@
   <script defer src="src/sim/layout.js"></script>
   <script defer src="src/sim/naming.js"></script>
   <script defer src="src/sim/buildings.js"></script>
+  <script defer src="src/sim/search.js"></script>
   <script defer src="src/ui/viewport.js"></script>
   <script defer src="src/ui/inspector.js"></script>
   <script defer src="src/ui/app.js"></script>
