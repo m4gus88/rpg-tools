@@ -1,0 +1,102 @@
+# Implementation Roadmap
+
+This roadmap builds the generator incrementally so every milestone produces a working, testable offline browser tool rather than waiting until the end to see results.
+
+---
+
+## Phase 0 — Project Scaffolding & Core Foundations
+**Goal:** Establish the offline browser app shell, deterministic PRNG, and clean module structure.
+
+- [ ] Initialize folder structure (`index.html`, `styles/`, `src/core/`, `src/sim/`, `src/ui/`, `data/`).
+- [ ] Implement deterministic seeded PRNG (`Mulberry32` + string-to-seed hashing + scoped child seeds like `rng.fork("district-3")`).
+- [ ] Implement core math/geometry helpers (2D vectors, polygons, point-in-polygon, line intersection, spatial grid/quadtree, simplex/value noise).
+- [ ] Build basic browser shell (3-pane layout: controls, canvas viewport with pan/zoom, inspector sidebar) running cleanly offline.
+
+**Definition of Done:** Opening the app locally shows an interactive pan/zoom canvas, deterministic seed input, and a verified unit-test page or console check confirming identical outputs from identical seeds.
+
+---
+
+## Phase 1 — Era Profiles & Macro Demographics Engine
+**Goal:** Prove the **believability** engine before drawing a single building.
+
+- [ ] Author first two Era Profile JSONs: `data/eras/classical.json` and `data/eras/medieval.json` (demographic ratios, guard/garrison counts, fortification tiers, Support Value business tables, civic/religious buildings, terrain modifiers).
+- [ ] Build `src/sim/demographics.js` to turn `(era, population, terrainFeatures, role)` into a complete, internally consistent **City Census & Economic Manifest** (exact counts of every shop, civic building, guard post, fortification tier, household count, and workforce balance).
+- [ ] Display the generated manifest in the Inspector UI so ratios can be inspected and tuned across scales (e.g., 250 / 1,500 / 8,000 / 40,000 residents) and terrains (coastal, desert, mountain river, etc.).
+
+**Definition of Done:** Changing population, era, or terrain produces realistic, non-absurd counts of guards, bakers, smiths, temples, docks, taverns, and households that pass manual sanity checks.
+
+---
+
+## Phase 2 — Geography, Terrain & Spatial Skeleton
+**Goal:** Generate believable landscapes, defenses, districts, and organic road networks.
+
+- [ ] Build `src/sim/terrain.js`: heightmap, slope, coast/lake water mask, meandering river with crossing points, defensible high ground, arable/resource zones, and external trade road entry points.
+- [ ] Build anchor placement (keep/acropolis, market/forum, harbor/docks, bridges).
+- [ ] Build fortification perimeter generator (contour-aware walls + gatehouses for walled eras/sizes).
+- [ ] Build era-styled road network generator:
+  - *Classical:* planned orthogonal core (*cardo*/*decumanus*) + organic outer roads.
+  - *Medieval:* organic radial arterial roads + contour-following lanes + secondary streets.
+- [ ] Partition city blocks into coherent districts (Harbor, Market, Noble/Patrician, Artisan, Residential, Slums, Extramural).
+- [ ] Render terrain, water, walls, districts, and roads cleanly on the Canvas.
+
+**Definition of Done:** Generated maps look visually distinct and believable across terrain combos (river valley, coastal bay, mountain pass, desert oasis) and clearly differ between Classical and Medieval layouts.
+
+---
+
+## Phase 3 — Parcels, Buildings & Contextual Naming
+**Goal:** Populate the map with individual clickable buildings and grounded street/location names.
+
+- [ ] Subdivide city blocks into realistic lots/parcels scaled by district wealth and era.
+- [ ] Assign every business, civic facility, military structure, and residential house from Phase 1 to appropriate parcels using spatial affinity rules (tanneries downstream, inns by gates/market, nobles on high ground, etc.).
+- [ ] Build `src/sim/naming.js` + JSON naming corpora:
+  - Contextual street naming (tied to landmarks, gates, terrain, dominant trade).
+  - Building & district naming.
+- [ ] Render building footprints color-coded by category, plus street/district labels and hover/click hit-testing.
+
+**Definition of Done:** Every building on the map has a clear purpose, lives on a sensibly named street in an appropriate district, and clicking it displays its details in the inspector.
+
+---
+
+## Phase 4 — Population, Households & Social Graph
+**Goal:** Fill every home and workplace with interconnected people, with smooth performance at all scales.
+
+- [ ] Build `src/sim/population.js`:
+  - Generate households matching era demographics and place them in residential / mixed-use buildings.
+  - Assign working-age adults to concrete workplaces on the map (ensuring shop owners, guards, priests, laborers, etc. match the buildings).
+  - Build small-world social graph: family ties, coworkers, street neighbors, guild/tavern acquaintances, and a few notable hooks/rivalries.
+- [ ] Implement **deterministic lazy hydration** for cities above the eager threshold (~5,000–10,000 residents) so macro leadership/notables load immediately and individual blocks hydrate instantaneously on click.
+- [ ] Build linked drill-down navigation in the Inspector (click a building → see staff & residents → click a person → jump to their home, workplace, family, and friends on the map).
+
+**Definition of Done:** Clicking any house or shop shows believable occupants with linked jobs, homes, families, and friends, and generating a 50,000+ city stays responsive in the browser.
+
+---
+
+## Phase 5 — GM Usability, Search & Offline Save/Export
+**Goal:** Make the tool genuinely useful at the TTRPG table.
+
+- [ ] Global search & filter bar (find NPCs by name/job, buildings by type/district, streets, factions).
+- [ ] Map styling polish (parchment/blueprint/clean themes, scale bar, compass rose, legend, layer toggles).
+- [ ] Full offline Save / Load (`.json` export/import + IndexedDB local library).
+- [ ] Map image export (high-DPI PNG & SVG) and GM notes export (Markdown / Obsidian-ready).
+
+**Definition of Done:** A GM can generate a town, inspect and search it smoothly at the table, export a map + notes, save the JSON, and reopen the exact same town on another computer.
+
+---
+
+## Phase 6 — Historical Continuity & Forward Era Progression
+**Goal:** Advance an existing town forward through history while preserving its identity.
+
+- [ ] Build `src/sim/continuity.js`: snapshot transition engine that takes a city in Era N and evolves it into Era N+1:
+  - Preserves immutable terrain and historic road spines.
+  - Carries forward landmarks (surviving, repurposed, or turned into ruins).
+  - Converts obsolete walls into ring roads/boulevards or historic remnants.
+  - Expands urban footprint outward for new population growth.
+  - Retains selected street names, district names, and multi-generational family surnames.
+- [ ] Add Era Timeline switcher UI to view and compare the same town across eras.
+- [ ] Add subsequent Era Profiles sequentially:
+  1. Classical → Medieval continuity (first continuity pair!)
+  2. Early Modern / Renaissance (`early_modern.json`)
+  3. Industrial / 19th Century (`industrial.json`)
+  4. Modern (`modern.json`)
+
+**Definition of Done:** A user can generate a Classical settlement, advance it to Medieval (and later eras), toggle between eras in the timeline, and visibly trace how the ancient bones shaped the later city.
