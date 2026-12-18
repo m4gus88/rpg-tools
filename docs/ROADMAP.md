@@ -112,7 +112,7 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 - [x] High-DPI **PNG** and crisp **SVG** city map export (honoring the active map theme & visible layers) plus **Obsidian-ready Markdown GM Notes** export (census, factions, notables, districts, regional trade & hooks).
 
 ### Phase 5C — Multi-Story Tactical Building & Landmark Floorplans
-- [ ] On-demand **Tactical Building & Landmark Floorplans** (`src/sim/interior.js`): deterministic single- and multi-story interior floorplans (shared stairwells, floor tabs `Cellar` / `Ground` / `2F+` / `Roof`, cultural archetypes, room furnishings, toggleable 5-ft/1.5 m combat grid, and VTT-ready PNG/SVG export).
+- [x] On-demand **Tactical Building & Landmark Floorplans** (`src/sim/interior.js`): deterministic single- and multi-story interior floorplans (shared stairwells, floor tabs `Cellar` / `Ground` / `2F+` / `Roof`, cultural archetypes, room furnishings, toggleable 5-ft/1.5 m combat grid, and VTT-ready PNG/SVG export).
 
 **Definition of Done:** A GM can style and inspect a town cleanly at the table, generate multi-story combat floorplans for any building, export maps and Markdown notes, save to JSON/IndexedDB, and reopen the exact same town offline on another computer.
 

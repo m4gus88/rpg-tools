@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0 through Phase 5B Complete (Ready for **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans**)
+- **Active Phase:** Phase 0 through Phase 5 (5A, 5B, 5C) Complete! Ready for **Phase 6 — Historical Continuity & Forward Era Progression**
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 32 automated tests (including Phase 5B portable JSON save round-trip, multi-theme Vector SVG & Obsidian Markdown GM Notes export, Cultural & Religious Pluralism, named cultural bridges, Phase 5A map theme registry, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, social classes, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 33 automated tests (including Phase 5C multi-story floorplan determinism, vertical stairwell alignment, occupant room tokens, circular Celtic roundhouses & multi-theme VTT SVG export, Phase 5B portable JSON save + localStorage auto-session + SVG/Markdown export, Cultural & Religious Pluralism, named cultural bridges, Phase 5A map themes, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -40,6 +40,9 @@
   - `src/ui/storage.js` — Compact deterministic `.city.json` save format (`schemaVersion: 1`, < 1 KB), automatic active-session `localStorage` persistence across tab refreshes (`saveActiveSession` / `loadActiveSession`), and offline **Saved Cities Library** backed by IndexedDB with automatic `localStorage` fallback.
   - `src/ui/export.js` & `viewport.renderToCanvas()` — High-DPI **PNG** (`2400 × 1800`) and crisp zero-DOM **Vector SVG** (`1600 × 1200`) city map exports honoring the active theme (`Clean` / `Parchment` / `Blueprint`) and visible layers with Title Cartouche, 8-Point Compass Rose, and Segmented Scale Bar; plus **Obsidian-ready Markdown GM Notes** (YAML frontmatter, callouts, collapsible GM Secrets, pluralism tables, factions, notables, districts, bridges/gates, regional trade & civic inventory).
   - Added **Offline Library & Save** / **Export Map & GM Notes** controls and the **Saved Cities Library** modal to `index.html`, `styles/main.css`, and `src/ui/app.js`.
+- **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans:**
+  - `src/sim/interior.js` — Headless deterministic multi-story floorplan engine (`1 cell = 1.5 m = 5 ft`) supporting 11 architectural archetypes (`domus`, `insula`, `tavern`, `temple`, `military`, `civic_hall`, `baths`, `warehouse`, `workshop`, `cottage`, circular `roundhouse`), vertically aligned stairwells across `Cellar (-1)` / `Ground (1F)` / `2F+` / `Roof Terrace`, explicit doors & windows (including smuggler secret doors & barred cells), contextual furniture/cover props, and real Phase 4 occupant room tokens.
+  - `src/ui/floorplan.js` — Theme-synced interactive tactical Canvas renderer + pixel-exact **VTT PNG (`140 px / 5-ft square`)** and zero-DOM **Vector SVG** exporters, opened from any clicked building via the **Open Tactical Floorplan (5ft Grid)** button in `src/ui/inspector.js` with floor tabs, toggleable 5-ft grid/props/labels/tokens, and a Room Key + Occupant/Faction Secret sidebar.
 
 ---
 
@@ -59,8 +62,7 @@
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html` and try saving a city to the **Offline Library**, importing/exporting `.city.json`, and downloading **PNG**, **SVG**, and **Obsidian Markdown (`MD`)** exports across themes.
-2. Execute **Phase 5C — Multi-Story Tactical Building & Landmark Floorplans**:
-   - Build headless `src/sim/interior.js` generating deterministic single- and multi-story building floorplans (shared aligned stairwells, floor tabs `Cellar` / `Ground` / `2F+` / `Roof`, cultural archetypes like *domus* atrium/peristyle, inns, temples, watchhouses, workshops, *insulae* tenements, furniture/props, doors & windows).
-   - Add an interactive Floorplan Modal viewer opened from any clicked building with toggleable **5-ft / 1.5 m combat grid**, occupant room placement, and **VTT-ready PNG/SVG export** reusing `CityGen.exporter.triggerDownload`.
-3. Follow with **Phase 6 — Historical Continuity & Forward Era Progression** (`src/sim/continuity.js` + Classical → Medieval → Early Modern → Industrial → Modern).
+1. Have the user refresh `index.html`, click any building (try an **Inn**, **Domus**, **Insula**, **Temple**, **Watchhouse/Barracks**, or **Celtic Roundhouse**), click **Open Tactical Floorplan (5ft Grid)**, flip through floor tabs, toggle grid/props/labels/tokens, and try **VTT PNG** / **SVG** export.
+2. Begin **Phase 6 — Historical Continuity & Forward Era Progression**:
+   - Design and implement **Medieval Era** (`data/eras/medieval.js`, `data/cultures/medieval.js`, `data/naming/medieval.js`) and `src/sim/continuity.js` so any Classical settlement can evolve forward into a Medieval town (preserving terrain, historic road spines, repurposed ruins/landmarks, former wall rings turned into inner boulevards, expanded outer walls, and multi-generational family surnames), with an **Era Timeline switcher** and **Founding Era → Target Era** auto-progression.
+   - Follow with Early Modern, Industrial, and Modern eras sequentially.

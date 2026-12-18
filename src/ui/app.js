@@ -320,7 +320,8 @@
               showCityOverview();
             }
           },
-          onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
+          onNavigate: (navType, navItem) => openSelection(navType, navItem, true),
+          onOpenFloorplan: (bld) => openBuildingFloorplan(bld)
         },
         currentState.populationData,
         currentState.factionData
@@ -968,6 +969,383 @@
         const fname = `${CityGen.exporter.slugify(payload.name)}.city.json`;
         CityGen.exporter.triggerDownload(fname, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
         showIoStatus(`Exported portable save (${fname}).`);
+      });
+    }
+
+    // --- Phase 5C: Multi-Story Tactical Building Floorplan Modal ---
+    const fpModal = document.getElementById('floorplan-modal');
+    const fpTitle = document.getElementById('floorplan-title');
+    const fpSubtitle = document.getElementById('floorplan-subtitle');
+    const fpCloseBtn = document.getElementById('floorplan-close-btn');
+    const fpTabs = document.getElementById('floorplan-tabs');
+    const fpCanvas = document.getElementById('floorplan-canvas');
+    const fpHoverPill = document.getElementById('fp-hover-pill');
+    const fpSidebar = document.getElementById('floorplan-sidebar');
+    const fpToggleGrid = document.getElementById('fp-toggle-grid');
+    const fpToggleProps = document.getElementById('fp-toggle-props');
+    const fpToggleLabels = document.getElementById('fp-toggle-labels');
+    const fpToggleTokens = document.getElementById('fp-toggle-tokens');
+    const fpExportPng = document.getElementById('fp-export-png');
+    const fpExportSvg = document.getElementById('fp-export-svg');
+
+    let activeFloorplan = null;
+    let activeFloorIndex = 0;
+    let activeFpFactions = [];
+    let activeFpMetrics = null;
+    let fpSelected = null;
+    let fpHovered = null;
+    const fpOpts = { showGrid: true, showProps: true, showLabels: true, showTokens: true };
+
+    function formatFpHitLabel(hit) {
+      if (!hit || !hit.item) return '';
+      if (hit.type === 'token') {
+        return `${hit.item.name} (${hit.item.initials}) · ${hit.item.occupation}`;
+      }
+      if (hit.type === 'prop') {
+        const info = CityGen.ui.floorplan.describeProp(hit.item);
+        return `${info.label} · ${info.kind}`;
+      }
+      if (hit.type === 'door') {
+        const info = CityGen.ui.floorplan.describeDoor(hit.item);
+        return info.label;
+      }
+      if (hit.type === 'room') {
+        return `${hit.item.name} (${hit.item.w * activeFloorplan.cellFeet} × ${hit.item.h * activeFloorplan.cellFeet} ft)`;
+      }
+      return '';
+    }
+
+    function renderFpSelectionCard() {
+      if (!fpSelected || !fpSelected.item || !activeFloorplan) return '';
+      const { type, item, room } = fpSelected;
+
+      if (type === 'token') {
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">Selected Citizen (${escapeHtmlLocal(item.initials)})</div>
+            <div class="fp-room-name">${escapeHtmlLocal(item.name)}</div>
+            <div class="fp-room-meta">${escapeHtmlLocal(item.occupation)}${item.socialClass ? ` · ${escapeHtmlLocal(item.socialClass)}` : ''}</div>
+            ${item.cultureName || item.religion ? `<div class="fp-room-meta">${escapeHtmlLocal(item.cultureName || '')}${item.religion ? ` · ${escapeHtmlLocal(item.religion)}` : ''}</div>` : ''}
+            ${room ? `<div class="fp-room-meta">Location: <strong>${escapeHtmlLocal(room.name)}</strong></div>` : ''}
+            ${item.hook ? `<div class="fp-room-meta" style="margin-top:4px;font-style:italic">${escapeHtmlLocal(item.hook)}</div>` : ''}
+            <button type="button" class="btn btn-primary btn-xs" style="margin-top:7px" data-fp-inspect-person="${escapeHtmlLocal(item.id)}">Inspect Citizen Profile →</button>
+          </div>
+        `;
+      }
+
+      if (type === 'prop') {
+        const info = CityGen.ui.floorplan.describeProp(item);
+        const wFt = Number((item.w * activeFloorplan.cellFeet).toFixed(1));
+        const hFt = Number((item.h * activeFloorplan.cellFeet).toFixed(1));
+        let stairBtn = '';
+        if (item.type === 'stairs_up' && activeFloorIndex < activeFloorplan.floors.length - 1) {
+          const nextFl = activeFloorplan.floors[activeFloorIndex + 1];
+          stairBtn = `<button type="button" class="btn btn-primary btn-xs" style="margin-top:7px" data-fp-jump-floor="${activeFloorIndex + 1}">Go Up to ${escapeHtmlLocal(nextFl.label)} ▲</button>`;
+        } else if (item.type === 'stairs_down' && activeFloorIndex > 0) {
+          const prevFl = activeFloorplan.floors[activeFloorIndex - 1];
+          stairBtn = `<button type="button" class="btn btn-primary btn-xs" style="margin-top:7px" data-fp-jump-floor="${activeFloorIndex - 1}">Go Down to ${escapeHtmlLocal(prevFl.label)} ▼</button>`;
+        }
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">${escapeHtmlLocal(info.kind)}</div>
+            <div class="fp-room-name">${escapeHtmlLocal(info.label)}</div>
+            <div class="fp-room-meta">${wFt} × ${hFt} ft${room ? ` · in ${escapeHtmlLocal(room.name)}` : ''}</div>
+            <div class="fp-room-meta" style="margin-top:4px;color:var(--ink-primary)">${escapeHtmlLocal(info.note)}</div>
+            ${stairBtn}
+          </div>
+        `;
+      }
+
+      if (type === 'door') {
+        const info = CityGen.ui.floorplan.describeDoor(item);
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">Doorway / Portal</div>
+            <div class="fp-room-name">${escapeHtmlLocal(info.label)}</div>
+            <div class="fp-room-meta" style="margin-top:4px;color:var(--ink-primary)">${escapeHtmlLocal(info.note)}</div>
+          </div>
+        `;
+      }
+
+      if (type === 'room') {
+        const wFt = item.w * activeFloorplan.cellFeet;
+        const hFt = item.h * activeFloorplan.cellFeet;
+        const propsTxt = (item.props || []).map((p) => p.label).filter(Boolean).join(', ') || 'Open floor space';
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">Selected Room</div>
+            <div class="fp-room-name">${escapeHtmlLocal(item.name)}</div>
+            <div class="fp-room-meta">${wFt} × ${hFt} ft (${item.w}×${item.h} squares)</div>
+            <div class="fp-room-meta" style="margin-top:4px"><strong>Features:</strong> ${escapeHtmlLocal(propsTxt)}</div>
+          </div>
+        `;
+      }
+
+      return '';
+    }
+
+    function renderActiveFloorplan() {
+      if (!activeFloorplan || !fpCanvas || !CityGen.ui.floorplan) return;
+      const floor = activeFloorplan.floors[activeFloorIndex] || activeFloorplan.floors[0];
+      activeFpMetrics = CityGen.ui.floorplan.renderFloorplanCanvas(fpCanvas, activeFloorplan, activeFloorIndex, {
+        themeId: viewport.themeId,
+        showGrid: fpOpts.showGrid,
+        showProps: fpOpts.showProps,
+        showLabels: fpOpts.showLabels,
+        showTokens: fpOpts.showTokens,
+        selected: fpSelected,
+        hovered: fpHovered
+      });
+
+      if (fpTabs) {
+        fpTabs.innerHTML = activeFloorplan.floors
+          .map(
+            (fl, idx) =>
+              `<button type="button" class="tool-btn${idx === activeFloorIndex ? ' is-active' : ''}" data-fp-floor="${idx}">${escapeHtmlLocal(fl.label)}</button>`
+          )
+          .join('');
+        fpTabs.querySelectorAll('[data-fp-floor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeFloorIndex = Number(btn.getAttribute('data-fp-floor')) || 0;
+            fpSelected = null;
+            fpHovered = null;
+            if (fpHoverPill) fpHoverPill.hidden = true;
+            renderActiveFloorplan();
+          });
+        });
+      }
+
+      if (fpSidebar && floor) {
+        const selCardHtml = renderFpSelectionCard();
+        const facNotes = activeFpFactions
+          .map(
+            (f) =>
+              `<div class="note-box"><strong>${escapeHtmlLocal(f.name)}</strong>${f.hqBuildingId === activeFloorplan.buildingId ? ' (HQ)' : ''}: ${escapeHtmlLocal(f.secret || f.agenda)}</div>`
+          )
+          .join('');
+        const roomCards = floor.rooms
+          .map((rm) => {
+            const wFt = rm.w * activeFloorplan.cellFeet;
+            const hFt = rm.h * activeFloorplan.cellFeet;
+            const isRmSel = fpSelected && fpSelected.type === 'room' && fpSelected.item && fpSelected.item.id === rm.id;
+            const occHtml = (rm.occupants || [])
+              .map((o) => {
+                const isTokSel = fpSelected && fpSelected.type === 'token' && fpSelected.item && fpSelected.item.id === o.id;
+                return `<button type="button" class="fp-occ-pill${isTokSel ? ' is-selected' : ''}" data-fp-select-token="${escapeHtmlLocal(o.id)}" title="${escapeHtmlLocal(o.occupation)}"><strong>${escapeHtmlLocal(o.initials)}</strong> ${escapeHtmlLocal(o.name)}</button>`;
+              })
+              .join('');
+            const propNames = Array.from(new Set((rm.props || []).map((p) => p.label).filter(Boolean))).join(', ');
+            return `
+              <div class="fp-room-card${isRmSel ? ' is-selected' : ''}">
+                <div class="fp-room-name">${escapeHtmlLocal(rm.name)}</div>
+                <div class="fp-room-meta">${wFt} × ${hFt} ft (${rm.w}×${rm.h} sq)${propNames ? ` · ${escapeHtmlLocal(propNames)}` : ''}</div>
+                ${occHtml ? `<div>${occHtml}</div>` : ''}
+              </div>
+            `;
+          })
+          .join('');
+
+        fpSidebar.innerHTML = `
+          ${selCardHtml}
+          <div class="io-section-label">${escapeHtmlLocal(floor.label)} · ${escapeHtmlLocal(floor.subtitle || '')}</div>
+          ${facNotes}
+          ${roomCards}
+        `;
+
+        fpSidebar.querySelectorAll('[data-fp-select-token]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-fp-select-token');
+            for (const rm of floor.rooms) {
+              const found = (rm.occupants || []).find((o) => o.id === pid);
+              if (found) {
+                fpSelected = { type: 'token', item: found, room: rm };
+                renderActiveFloorplan();
+                break;
+              }
+            }
+          });
+        });
+
+        fpSidebar.querySelectorAll('[data-fp-inspect-person]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-fp-inspect-person');
+            const p = currentState && currentState.populationData && currentState.populationData.peopleById.get(pid);
+            if (p) {
+              if (fpModal) fpModal.hidden = true;
+              openSelection('person', p, true);
+            }
+          });
+        });
+
+        fpSidebar.querySelectorAll('[data-fp-jump-floor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeFloorIndex = Number(btn.getAttribute('data-fp-jump-floor')) || 0;
+            fpSelected = null;
+            fpHovered = null;
+            renderActiveFloorplan();
+          });
+        });
+      }
+    }
+
+    if (fpCanvas) {
+      fpCanvas.addEventListener('pointermove', (e) => {
+        if (!activeFloorplan || !activeFpMetrics || !CityGen.ui.floorplan) return;
+        const rect = fpCanvas.getBoundingClientRect();
+        const hit = CityGen.ui.floorplan.hitTestFloorplan(
+          activeFloorplan,
+          activeFloorIndex,
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          activeFpMetrics,
+          fpOpts
+        );
+        const prevKey = fpHovered ? `${fpHovered.type}:${fpHovered.item.id}` : '';
+        const nextKey = hit ? `${hit.type}:${hit.item.id}` : '';
+        if (prevKey !== nextKey) {
+          fpHovered = hit;
+          fpCanvas.style.cursor = hit ? 'pointer' : 'default';
+          if (fpHoverPill) {
+            if (hit) {
+              fpHoverPill.hidden = false;
+              fpHoverPill.textContent = formatFpHitLabel(hit);
+            } else {
+              fpHoverPill.hidden = true;
+            }
+          }
+          // Re-render canvas only on hover change (keep sidebar scroll untouched)
+          activeFpMetrics = CityGen.ui.floorplan.renderFloorplanCanvas(fpCanvas, activeFloorplan, activeFloorIndex, {
+            themeId: viewport.themeId,
+            showGrid: fpOpts.showGrid,
+            showProps: fpOpts.showProps,
+            showLabels: fpOpts.showLabels,
+            showTokens: fpOpts.showTokens,
+            selected: fpSelected,
+            hovered: fpHovered
+          });
+        }
+      });
+
+      fpCanvas.addEventListener('pointerleave', () => {
+        if (fpHovered) {
+          fpHovered = null;
+          if (fpHoverPill) fpHoverPill.hidden = true;
+          if (activeFloorplan) {
+            activeFpMetrics = CityGen.ui.floorplan.renderFloorplanCanvas(fpCanvas, activeFloorplan, activeFloorIndex, {
+              themeId: viewport.themeId,
+              showGrid: fpOpts.showGrid,
+              showProps: fpOpts.showProps,
+              showLabels: fpOpts.showLabels,
+              showTokens: fpOpts.showTokens,
+              selected: fpSelected,
+              hovered: null
+            });
+          }
+        }
+      });
+
+      fpCanvas.addEventListener('click', (e) => {
+        if (!activeFloorplan || !activeFpMetrics || !CityGen.ui.floorplan) return;
+        const rect = fpCanvas.getBoundingClientRect();
+        const hit = CityGen.ui.floorplan.hitTestFloorplan(
+          activeFloorplan,
+          activeFloorIndex,
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          activeFpMetrics,
+          fpOpts
+        );
+        fpSelected = hit;
+        renderActiveFloorplan();
+      });
+    }
+
+    function openBuildingFloorplan(building) {
+      if (!currentState || !building || !CityGen.sim.generateFloorplan || !fpModal) return;
+      const occupants = currentState.populationData
+        ? currentState.populationData.getBuildingOccupants(building.id)
+        : { staff: [], residents: [] };
+      activeFpFactions = currentState.factionData
+        ? currentState.factionData.getFactionsForBuilding(building.id)
+        : [];
+      activeFloorplan = CityGen.sim.generateFloorplan({
+        building,
+        manifest: currentState.manifest,
+        occupants,
+        factions: activeFpFactions
+      });
+      activeFloorIndex = activeFloorplan.defaultFloorIndex || 0;
+      fpSelected = null;
+      fpHovered = null;
+      if (fpHoverPill) fpHoverPill.hidden = true;
+
+      if (fpTitle) fpTitle.textContent = `${building.name} — Tactical Floorplan`;
+      if (fpSubtitle) {
+        fpSubtitle.textContent = `${building.typeName} · ${activeFloorplan.cols}×${activeFloorplan.rows} sq (${activeFloorplan.widthFeet}×${activeFloorplan.depthFeet} ft) · ${activeFloorplan.floors.length} ${activeFloorplan.floors.length === 1 ? 'level' : 'levels'} · Era: ${activeFloorplan.originEra}`;
+      }
+
+      fpModal.hidden = false;
+      requestAnimationFrame(() => renderActiveFloorplan());
+    }
+
+    if (fpCloseBtn) {
+      fpCloseBtn.addEventListener('click', () => {
+        if (fpModal) fpModal.hidden = true;
+      });
+    }
+    if (fpModal) {
+      fpModal.addEventListener('click', (e) => {
+        if (e.target === fpModal) fpModal.hidden = true;
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !fpModal.hidden) fpModal.hidden = true;
+      });
+    }
+    window.addEventListener('resize', () => {
+      if (fpModal && !fpModal.hidden && activeFloorplan) renderActiveFloorplan();
+    });
+
+    function bindFpToggle(btn, key) {
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        fpOpts[key] = !fpOpts[key];
+        btn.classList.toggle('is-active', fpOpts[key]);
+        renderActiveFloorplan();
+      });
+    }
+    bindFpToggle(fpToggleGrid, 'showGrid');
+    bindFpToggle(fpToggleProps, 'showProps');
+    bindFpToggle(fpToggleLabels, 'showLabels');
+    bindFpToggle(fpToggleTokens, 'showTokens');
+
+    if (fpExportPng) {
+      fpExportPng.addEventListener('click', () => {
+        if (!activeFloorplan || !CityGen.ui.floorplan) return;
+        const fname = CityGen.ui.floorplan.exportFloorplanPNG(activeFloorplan, activeFloorIndex, {
+          themeId: viewport.themeId,
+          showGrid: fpOpts.showGrid,
+          showProps: fpOpts.showProps,
+          showLabels: fpOpts.showLabels,
+          showTokens: fpOpts.showTokens,
+          pxPerSquare: 140
+        });
+        showIoStatus(`Exported VTT PNG (${fname}).`);
+      });
+    }
+
+    if (fpExportSvg) {
+      fpExportSvg.addEventListener('click', () => {
+        if (!activeFloorplan || !CityGen.ui.floorplan || !CityGen.exporter) return;
+        const floor = activeFloorplan.floors[activeFloorIndex] || activeFloorplan.floors[0];
+        const svg = CityGen.ui.floorplan.generateFloorplanSVG(activeFloorplan, activeFloorIndex, {
+          themeId: viewport.themeId,
+          showGrid: fpOpts.showGrid,
+          showProps: fpOpts.showProps,
+          showLabels: fpOpts.showLabels
+        });
+        const fname = `${CityGen.exporter.slugify(`${activeFloorplan.buildingName}-${floor.label}`)}.svg`;
+        CityGen.exporter.triggerDownload(fname, svg, 'image/svg+xml;charset=utf-8');
+        showIoStatus(`Exported Floorplan SVG (${fname}).`);
       });
     }
 

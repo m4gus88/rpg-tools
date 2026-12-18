@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TTRPG City Generator — Offline Cartographic Workbench</title>
-  <link rel="stylesheet" href="styles/main.css?v=0.5b2" />
+  <link rel="stylesheet" href="styles/main.css?v=0.5c4" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
           <span class="brand-mark" aria-hidden="true">❖</span>
           <div>
             <h1 class="brand-title">Civitas Generator</h1>
-            <p class="brand-subtitle">Offline TTRPG City Builder · v0.5b</p>
+            <p class="brand-subtitle">Offline TTRPG City Builder · v0.5c</p>
           </div>
         </div>
       </header>
@@ -282,27 +282,61 @@
     </div>
   </div>
 
+  <!-- Phase 5C: Multi-Story Tactical Building Floorplan Modal -->
+  <div id="floorplan-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="floorplan-title" hidden>
+    <div class="modal-dialog floorplan-dialog">
+      <header class="modal-header">
+        <div>
+          <h2 id="floorplan-title" class="panel-title">Tactical Floorplan</h2>
+          <p id="floorplan-subtitle" class="panel-subtitle">5 ft (1.5 m) grid · Multi-Story Blueprint</p>
+        </div>
+        <button type="button" id="floorplan-close-btn" class="legend-close-btn" aria-label="Close Floorplan" title="Close">×</button>
+      </header>
+      <div class="floorplan-toolbar">
+        <div id="floorplan-tabs" class="floorplan-tabs" role="tablist" aria-label="Building Floors"></div>
+        <div class="floorplan-controls">
+          <button type="button" id="fp-toggle-grid" class="tool-btn is-active" title="Toggle 5-ft / 1.5 m Combat Grid">5ft Grid</button>
+          <button type="button" id="fp-toggle-props" class="tool-btn is-active" title="Toggle Furniture & Cover Props">Props</button>
+          <button type="button" id="fp-toggle-labels" class="tool-btn is-active" title="Toggle Room Names">Labels</button>
+          <button type="button" id="fp-toggle-tokens" class="tool-btn is-active" title="Toggle Occupant Tokens">Tokens</button>
+          <span class="layer-sep" aria-hidden="true"></span>
+          <button type="button" id="fp-export-png" class="btn btn-secondary btn-xs" title="Export pixel-exact 140px/square VTT PNG">VTT PNG</button>
+          <button type="button" id="fp-export-svg" class="btn btn-secondary btn-xs" title="Export crisp Vector SVG floorplan">SVG</button>
+        </div>
+      </div>
+      <div class="floorplan-workspace">
+        <div class="floorplan-canvas-wrap">
+          <canvas id="floorplan-canvas" class="floorplan-canvas"></canvas>
+          <div id="fp-hover-pill" class="viewport-hover-pill" hidden></div>
+        </div>
+        <aside id="floorplan-sidebar" class="floorplan-sidebar"></aside>
+      </div>
+    </div>
+  </div>
+
   <!-- Zero-server classic scripts in deterministic dependency order -->
-  <script defer src="src/core/namespace.js?v=0.5b2"></script>
-  <script defer src="src/core/rng.js?v=0.5b2"></script>
-  <script defer src="src/core/geom.js?v=0.5b2"></script>
-  <script defer src="data/eras/classical.js?v=0.5b2"></script>
-  <script defer src="data/cultures/classical.js?v=0.5b2"></script>
-  <script defer src="data/naming/classical.js?v=0.5b2"></script>
-  <script defer src="src/sim/demographics.js?v=0.5b2"></script>
-  <script defer src="src/sim/region.js?v=0.5b2"></script>
-  <script defer src="src/sim/terrain.js?v=0.5b2"></script>
-  <script defer src="src/sim/layout.js?v=0.5b2"></script>
-  <script defer src="src/sim/naming.js?v=0.5b2"></script>
-  <script defer src="src/sim/buildings.js?v=0.5b2"></script>
-  <script defer src="src/sim/population.js?v=0.5b2"></script>
-  <script defer src="src/sim/factions.js?v=0.5b2"></script>
-  <script defer src="src/sim/search.js?v=0.5b2"></script>
-  <script defer src="src/ui/themes.js?v=0.5b2"></script>
-  <script defer src="src/ui/storage.js?v=0.5b2"></script>
-  <script defer src="src/ui/export.js?v=0.5b2"></script>
-  <script defer src="src/ui/viewport.js?v=0.5b2"></script>
-  <script defer src="src/ui/inspector.js?v=0.5b2"></script>
-  <script defer src="src/ui/app.js?v=0.5b2"></script>
+  <script defer src="src/core/namespace.js?v=0.5c4"></script>
+  <script defer src="src/core/rng.js?v=0.5c4"></script>
+  <script defer src="src/core/geom.js?v=0.5c4"></script>
+  <script defer src="data/eras/classical.js?v=0.5c4"></script>
+  <script defer src="data/cultures/classical.js?v=0.5c4"></script>
+  <script defer src="data/naming/classical.js?v=0.5c4"></script>
+  <script defer src="src/sim/demographics.js?v=0.5c4"></script>
+  <script defer src="src/sim/region.js?v=0.5c4"></script>
+  <script defer src="src/sim/terrain.js?v=0.5c4"></script>
+  <script defer src="src/sim/layout.js?v=0.5c4"></script>
+  <script defer src="src/sim/naming.js?v=0.5c4"></script>
+  <script defer src="src/sim/buildings.js?v=0.5c4"></script>
+  <script defer src="src/sim/population.js?v=0.5c4"></script>
+  <script defer src="src/sim/factions.js?v=0.5c4"></script>
+  <script defer src="src/sim/interior.js?v=0.5c4"></script>
+  <script defer src="src/sim/search.js?v=0.5c4"></script>
+  <script defer src="src/ui/themes.js?v=0.5c4"></script>
+  <script defer src="src/ui/storage.js?v=0.5c4"></script>
+  <script defer src="src/ui/export.js?v=0.5c4"></script>
+  <script defer src="src/ui/floorplan.js?v=0.5c4"></script>
+  <script defer src="src/ui/viewport.js?v=0.5c4"></script>
+  <script defer src="src/ui/inspector.js?v=0.5c4"></script>
+  <script defer src="src/ui/app.js?v=0.5c4"></script>
 </body>
 </html>

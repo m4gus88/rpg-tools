@@ -470,6 +470,9 @@
               </div>
             ` : ''}
           </div>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-top:10px" data-open-floorplan="${escapeHtml(item.id)}">
+            Open Tactical Floorplan (5ft Grid)
+          </button>
         </section>
 
         ${!item.isResidential ? `
@@ -749,6 +752,17 @@
     const backBtn = document.getElementById('inspector-back-btn');
     if (backBtn && typeof onBack === 'function') {
       backBtn.addEventListener('click', onBack);
+    }
+
+    const onOpenFloorplan = callbacks && callbacks.onOpenFloorplan;
+    if (typeof onOpenFloorplan === 'function') {
+      container.querySelectorAll('[data-open-floorplan]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bid = btn.getAttribute('data-open-floorplan');
+          const b = buildingData && buildingData.buildings.find((x) => x.id === bid);
+          if (b) onOpenFloorplan(b);
+        });
+      });
     }
 
     if (typeof onNavigate === 'function') {

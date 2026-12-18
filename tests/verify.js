@@ -24,10 +24,12 @@ require('../src/sim/naming.js');
 require('../src/sim/buildings.js');
 require('../src/sim/population.js');
 require('../src/sim/factions.js');
+require('../src/sim/interior.js');
 require('../src/sim/search.js');
 require('../src/ui/themes.js');
 require('../src/ui/storage.js');
 require('../src/ui/export.js');
+require('../src/ui/floorplan.js');
 
 const CityGen = globalThis.CityGen;
 const { createRNG, hashSeed } = CityGen.core;
@@ -1377,6 +1379,136 @@ test('Portable JSON save round-trip reproduces identical city and validates malf
   console.log(
     `  [EXPORT-5B] "${b1.settlementName}": JSON ${(jsonText.length / 1024).toFixed(1)} KB | SVG ${(CityGen.exporter.generateMapSVG(scene1, { themeId: 'parchment' }).length / 1024).toFixed(1)} KB | MD ${(md.length / 1024).toFixed(1)} KB`
   );
+});
+
+console.log('\n=== Phase 5C: Multi-Story Tactical Building Floorplans ===');
+
+test('Multi-story floorplans are deterministic, align stairwells vertically, place occupants, and export VTT SVG', () => {
+  const m = generateDemographics({
+    seed: 'FLOORPLAN-CITY-5K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 5000,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+  const r = generateRegionalContext(m);
+  const t = generateTerrain({ seed: 'FLOORPLAN-CITY-5K', terrainFeatures: ['hills', 'river'], referenceRadiusMeters: 310 });
+  const l = generateLayout({ manifest: m, terrain: t, region: r });
+  const bData = generateBuildings({ manifest: m, terrain: t, layout: l });
+  const pop = generatePopulation({ manifest: m, layout: l, region: r, buildingData: bData });
+  const fac = generateFactions({ manifest: m, layout: l, region: r, buildingData: bData, populationData: pop });
+
+  // Test multi-story archetypes (inn, insula, barracks/watch, domus, major_temple)
+  const sampleTypes = ['inn', 'insula', 'watch_station', 'domus', 'major_temple'];
+  for (const tid of sampleTypes) {
+    const bld = bData.buildings.find((b) => b.typeId === tid);
+    if (!bld) continue;
+    const occ = pop.getBuildingOccupants(bld.id);
+    const bf = fac.getFactionsForBuilding(bld.id);
+
+    const fp1 = CityGen.sim.generateFloorplan({ building: bld, manifest: m, occupants: occ, factions: bf });
+    const fp2 = CityGen.sim.generateFloorplan({ building: bld, manifest: m, occupants: occ, factions: bf });
+    assert.deepStrictEqual(fp1, fp2, `Floorplan for ${tid} must be deterministic`);
+    assert.ok(fp1.cols >= 6 && fp1.rows >= 6, `Floorplan ${tid} must have valid tactical grid dimensions`);
+
+    if (tid === 'inn' || tid === 'insula' || tid === 'watch_station') {
+      assert.ok(fp1.floors.length >= 2, `Expected multi-story floorplan for ${tid}, got ${fp1.floors.length}`);
+      // Verify vertical stairwell alignment across every connected floor!
+      const stairs = fp1.floors
+        .map((fl) => fl.rooms.find((rm) => rm.kind === 'stairwell'))
+        .filter(Boolean);
+      assert.ok(stairs.length >= 2, `Expected aligned stairwells across floors for ${tid}`);
+      for (let i = 1; i < stairs.length; i++) {
+        assert.strictEqual(stairs[i].x, stairs[0].x, `Stairwell X must align vertically on ${tid}`);
+        assert.strictEqual(stairs[i].y, stairs[0].y, `Stairwell Y must align vertically on ${tid}`);
+      }
+    }
+
+    // Verify occupant tokens placed into rooms when occupants exist
+    const totalPlacedTokens = fp1.floors.reduce(
+      (sum, fl) => sum + fl.rooms.reduce((rs, rm) => rs + (rm.occupants ? rm.occupants.length : 0), 0),
+      0
+    );
+    if (occ.staff.length + occ.residents.length > 0) {
+      assert.ok(totalPlacedTokens >= 1, `Expected real occupants placed inside ${tid} floorplan`);
+    }
+
+    // Verify every prop has a non-empty label & hitTestFloorplan hits tokens, props, and rooms
+    const defFloor = fp1.floors[fp1.defaultFloorIndex];
+    const mockMetrics = { ox: 40, oy: 40, cellPx: 40, mapW: fp1.cols * 40, mapH: fp1.rows * 40, cols: fp1.cols, rows: fp1.rows };
+    for (const rm of defFloor.rooms) {
+      for (const prop of rm.props || []) {
+        assert.ok(prop.id && prop.label && prop.label.length > 0, `Prop ${prop.type} in ${tid} must have id and label`);
+      }
+      if (rm.occupants && rm.occupants.length > 0) {
+        const occ = rm.occupants[0];
+        const hit = CityGen.ui.floorplan.hitTestFloorplan(fp1, fp1.defaultFloorIndex, 40 + occ.gx * 40, 40 + occ.gy * 40, mockMetrics);
+        assert.ok(hit && hit.type === 'token' && hit.item.id === occ.id, `hitTestFloorplan should hit token ${occ.name}`);
+      }
+    }
+
+    // Verify zero-DOM Vector SVG export for all 3 themes
+    for (const themeId of ['clean', 'parchment', 'blueprint']) {
+      const svg = CityGen.ui.floorplan.generateFloorplanSVG(fp1, fp1.defaultFloorIndex, { themeId });
+      assert.ok(svg.startsWith('<?xml') && svg.includes('<g id="combat-grid"') && svg.includes('5 ft (1.5 m)'), `Floorplan SVG (${tid}/${themeId}) invalid`);
+    }
+  }
+
+  // Verify Celtic roundhouse circular floorplan + oval amphitheatre + round lighthouse + courtyard parity
+  const celticM = generateDemographics({
+    seed: 'CELTIC-ROUND-1K',
+    eraId: 'classical',
+    cultureId: 'celtic',
+    settlementAge: 'established',
+    targetPopulation: 1200,
+    terrainFeatures: ['hills', 'forest'],
+    role: 'agricultural'
+  });
+  const roundDummy = { id: 'bld-round-0', name: 'Hearth of Brennos', typeId: 'cottage', typeName: 'Roundhouse', category: 'residential', shape: 'round', width: 11, depth: 11, households: 1, workers: 0, streetName: 'Ridge Track', districtName: 'South Ward' };
+  const cFp = CityGen.sim.generateFloorplan({ building: roundDummy, manifest: celticM });
+  assert.strictEqual(cFp.archetype, 'roundhouse');
+  assert.strictEqual(cFp.floors[0].isCircular, true, 'Celtic roundhouse should produce a circular floorplan');
+
+  const ovalAmp = { id: 'bld-amp-0', name: 'Grand Amphitheatre', typeId: 'amphitheatre', typeName: 'Amphitheatre', category: 'civic', shape: 'oval', width: 38, depth: 30, households: 0, workers: 10, streetName: 'Via Arena', districtName: 'Forum' };
+  const ampFp = CityGen.sim.generateFloorplan({ building: ovalAmp, manifest: m });
+  assert.strictEqual(ampFp.footprintShape, 'oval');
+  assert.strictEqual(ampFp.floors.length, 2, 'Amphitheatre should have Hypogeum + Arena level');
+  assert.strictEqual(ampFp.floors[1].isOval, true, 'Oval amphitheatre must render with elliptical floorplan');
+
+  const roundLh = { id: 'bld-lh-0', name: 'Harbor Pharos', typeId: 'lighthouse', typeName: 'Lighthouse', category: 'maritime', shape: 'round', width: 10, depth: 10, households: 1, workers: 4, streetName: 'Quay Way', districtName: 'Harbor' };
+  const lhFp = CityGen.sim.generateFloorplan({ building: roundLh, manifest: m });
+  assert.strictEqual(lhFp.floors.length, 3, 'Round lighthouse should have 3 circular tower levels');
+  assert.ok(lhFp.floors.every((fl) => fl.isCircular), 'Every lighthouse floor must be circular');
+
+  // Every courtyard-shaped building on the city map must have an open-air courtyard on Ground Floor!
+  const courtyardBlds = bData.buildings.filter((b) => b.shape === 'courtyard').slice(0, 12);
+  for (const cb of courtyardBlds) {
+    const cbfp = CityGen.sim.generateFloorplan({ building: cb, manifest: m });
+    const gFl = cbfp.floors.find((fl) => fl.level === 0);
+    assert.ok(gFl && gFl.rooms.some((rm) => rm.isOpenAir || rm.kind === 'courtyard'), `Courtyard building ${cb.typeId} must include an open courtyard on Ground Floor`);
+  }
+
+  // Verify functional specificity across specialized civic/trade/craft/extractive building types & originEra hook
+  const funcChecks = [
+    { typeId: 'physician', shape: 'rect', width: 12, depth: 10, expectArchetype: 'clinic', expectRoom: /Surgery|Examination/i },
+    { typeId: 'moneychanger', shape: 'rect', width: 12, depth: 10, expectArchetype: 'bank', expectRoom: /Vault/i },
+    { typeId: 'school_rhetoric', shape: 'courtyard', width: 16, depth: 13, expectArchetype: 'school', expectRoom: /Lecture|Library/i },
+    { typeId: 'thermopolium', shape: 'rect', width: 11, depth: 9, expectArchetype: 'cookshop', expectRoom: /Food & Wine Counter/i },
+    { typeId: 'shipwright', shape: 'rect', width: 18, depth: 12, expectArchetype: 'shipyard', expectRoom: /Slipway/i },
+    { typeId: 'salt_works', shape: 'rect', width: 14, depth: 11, expectArchetype: 'extractive_yard', expectRoom: /Evaporation Pans/i },
+    { typeId: 'tanner', shape: 'rect', width: 13, depth: 10, expectArchetype: 'workshop', expectRoom: /Tanning Vats/i }
+  ];
+  for (const fc of funcChecks) {
+    const dummy = { id: `fn-${fc.typeId}`, name: `Test ${fc.typeId}`, typeId: fc.typeId, typeName: fc.typeId, category: 'trade', shape: fc.shape, width: fc.width, depth: fc.depth, households: 1, workers: 3, originEra: 'classical', streetName: 'Via Test', districtName: 'Market' };
+    const fp = CityGen.sim.generateFloorplan({ building: dummy, manifest: m });
+    assert.strictEqual(fp.archetype, fc.expectArchetype, `${fc.typeId} should use archetype ${fc.expectArchetype}, got ${fp.archetype}`);
+    assert.strictEqual(fp.originEra, 'classical');
+    assert.ok(fp.floors.some((fl) => fl.rooms.some((rm) => fc.expectRoom.test(rm.name))), `${fc.typeId} floorplan should contain room matching ${fc.expectRoom}`);
+  }
+
+  console.log('  [FLOORPLAN-5C] Verified shape parity, function-specific layouts across all trades/services, aligned stairwells & VTT SVG');
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);
