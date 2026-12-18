@@ -81,6 +81,7 @@
       this._hovered = null;
       this._selected = null;
       this.filterState = null;
+      this.focusedPersonLinks = null;
 
       this._isDragging = false;
       this._dragDistance = 0;
@@ -240,7 +241,33 @@
 
     clearSelection() {
       this._selected = null;
+      this.focusedPersonLinks = null;
       this.render();
+    }
+
+    setFocusedPerson(homeBld, workBld) {
+      if (!homeBld && !workBld) {
+        this.focusedPersonLinks = null;
+        this.render();
+        return;
+      }
+      this.focusedPersonLinks = { homeBld: homeBld || null, workBld: workBld || null };
+      const pts = [];
+      if (homeBld) pts.push({ x: homeBld.x, y: homeBld.y });
+      if (workBld) pts.push({ x: workBld.x, y: workBld.y });
+      if (pts.length === 1) {
+        this.camera.x = pts[0].x;
+        this.camera.y = pts[0].y;
+        if (this.camera.zoom < 1.35) this.camera.zoom = 1.55;
+      } else if (pts.length === 2) {
+        this.camera.x = (pts[0].x + pts[1].x) * 0.5;
+        this.camera.y = (pts[0].y + pts[1].y) * 0.5;
+        const span = Math.max(120, CityGen.core.geom.dist(pts[0], pts[1]) * 1.9);
+        const minDim = Math.min(this._width, this._height);
+        this.camera.zoom = CityGen.core.geom.clamp(minDim / span, this.camera.minZoom, 2.0);
+      }
+      this.render();
+      this._updateHud();
     }
 
     setFilterState(filterState) {
@@ -332,6 +359,7 @@
       this._hovered = null;
       this._selected = null;
       this.filterState = null;
+      this.focusedPersonLinks = null;
       this._updateHoverReadout();
 
       this._bakeTerrainIfNeeded();
@@ -762,30 +790,12 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
-
-      // District labels (drawn on top so borders don't cut through text)
-      for (const dist of this.layout.districts) {
-        const isSelected = this._selected && this._selected.type === 'district' && this._selected.item.id === dist.id;
-        const fontSize = Math.max(8, Math.min(13, 10.5 / this.camera.zoom));
-        ctx.font = `${isSelected ? '700' : '600'} ${fontSize}px ${fontFamily}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const label = dist.name.toUpperCase();
-
-        // Crisp white halo for readability over terrain & roads
-        ctx.lineWidth = 3 / this.camera.zoom;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.strokeText(label, dist.centroid.x, dist.centroid.y);
-        ctx.fillStyle = isSelected ? '#9a3412' : 'rgba(51, 65, 85, 0.85)';
-        ctx.fillText(label, dist.centroid.x, dist.centroid.y);
-      }
     }
 
     _drawRoadsWorld(ctx) {
       if (!this.layout || !this.layers.roads) return;
-      const fontFamily = getComputedStyle(document.body).fontFamily;
 
-      // 1. Maritime Sea Lanes
+      // 1. Maritime Sea Lanes (labels handled in unified screen-space collision pass)
       for (const route of this.layout.externalRoutes) {
         if (route.type !== 'sea_lane' || route.points.length < 2) continue;
         ctx.save();
@@ -796,21 +806,6 @@
         ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        // Sea lane destination tag near outer end
-        const tip = route.points[route.points.length - 1];
-        const prev = route.points[route.points.length - 2];
-        const pos = CityGen.core.geom.lerpVec(prev, tip, 0.72);
-        const fs = Math.max(8, 10 / this.camera.zoom);
-        ctx.font = `600 ${fs}px ${fontFamily}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3 / this.camera.zoom;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-        const txt = `⚓ ${route.neighbor.name} (${route.neighbor.distanceDays}d)`;
-        ctx.strokeText(txt, pos.x, pos.y);
-        ctx.fillStyle = '#0369a1';
-        ctx.fillText(txt, pos.x, pos.y);
         ctx.restore();
       }
 
@@ -915,155 +910,258 @@
         ctx.stroke();
         ctx.restore();
       }
-
-      // 4. Regional Highway Destination Labels near outer edge
-      for (const route of this.layout.externalRoutes) {
-        if (route.type === 'sea_lane' || route.points.length < 3) continue;
-        const pt = route.points[Math.min(2, route.points.length - 1)];
-        const fs = Math.max(8, 10 / this.camera.zoom);
-        ctx.font = `600 ${fs}px ${fontFamily}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const txt = `→ ${route.neighbor.name} (${route.neighbor.distanceDays}d)`;
-        ctx.lineWidth = 3.2 / this.camera.zoom;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.strokeText(txt, pt.x, pt.y);
-        ctx.fillStyle = '#475569';
-        ctx.fillText(txt, pt.x, pt.y);
-      }
     }
 
-    _drawGeographyLabelsWorld(ctx) {
-      if (!this.layers.geoLabels || !this.geoLabels || this.geoLabels.length === 0) return;
-      const fontFamily = getComputedStyle(document.body).fontFamily;
+    /**
+     * Screen-space AABB label collision check & registration (guarantees zero overlapping text labels).
+     */
+    _claimLabelBox(boxes, sx, sy, w, h, align, angle) {
+      const padX = 5;
+      const padY = 3;
+      let halfW = w * 0.5;
+      let halfH = h * 0.5;
+      if (angle) {
+        const c = Math.abs(Math.cos(angle));
+        const s = Math.abs(Math.sin(angle));
+        halfW = (w * c + h * s) * 0.5;
+        halfH = (w * s + h * c) * 0.5;
+      }
 
-      const styles = {
-        water: { color: '#1d5f83', halo: 'rgba(235, 245, 250, 0.88)', weight: '600 italic', size: 12.5 },
-        relief: { color: '#57534e', halo: 'rgba(248, 246, 240, 0.88)', weight: '700 italic', size: 12 },
-        forest: { color: '#3f6212', halo: 'rgba(244, 247, 238, 0.88)', weight: '600 italic', size: 11.5 },
-        marsh: { color: '#0f766e', halo: 'rgba(240, 248, 246, 0.88)', weight: '600 italic', size: 11 },
-        desert: { color: '#92400e', halo: 'rgba(248, 242, 228, 0.88)', weight: '600 italic', size: 12 },
-        plains: { color: '#64748b', halo: 'rgba(248, 247, 242, 0.88)', weight: '600 italic', size: 11.5 }
+      let cx = sx;
+      if (!angle) {
+        if (align === 'left') cx = sx + halfW;
+        else if (align === 'right') cx = sx - halfW;
+      }
+
+      const x1 = cx - halfW - padX;
+      const x2 = cx + halfW + padX;
+      const y1 = sy - halfH - padY;
+      const y2 = sy + halfH + padY;
+
+      // Skip off-screen labels cleanly
+      if (x2 < 4 || x1 > this._width - 4 || y2 < 4 || y1 > this._height - 4) return false;
+
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        if (x1 < b.x2 && x2 > b.x1 && y1 < b.y2 && y2 > b.y1) {
+          return false;
+        }
+      }
+      boxes.push({ x1, y1, x2, y2 });
+      return true;
+    }
+
+    /**
+     * Unified Priority Screen-Space Label Pass (strictly zero text-on-text collisions).
+     */
+    _drawAllLabelsScreen(ctx) {
+      if (!this.layout) return;
+      const G = CityGen.core.geom;
+      const fontFamily = getComputedStyle(document.body).fontFamily;
+      const boxes = [];
+
+      const tryDraw = (text, sx, sy, opts) => {
+        const font = opts.font;
+        const align = opts.align || 'center';
+        const angle = opts.angle || 0;
+        const nudges = opts.nudges || [0];
+        ctx.font = font;
+        const tw = ctx.measureText(text).width;
+        const th = opts.fontSize || 11;
+
+        for (let n = 0; n < nudges.length; n++) {
+          const ny = sy + nudges[n];
+          if (!this._claimLabelBox(boxes, sx, ny, tw, th, align, angle)) continue;
+
+          ctx.save();
+          ctx.translate(sx, ny);
+          if (angle) ctx.rotate(angle);
+          ctx.font = font;
+          ctx.textAlign = angle ? 'center' : align;
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = opts.haloWidth || 3.4;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = opts.halo || 'rgba(255, 255, 255, 0.94)';
+          ctx.strokeText(text, 0, 0);
+          ctx.fillStyle = opts.color || '#1e293b';
+          ctx.fillText(text, 0, 0);
+          ctx.restore();
+          return true;
+        }
+        return false;
       };
 
-      for (const gl of this.geoLabels) {
-        const st = styles[gl.style] || styles.plains;
-        const fs = Math.max(9.5, Math.min(18, st.size / this.camera.zoom));
-
-        ctx.save();
-        ctx.translate(gl.x, gl.y);
-        if (gl.angle) ctx.rotate(gl.angle);
-        ctx.font = `${st.weight} ${fs}px ${fontFamily}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        const text = gl.style === 'relief' || gl.feature === 'seashore' || gl.feature === 'island'
-          ? gl.name.toUpperCase()
-          : gl.name;
-
-        ctx.lineWidth = 3.5 / this.camera.zoom;
-        ctx.strokeStyle = st.halo;
-        ctx.strokeText(text, 0, 0);
-        ctx.fillStyle = st.color;
-        ctx.fillText(text, 0, 0);
-        ctx.restore();
+      // Priority 1: Focused Person HOME / WORK Pins
+      if (this.focusedPersonLinks) {
+        const { homeBld, workBld } = this.focusedPersonLinks;
+        const drawPinLbl = (bld, text, color) => {
+          if (!bld) return;
+          const sp = this.worldToScreen(bld.x, bld.y);
+          const rPx = Math.max(bld.boundRadius * this.camera.zoom + 5, 12);
+          tryDraw(text, sp.x, sp.y - rPx - 8, {
+            font: `700 11px ${fontFamily}`,
+            fontSize: 11,
+            color
+          });
+        };
+        if (homeBld && workBld && homeBld.id === workBld.id) {
+          drawPinLbl(homeBld, 'HOME & WORK', '#c2410c');
+        } else {
+          drawPinLbl(homeBld, 'HOME', '#c2410c');
+          drawPinLbl(workBld, 'WORK', '#0f766e');
+        }
       }
-    }
 
-    _drawStreetLabelsWorld(ctx) {
-      if (!this.layout || !this.layers.roads || !this.layers.streetLabels) return;
-      const fontFamily = getComputedStyle(document.body).fontFamily;
-      const filterActive = Boolean(this.filterState && this.filterState.isActive && this.filterState.matchedStreetIds.size > 0);
+      // Priority 2: Landmark Labels (FORUM, CAPITOLIUM, HARBOR, NECROPOLIS)
+      if (this.layers.landmarks) {
+        for (const lm of this.layout.landmarks) {
+          let wy = lm.point.y;
+          if (lm.kind === 'citadel') wy = lm.point.y - lm.radius - 10 / this.camera.zoom;
+          else if (lm.kind === 'harbor') wy = lm.point.y - lm.radius * 0.85;
+          const sp = this.worldToScreen(lm.point.x, wy);
+          const color =
+            lm.kind === 'citadel' ? '#0f766e' : lm.kind === 'harbor' ? '#0369a1' : lm.kind === 'necropolis' ? '#475569' : '#9a3412';
+          tryDraw(lm.name, sp.x, sp.y, {
+            font: `700 11px ${fontFamily}`,
+            fontSize: 11,
+            color,
+            nudges: [0, -14, 14]
+          });
+        }
+      }
 
-      // Show arterial streets at all normal zooms; reveal secondary streets as user zooms in
-      const showSecondary = this.camera.zoom >= 0.62;
-      const fs = Math.max(6.5, Math.min(10.5, 9.5 / this.camera.zoom));
-      ctx.font = `600 ${fs}px ${fontFamily}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      // Priority 3: Gate Labels
+      if (this.layers.walls && this.layers.gateLabels && this.layout.fortifications.wallType !== 'none') {
+        const civic = this.terrain ? this.terrain.anchors.civicCenter : { x: 0, y: 0 };
+        for (const g of this.layout.fortifications.gates) {
+          const outDir = G.normalize(G.sub(g.point, civic));
+          const sp = this.worldToScreen(g.point.x, g.point.y);
+          const align = outDir.x > 0.28 ? 'left' : outDir.x < -0.28 ? 'right' : 'center';
+          tryDraw(g.name, sp.x + outDir.x * 16, sp.y + outDir.y * 16, {
+            font: `700 10px ${fontFamily}`,
+            fontSize: 10,
+            color: '#9a3412',
+            align,
+            nudges: [0, -13, 13]
+          });
+        }
+      }
 
-      const drawnCenters = [];
-      const minSpacing = 72 / this.camera.zoom;
+      // Priority 4: District Labels (gracefully nudges or skips when coinciding with FORUM / ACROPOLIS)
+      if (this.layers.districts) {
+        for (const dist of this.layout.districts) {
+          const isSel = this._selected && this._selected.type === 'district' && this._selected.item.id === dist.id;
+          const sp = this.worldToScreen(dist.centroid.x, dist.centroid.y);
+          tryDraw(dist.name.toUpperCase(), sp.x, sp.y, {
+            font: `${isSel ? '700' : '600'} 10.5px ${fontFamily}`,
+            fontSize: 10.5,
+            color: isSel ? '#9a3412' : 'rgba(51, 65, 85, 0.88)',
+            halo: 'rgba(255, 255, 255, 0.88)',
+            nudges: [0, 18, -18, 32]
+          });
+        }
+      }
 
-      const sortedRoads = this.layout.roads
-        .filter((r) => r.name && r.tier !== 'highway' && r.tier !== 'lane' && r.points.length >= 2)
-        .sort((a, b) => {
-          const aMatch = filterActive && this.filterState.matchedStreetIds.has(a.id) ? 0 : 1;
-          const bMatch = filterActive && this.filterState.matchedStreetIds.has(b.id) ? 0 : 1;
-          if (aMatch !== bMatch) return aMatch - bMatch;
-          if (a.tier === 'arterial' && b.tier !== 'arterial') return -1;
-          if (b.tier === 'arterial' && a.tier !== 'arterial') return 1;
-          return 0;
-        });
+      // Priority 5: Geography Labels (River, Sea, Lake, Mountains, Hills, Forest, Desert, Marsh, Plains)
+      if (this.layers.geoLabels && this.geoLabels && this.geoLabels.length > 0) {
+        const geoStyles = {
+          water: { color: '#1d5f83', halo: 'rgba(235, 245, 250, 0.9)', weight: '600 italic', size: 12 },
+          relief: { color: '#57534e', halo: 'rgba(248, 246, 240, 0.9)', weight: '700 italic', size: 11.5 },
+          forest: { color: '#3f6212', halo: 'rgba(244, 247, 238, 0.9)', weight: '600 italic', size: 11 },
+          marsh: { color: '#0f766e', halo: 'rgba(240, 248, 246, 0.9)', weight: '600 italic', size: 10.5 },
+          desert: { color: '#92400e', halo: 'rgba(248, 242, 228, 0.9)', weight: '600 italic', size: 11.5 },
+          plains: { color: '#64748b', halo: 'rgba(248, 247, 242, 0.9)', weight: '600 italic', size: 11 }
+        };
+        for (const gl of this.geoLabels) {
+          const st = geoStyles[gl.style] || geoStyles.plains;
+          const sp = this.worldToScreen(gl.x, gl.y);
+          const text = gl.style === 'relief' || gl.feature === 'seashore' || gl.feature === 'island'
+            ? gl.name.toUpperCase()
+            : gl.name;
+          tryDraw(text, sp.x, sp.y, {
+            font: `${st.weight} ${st.size}px ${fontFamily}`,
+            fontSize: st.size,
+            color: st.color,
+            halo: st.halo,
+            angle: gl.angle || 0,
+            nudges: [0, 16, -16]
+          });
+        }
+      }
 
-      for (const road of sortedRoads) {
-        const isMatched = filterActive && this.filterState.matchedStreetIds.has(road.id);
-        if (!isMatched && road.tier === 'secondary' && !showSecondary) continue;
-
-        let bestIdx = Math.floor((road.points.length - 1) * 0.5);
-        let bestLen = 0;
-        for (let i = 0; i < road.points.length - 1; i++) {
-          const l = CityGen.core.geom.dist(road.points[i], road.points[i + 1]);
-          if (l > bestLen) {
-            bestLen = l;
-            bestIdx = i;
+      // Priority 6: Regional Highway & Sea-Lane Destination Labels
+      if (this.layers.roads) {
+        for (const route of this.layout.externalRoutes) {
+          if (route.points.length < 2) continue;
+          if (route.type === 'sea_lane') {
+            const tip = route.points[route.points.length - 1];
+            const prev = route.points[route.points.length - 2];
+            const pos = G.lerpVec(prev, tip, 0.72);
+            const sp = this.worldToScreen(pos.x, pos.y);
+            tryDraw(`⚓ ${route.neighbor.name} (${route.neighbor.distanceDays}d)`, sp.x, sp.y, {
+              font: `600 10px ${fontFamily}`,
+              fontSize: 10,
+              color: '#0369a1',
+              nudges: [0, -14, 14]
+            });
+          } else if (route.points.length >= 3) {
+            const pt = route.points[Math.min(2, route.points.length - 1)];
+            const sp = this.worldToScreen(pt.x, pt.y);
+            tryDraw(`→ ${route.neighbor.name} (${route.neighbor.distanceDays}d)`, sp.x, sp.y, {
+              font: `600 10px ${fontFamily}`,
+              fontSize: 10,
+              color: '#475569',
+              nudges: [0, -14, 14]
+            });
           }
         }
-        if (bestLen < 16) continue;
+      }
 
-        const a = road.points[bestIdx];
-        const b = road.points[bestIdx + 1];
-        const mx = (a.x + b.x) * 0.5;
-        const my = (a.y + b.y) * 0.5;
+      // Priority 7: Street Name Labels (rotated along street segments, zero collisions!)
+      if (this.layers.roads && this.layers.streetLabels) {
+        const filterActive = Boolean(this.filterState && this.filterState.isActive && this.filterState.matchedStreetIds.size > 0);
+        const showSecondary = this.camera.zoom >= 0.62;
+        const sortedRoads = this.layout.roads
+          .filter((r) => r.name && r.tier !== 'highway' && r.tier !== 'lane' && r.points.length >= 2)
+          .sort((a, b) => {
+            const aMatch = filterActive && this.filterState.matchedStreetIds.has(a.id) ? 0 : 1;
+            const bMatch = filterActive && this.filterState.matchedStreetIds.has(b.id) ? 0 : 1;
+            if (aMatch !== bMatch) return aMatch - bMatch;
+            if (a.tier === 'arterial' && b.tier !== 'arterial') return -1;
+            if (b.tier === 'arterial' && a.tier !== 'arterial') return 1;
+            return 0;
+          });
 
-        if (!isMatched && drawnCenters.some((c) => Math.hypot(c.x - mx, c.y - my) < minSpacing)) {
-          continue;
+        for (const road of sortedRoads) {
+          const isMatched = filterActive && this.filterState.matchedStreetIds.has(road.id);
+          if (!isMatched && road.tier === 'secondary' && !showSecondary) continue;
+
+          let bestIdx = 0;
+          let bestLen = 0;
+          for (let i = 0; i < road.points.length - 1; i++) {
+            const l = G.dist(road.points[i], road.points[i + 1]);
+            if (l > bestLen) {
+              bestLen = l;
+              bestIdx = i;
+            }
+          }
+          if (bestLen * this.camera.zoom < 32 && !isMatched) continue;
+
+          const a = road.points[bestIdx];
+          const b = road.points[bestIdx + 1];
+          const sp = this.worldToScreen((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+          let ang = Math.atan2(b.y - a.y, b.x - a.x);
+          if (ang > Math.PI * 0.5 || ang < -Math.PI * 0.5) ang += Math.PI;
+
+          tryDraw(road.name, sp.x, sp.y - 6, {
+            font: `600 9.5px ${fontFamily}`,
+            fontSize: 9.5,
+            color: isMatched ? '#c2410c' : road.tier === 'arterial' ? '#334155' : '#64748b',
+            angle: ang,
+            nudges: [0]
+          });
         }
-        drawnCenters.push({ x: mx, y: my });
-
-        let ang = Math.atan2(b.y - a.y, b.x - a.x);
-        if (ang > Math.PI * 0.5 || ang < -Math.PI * 0.5) ang += Math.PI;
-
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(ang);
-        ctx.lineWidth = 3 / this.camera.zoom;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-        ctx.strokeText(road.name, 0, -5 / this.camera.zoom);
-        ctx.fillStyle = isMatched ? '#c2410c' : road.tier === 'arterial' ? '#334155' : '#64748b';
-        ctx.fillText(road.name, 0, -5 / this.camera.zoom);
-        ctx.restore();
       }
-    }
-
-    _drawGateLabelsWorld(ctx) {
-      if (!this.layout || !this.layers.walls || !this.layers.gateLabels) return;
-      const gates = this.layout.fortifications.gates;
-      if (!gates || gates.length === 0 || this.layout.fortifications.wallType === 'none') return;
-
-      const G = CityGen.core.geom;
-      const civic = this.terrain ? this.terrain.anchors.civicCenter : { x: 0, y: 0 };
-      const fontFamily = getComputedStyle(document.body).fontFamily;
-      const fs = Math.max(7, Math.min(10.5, 9.5 / this.camera.zoom));
-
-      ctx.save();
-      ctx.font = `700 ${fs}px ${fontFamily}`;
-      ctx.textBaseline = 'middle';
-
-      for (const g of gates) {
-        const outDir = G.normalize(G.sub(g.point, civic));
-        const offset = Math.max(14, 16 / this.camera.zoom);
-        const lx = g.point.x + outDir.x * offset;
-        const ly = g.point.y + outDir.y * offset;
-
-        ctx.textAlign = outDir.x > 0.28 ? 'left' : outDir.x < -0.28 ? 'right' : 'center';
-        ctx.lineWidth = 3.2 / this.camera.zoom;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-        ctx.strokeText(g.name, lx, ly);
-        ctx.fillStyle = '#9a3412';
-        ctx.fillText(g.name, lx, ly);
-      }
-      ctx.restore();
     }
 
     _drawSingleBuilding(ctx, b, fillStyle, strokeStyle, lineWidth, drawHalo) {
@@ -1382,6 +1480,45 @@
       }
     }
 
+    _drawPersonFocusOverlayWorld(ctx) {
+      if (!this.focusedPersonLinks) return;
+      const { homeBld, workBld } = this.focusedPersonLinks;
+      const fontFamily = getComputedStyle(document.body).fontFamily;
+      const fs = Math.max(8, 10.5 / this.camera.zoom);
+
+      ctx.save();
+      if (homeBld && workBld && homeBld.id !== workBld.id) {
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 2.4 / this.camera.zoom;
+        ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
+        ctx.beginPath();
+        ctx.moveTo(homeBld.x, homeBld.y);
+        ctx.lineTo(workBld.x, workBld.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const drawPin = (bld, fill, stroke) => {
+        if (!bld) return;
+        const r = Math.max(bld.boundRadius + 5 / this.camera.zoom, 12 / this.camera.zoom);
+        ctx.beginPath();
+        ctx.arc(bld.x, bld.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.4 / this.camera.zoom;
+        ctx.stroke();
+      };
+
+      if (homeBld && workBld && homeBld.id === workBld.id) {
+        drawPin(homeBld, 'rgba(234, 88, 12, 0.25)', '#c2410c');
+      } else {
+        drawPin(homeBld, 'rgba(234, 88, 12, 0.25)', '#c2410c');
+        drawPin(workBld, 'rgba(15, 118, 110, 0.25)', '#0f766e');
+      }
+      ctx.restore();
+    }
+
     _drawCompass(ctx) {
       const cx = this._width - 34;
       const cy = 78;
@@ -1436,20 +1573,18 @@
       ctx.translate(-this.camera.x, -this.camera.y);
 
       this._drawTerrainWorld(ctx);
-      this._drawGeographyLabelsWorld(ctx);
       this._drawDistrictsWorld(ctx);
       this._drawRoadsWorld(ctx);
       this._drawLandmarkGroundsWorld(ctx);
       this._drawBuildingsWorld(ctx);
       this._drawWallsWorld(ctx);
-      this._drawStreetLabelsWorld(ctx);
-      this._drawGateLabelsWorld(ctx);
-      this._drawLandmarkLabelsWorld(ctx);
+      this._drawPersonFocusOverlayWorld(ctx);
 
       ctx.restore();
 
-      // Screen-space overlays
+      // Screen-space overlays & unified collision-free label pass
       this._drawGrid(ctx);
+      this._drawAllLabelsScreen(ctx);
       this._drawCompass(ctx);
 
       ctx.restore();

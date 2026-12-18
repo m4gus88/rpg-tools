@@ -6,33 +6,24 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0–3.5 Complete (Ready for **Phase 4 — Population, Households & Social Graph**)
+- **Active Phase:** Phase 0 through Phase 4 Complete (Ready for **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 24 automated tests (including segment-sampled road-water/bridge verification and road/wall/gate detail checks); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 28 automated tests (including exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, era/culture-driven gender roles, social classes, unemployed/underworld NPCs, eager & order-independent lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
-- **Phase 0 — Project Scaffolding & Core Foundations:**
-  - `src/core/namespace.js`, `src/core/rng.js`, `src/core/geom.js` — Zero-server module registry, deterministic PRNG (`xmur3` + `Mulberry32` + `fork`), 2D geometry, `SpatialHash`, and `Noise2D`.
-  - `index.html`, `styles/main.css`, `src/ui/app.js` — Offline 3-pane cartographic workbench with in-browser Determinism Self-Test.
-- **Phase 1 & 1.5 — Classical Antiquity Demographics, Culture Overlays, Settlement Age & Regional Context:**
-  - `data/eras/classical.js` & `data/cultures/classical.js` — Classical era profile + 5 culture overlays (`roman`, `greek`, `persian`, `egyptian`, `celtic`).
-  - `src/sim/demographics.js` — Headless Census & Economic Manifest with Settlement Age (`young` / `established` / `ancient`) and `foundingEraId` continuity foundation.
-  - `src/sim/region.js` — Grounded Exports/Imports trade balance + 3–5 Regional Neighbors with bearings, route types, diplomatic stances, foreign neighbors, and hooks.
-- **Phase 2 — Geography, Terrain & Spatial Skeleton:**
-  - `src/sim/terrain.js` — Immutable 128×128 elevation/hydrology/biome terrain engine, coast/bay/island/lake carving, meandering river with bridge crossings, Marching Squares topographic contours & shorelines, and site suitability anchors.
-  - `src/sim/layout.js` — Terrain-aware fortifications, gates at highway intersections, spaced watchtowers, 5 distinct cultural street networks, stone bridges, harbor quays, landmarks, and clipped Voronoi district polygons.
-- **Phase 3 — Parcels, Buildings & Contextual Naming:**
-  - `data/naming/classical.js` & `src/sim/naming.js` — Cultural naming corpora for all 5 Classical cultures (`roman`, `greek`, `persian`, `egyptian`, `celtic`): settlement names, contextual street names (derived from dominant trades, nearby gates, harbor/river, citadel, or district), pantheon-aware temples/shrines, evocative inns/caravanserais, and family/workshop names.
-  - `src/sim/buildings.js` — Road-frontage + infill parcel generation with `SpatialHash` collision & road clearance, spatial-affinity specialized building placement (docks by harbor, tanneries/fullers near river, inns/guards by gates, civic halls around Forum/Agora/Bazaar, extramural sites outside walls), residential fill (*Domus* courtyards, *Insulae*, cottages, Celtic roundhouses), and `SpatialHash` hit-testing index.
-  - `src/ui/viewport.js` & `src/ui/inspector.js` — Color-coded architectural building footprint rendering (`rect`, `courtyard`, `round`, `oval`), zoom-aware rotated street labels, `Buildings` layer toggle, bottom-center live hover pill, full **Building Inspector View**, and clickable drill-down navigation between City Overview ↔ Districts ↔ Buildings (with pan/zoom focus).
-  - `tests/verify.js` — 21 automated tests covering Phase 0–3.5 determinism, dry-land & landmark clearance invariants, Citadel hilltop placement, cultural shapes/naming, global search/filter (including Phase 4 people hook), and full-pipeline performance.
-- **Phase 3.5 — Global Search, Filter & Map Highlighting (Pulled Forward from Phase 5):**
-  - `src/sim/search.js` — Headless multi-word search & filter engine across Buildings (name, type, classical name, category, street address, district, zone), Streets, Districts, Landmarks, Gates, and Phase 4 People hooks (highlighting both home and workplace buildings).
-  - `src/ui/viewport.js` — Vivid terracotta highlight halos for matching buildings, amber highlighting for matching streets, 1-click **Dim** (grey out non-matches) vs. **Only** (hide non-matches) toggle, and **Fit** to frame matches.
-  - `index.html`, `styles/main.css`, `src/ui/inspector.js`, `src/ui/app.js` — Sticky Search & Filter bar above the Inspector with Category & District dropdowns, live match count, grouped clickable results, and `← Back to Search Results` navigation.
-  - **Map Labels & Named Geography:** Added cultural geography naming tables (`data/naming/classical.js` + `generateGeographyLabels` in `src/sim/naming.js`) naming active rivers, seas, lakes, mountains, hills, forests, deserts, marshes, and plains across all 5 cultures, plus toggleable **Streets**, **Gates**, and **Geo** label layers on the Canvas, a clickable Surrounding Geography list in the Inspector, and search support.
-  - **Clickable Roads, Walls & Gates:** Added grounded structural details in `src/sim/layout.js` (road surface paved/dirt, width, length, drainage, traffic; wall material, height, thickness, ditch/parapet, palisade vs. ashlar vs. *Murus Gallicus* vs. mudbrick; gatehouse defenses & customs), full Canvas hover/click hit-testing & highlights, and linked Road/Wall/Gate Inspector views.
+- **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
+- **Phase 1 & 1.5 — Classical Demographics, Culture Overlays, Settlement Age & Regional Context:** `data/eras/classical.js`, `data/cultures/classical.js` (Roman, Greek, Persian, Egyptian, Celtic), `src/sim/demographics.js`, `src/sim/region.js`.
+- **Phase 2 — Geography, Terrain & Spatial Skeleton:** Immutable `src/sim/terrain.js` (heightmap, coast/bay/island/lake, meandering river + bridge crossings, Marching Squares contours), `src/sim/layout.js` (terrain-aware walls/gates/towers, river-safe bridge-routed roads, 5 distinct cultural street networks, Voronoi districts, structural road/wall/gate metadata).
+- **Phase 3 & 3.5 — Parcels, Buildings, Contextual Naming, Global Search & Atlas Labels:**
+  - `data/naming/classical.js`, `src/sim/naming.js`, `src/sim/buildings.js` — Cultural settlement, street, building, and geographic feature names; `SpatialHash` building placement with Forum/Necropolis/Wall/Gate clearance and Citadel hilltop terrace lots; `src/sim/search.js` with **Dim / Only** map highlighting, **Fit**, and clickable Roads, Walls, Gates, Districts, Landmarks, and Buildings.
+- **Phase 4 — Population, Households & Social Graph:**
+  - Extended `data/naming/classical.js` with male/female cultural given names across all 5 Classical cultures.
+  - `src/sim/population.js` — Headless deterministic household, workplace, notable leadership, and small-world social graph engine:
+    - **Eager mode** (`<= 4,500` residents): hydrates all placed buildings upfront for instant full-town NPC search.
+    - **Lazy mode** (`> 4,500` residents): eagerly generates civic/military/religious/guild notables and deterministically hydrates any clicked building on demand (`getBuildingOccupants(buildingId)`) independent of click order.
+    - Links every resident to a concrete Home & Workplace on the map with localized cultural Social Classes, Employment Status (`employed` / `dependent` / `unemployed` / `underworld` + Underworld Boss notable), era/culture-driven `genderRoles`, bidirectional Family, Coworker, Street Neighbor, and Social/Rival ties plus TTRPG Story Hooks.
+  - Upgraded `src/ui/inspector.js`, `src/ui/viewport.js`, and `src/ui/app.js` with **Notable Citizens**, live Building **Staff & Residents**, full **Person View**, **HOME / WORK** map pins + dashed commute line, and **Citizens (People)** filtering in Global Search.
 
 ---
 
@@ -40,28 +31,19 @@
 
 | Date | Decision | Rationale |
 | :--- | :--- | :--- |
-| 2026-12-18 | **Browser app using HTML, CSS, vanilla JS, zero build chain** | Matches user's existing experience, zero heavy build toolchain, maximally portable across computers. |
-| 2026-12-18 | **100% offline, zero-server `file://` via classic `<script defer>` + `CityGen` namespace** | Double-clicking `index.html` works immediately in any browser with zero CORS errors, zero build step, full performance, and clean Node testability. |
-| 2026-12-18 | **Start with Classical first + 5 Culture Overlays (`data/cultures/classical.js`)** | Chronological root for continuity; lean culture deltas drive layout geometry, density, building rosters, and terminology without duplicating era files. |
-| 2026-12-18 | **Regional Trade & Neighbors (`src/sim/region.js`) wired into Phase 2 routes** | Exports/imports and neighbor bearings feed directly into external highways, sea lanes, and gate names. |
-| 2026-12-18 | **Settlement Age + `foundingEraId` foundation** | Supports intra-era maturity now and expands into auto-evolving multi-era cities in Phase 6. |
-| 2026-12-18 | **Immutable Terrain keyed independently of Culture/Age + Offscreen Terrain Baking** | Switching cultures transforms walls, streets, buildings, and districts on the exact same coastline/hills/river at 60fps. |
-| 2026-12-18 | **Road-frontage parcel sampling + `SpatialHash` + cluster `representedUnits` cap (~1,150 footprints)** | Works uniformly across both orthogonal grids and organic Celtic/Persian curves, keeps metropolises fast (<250ms), and stores `representedUnits` for accurate Phase 4 lazy hydration. |
-
----
-
-## Open Questions
-
-- None blocking Phase 4!
+| 2026-12-18 | **Zero-server `file://` execution via classic `<script defer>` + `CityGen` namespace** | Double-clicking `index.html` works immediately offline on any computer with zero server, zero build chain, full Canvas performance, and Node testability. |
+| 2026-12-18 | **Classical First + 5 Culture Overlays + Settlement Age / `foundingEraId`** | Enables authentic Classical diversity now and clean Classical → Medieval → Modern auto-continuity in Phase 6. |
+| 2026-12-18 | **Immutable Terrain keyed independently of Culture/Age + Offscreen Terrain Baking** | Switching cultures transforms urban architecture on identical physical land at 60fps. |
+| 2026-12-18 | **Eager (`<= 4,500`) + Order-Independent Deterministic Lazy Hydration (`> 4,500`)** | Keeps small/medium towns 100% searchable immediately while 40k+ metropolises stay snappy (<250 ms) with instant deterministic building hydration on click. |
+| 2026-12-18 | **On-Demand Multi-Story Tactical Building Floorplans scheduled in Phase 5** | Uses Phase 4 occupant counts and shares Phase 5's VTT-ready PNG/SVG export pipeline (single- & multi-story buildings with shared stairwells & 5-ft/1.5 m grid toggle). |
 
 ---
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html` and inspect Phase 3: zoom in to see courtyard *Domus*, Celtic roundhouses, oval amphitheatres, contextual street labels, hover pills, and clickable Building/District inspection.
-2. Execute **Phase 4 — Population, Households & Social Graph**:
-   - Extend `data/naming/classical.js` with cultural given names (male/female), personality traits, and TTRPG hooks/occupations.
-   - Build `src/sim/population.js`:
-     - Eager full generation below threshold (e.g. <= 3,500–5,000 pop) and **deterministic lazy hydration** per building/district above threshold (always eagerly generating civic/military/religious notables & faction leaders!).
-     - Households linked to concrete residential & mixed-use buildings, workers bound to concrete workplaces on the map, and small-world social edges (family, coworkers, street neighbors, tavern/guild acquaintances, rivals/hooks).
-   - Upgrade `src/ui/inspector.js` with linked drill-down navigation: Building → Staff & Residents → click any Person → jump to their Home, Workplace, Family, and Social Connections right on the map!
+1. Have the user refresh `index.html`, click Notable Citizens, Buildings (Staff & Residents), and individual People to trace Home ↔ Work links, Families, Coworkers, Neighbors, and Citizen Search.
+2. Execute **Phase 5 — GM Usability, Tactical Floorplans & Offline Save/Export**:
+   - Map visual themes (Clean Architectural, Parchment, Blueprint) + legend.
+   - Offline Save / Load (`.json` export/import + IndexedDB local city library).
+   - High-DPI PNG & crisp SVG map export + Obsidian-ready Markdown GM Notes export.
+   - On-demand **Multi-Story Tactical Building & Landmark Floorplan Generator** (`src/sim/interior.js`) with floor tabs (`Cellar` / `Ground` / `2F+` / `Roof`), toggleable 5-ft/1.5 m combat grid, and VTT PNG/SVG export.

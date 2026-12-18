@@ -48,6 +48,13 @@
       modest: 'Modest Cottages & Suburbana',
       mixedUse: 'Tabernae (Shop-Front Dwellings)'
     },
+    genderRoles: {
+      military: 1.0,
+      watch: 1.0,
+      civic_leader: 1.0,
+      household_head: 0.86,
+      religious: 0.54
+    },
     buildingModifiers: {
       public_baths: 1.35,
       aqueduct_cistern: 1.35,
@@ -105,6 +112,14 @@
       dense: 'Multi-Family Urban Tenements',
       modest: 'Courtyard Cottages & Farmsteads',
       mixedUse: 'Ergasteria (Workshop-Dwellings)'
+    },
+    genderRoles: {
+      military: 1.0,
+      watch: 1.0,
+      civic_leader: 1.0,
+      trade: 0.92,
+      household_head: 0.88,
+      religious: 0.52
     },
     buildingModifiers: {
       theatre: 1.6,
@@ -175,6 +190,15 @@
       dense: 'Clustered Courtyard Mudbrick Blocks',
       modest: 'Courtyard Mudbrick Dwellings',
       mixedUse: 'Bazaar Stalls & Living Lofts'
+    },
+    genderRoles: {
+      military: 1.0,
+      watch: 1.0,
+      civic_leader: 0.97,
+      craft_textile: 0.25,
+      trade: 0.82,
+      religious: 0.90,
+      household_head: 0.84
     },
     buildingModifiers: {
       caravanserai: 2.0,
@@ -248,6 +272,15 @@
       modest: 'Flat-Roofed Mudbrick Homes',
       mixedUse: 'Workshop Courtyards'
     },
+    genderRoles: {
+      military: 1.0,
+      watch: 1.0,
+      civic_leader: 0.86,
+      trade: 0.66,
+      craft_textile: 0.26,
+      religious: 0.45,
+      household_head: 0.68
+    },
     buildingModifiers: {
       major_temple: 1.75,
       granary: 1.8,
@@ -318,6 +351,14 @@
       dense: 'Clustered Timber Longhouses',
       modest: 'Wattle-and-Daub Roundhouses',
       mixedUse: 'Artisan Yard Compounds'
+    },
+    genderRoles: {
+      military: 0.85,
+      watch: 0.88,
+      civic_leader: 0.72,
+      trade: 0.65,
+      religious: 0.48,
+      household_head: 0.66
     },
     fortificationOverrides: {
       ashlar_curtain_wall: {

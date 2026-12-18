@@ -66,6 +66,8 @@
     const l2 = CityGen.sim.generateLayout({ manifest: m2, terrain: t2, region: r2 });
     const b1 = CityGen.sim.generateBuildings({ manifest: m1, terrain: t1, layout: l1 });
     const b2 = CityGen.sim.generateBuildings({ manifest: m2, terrain: t2, layout: l2 });
+    const p1 = CityGen.sim.generatePopulation({ manifest: m1, layout: l1, region: r1, buildingData: b1 });
+    const p2 = CityGen.sim.generatePopulation({ manifest: m2, layout: l2, region: r2, buildingData: b2 });
 
     checks.push({
       name: 'Census + Region + Terrain determinism',
@@ -75,11 +77,12 @@
         t1.sampleElevation(0, 0) === t2.sampleElevation(0, 0)
     });
     checks.push({
-      name: 'Layout + Buildings + Naming determinism',
+      name: 'Layout + Buildings + Population determinism',
       pass:
         b1.settlementName === b2.settlementName &&
         b1.buildings.length > 40 &&
-        JSON.stringify(b1.buildings) === JSON.stringify(b2.buildings)
+        p1.notables.length >= 3 &&
+        JSON.stringify(p1.notables) === JSON.stringify(p2.notables)
     });
 
     return checks;
@@ -168,7 +171,10 @@
     function syncFilterDropdowns() {
       const era = CityGen.getEra(eraSelect.value);
       const prevCat = filterCategorySelect.value || 'all';
-      const cats = [{ id: 'all', label: 'All Categories' }];
+      const cats = [
+        { id: 'all', label: 'All Categories' },
+        { id: 'people', label: 'Citizens (People)' }
+      ];
       if (era && Array.isArray(era.categories)) {
         era.categories.forEach((c) => cats.push({ id: c.id, label: c.label }));
       }
@@ -204,6 +210,9 @@
       } else if (type === 'street') {
         const r = currentState.layout.roads.find((x) => x.id === id);
         if (r) openSelection('road', r, true);
+      } else if (type === 'person') {
+        const p = currentState.populationData && currentState.populationData.peopleById.get(id);
+        if (p) openSelection('person', p, true);
       } else if (type === 'geo') {
         const g = (currentState.geoLabels || []).find((x) => x.id === id);
         if (g) {
@@ -256,8 +265,17 @@
         }
         return;
       }
-      if (shouldFocus) {
-        viewport.selectAndFocus(type, item);
+      if (type === 'person') {
+        const blds = currentState.buildingData.buildings;
+        const homeBld = item.homeBuildingId ? blds.find((b) => b.id === item.homeBuildingId) : null;
+        const workBld = item.workplaceBuildingId ? blds.find((b) => b.id === item.workplaceBuildingId) : null;
+        viewport.clearSelection();
+        viewport.setFocusedPerson(homeBld, workBld);
+      } else {
+        viewport.setFocusedPerson(null, null);
+        if (shouldFocus) {
+          viewport.selectAndFocus(type, item);
+        }
       }
       const hasActiveSearch = Boolean(currentSearch && currentSearch.isActive);
       CityGen.ui.renderSelectionInspector(
@@ -281,7 +299,8 @@
             }
           },
           onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
-        }
+        },
+        currentState.populationData
       );
     }
 
@@ -305,7 +324,8 @@
             }
           }
         },
-        currentState.geoLabels
+        currentState.geoLabels,
+        currentState.populationData
       );
     }
 
@@ -395,7 +415,14 @@
 
       const geoLabels = CityGen.sim.generateGeographyLabels(terrain, manifest);
 
-      currentState = { manifest, region, terrain, layout, buildingData, geoLabels };
+      const populationData = CityGen.sim.generatePopulation({
+        manifest,
+        layout,
+        region,
+        buildingData
+      });
+
+      currentState = { manifest, region, terrain, layout, buildingData, geoLabels, populationData };
       CityGen.currentState = currentState;
       viewport.setScene(currentState);
       syncFilterDropdowns();

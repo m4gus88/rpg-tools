@@ -71,12 +71,12 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ## Phase 4 — Population, Households & Social Graph
 **Goal:** Fill every home and workplace with interconnected people, with smooth performance at all scales.
 
-- [ ] Build `src/sim/population.js`:
-  - Generate households matching era demographics and place them in residential / mixed-use buildings.
+- [x] Build `src/sim/population.js`:
+  - Generate households matching cultural & era demographics and place them in residential / mixed-use buildings.
   - Assign working-age adults to concrete workplaces on the map (ensuring shop owners, guards, priests, laborers, etc. match the buildings).
-  - Build small-world social graph: family ties, coworkers, street neighbors, guild/tavern acquaintances, and a few notable hooks/rivalries.
-- [ ] Implement **deterministic lazy hydration** for cities above the eager threshold (~5,000–10,000 residents) so macro leadership/notables load immediately and individual blocks hydrate instantaneously on click.
-- [ ] Build linked drill-down navigation in the Inspector (click a building → see staff & residents → click a person → jump to their home, workplace, family, and friends on the map).
+  - Build small-world social graph: family ties, coworkers, street neighbors, notable/tavern acquaintances, and grounded TTRPG story hooks.
+- [x] Implement **deterministic lazy hydration** for cities above the eager threshold (`4,500` residents) so macro leadership/notables load immediately and individual buildings hydrate instantaneously and order-independently on click.
+- [x] Build linked drill-down navigation in the Inspector (click a building → see staff & residents → click a person → jump to their Home, Workplace, Family, Coworkers, Neighbors, and Social Ties on the map with Home ↔ Work visual pins).
 
 **Definition of Done:** Clicking any house or shop shows believable occupants with linked jobs, homes, families, and friends, and generating a 50,000+ city stays responsive in the browser.
 
@@ -89,6 +89,7 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 - [ ] Map styling polish (parchment/blueprint/clean themes, scale bar, compass rose, legend, layer toggles).
 - [ ] Full offline Save / Load (`.json` export/import + IndexedDB local library).
 - [ ] Map image export (high-DPI PNG & SVG) and GM notes export (Markdown / Obsidian-ready).
+- [ ] On-demand **Tactical Building & Landmark Floorplans** (`src/sim/interior.js`): deterministic single- and multi-story interior floorplans (shared stairwells, floor tabs, cultural archetypes, toggleable 5-ft/1.5 m combat grid, and VTT-ready PNG/SVG export).
 
 **Definition of Done:** A GM can generate a town, inspect and search it smoothly at the table, export a map + notes, save the JSON, and reopen the exact same town on another computer.
 

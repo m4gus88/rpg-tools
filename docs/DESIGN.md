@@ -207,3 +207,8 @@ Each time period is defined by a human-editable JSON file (starting with `classi
 - Save/load complete city timelines as `.json` files (portable across computers).
 - Auto-save recent cities locally via `IndexedDB` (with `localStorage` fallback for lightweight settings).
 - Export GM-ready summaries as Markdown (Obsidian-friendly) and map images (PNG/SVG).
+
+### On-Demand Tactical Building & Landmark Floorplans (`src/sim/interior.js`, Phase 5)
+- Lazily generated from `rng.fork('interior:' + building.id)` using the building's exact footprint dimensions (`width × depth`), `shape`, `typeId`, `cultureId`, street-facing `angle`, and Phase 4 occupant/staff counts.
+- Supports **multi-story buildings** (*Insulae*, *Tabernae* with upper living lofts, multi-floor *Inns* with cellars, *Gatehouses* with guardrooms & battlements, *Towers*) aligned on shared stairwells and load-bearing walls with floor-switcher tabs (`Cellar` / `Ground` / `2F+` / `Roof`).
+- Renders crisp architectural cut walls, doors, columns, stairs, simple fixtures, a toggleable **5-ft / 1.5 m combat grid**, and 1-click VTT-ready PNG/SVG export.

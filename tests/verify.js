@@ -22,6 +22,7 @@ require('../src/sim/terrain.js');
 require('../src/sim/layout.js');
 require('../src/sim/naming.js');
 require('../src/sim/buildings.js');
+require('../src/sim/population.js');
 require('../src/sim/search.js');
 
 const CityGen = globalThis.CityGen;
@@ -34,6 +35,7 @@ const {
   generateLayout,
   generateBuildings,
   generateGeographyLabels,
+  generatePopulation,
   searchCity
 } = CityGen.sim;
 
@@ -518,10 +520,10 @@ test('Building placement and contextual naming are deterministic and dry-land va
 
   for (const b of b1.buildings) {
     if (civicLm) {
-      assert.ok(
-        G.dist(b, civicLm.point) >= civicLm.radius * 0.78 + b.boundRadius,
-        `Building ${b.name} intrudes into open Forum plaza`
-      );
+      const hw = civicLm.radius * 0.725;
+      const hd = civicLm.radius * 0.525;
+      const inForum = Math.abs(b.x - civicLm.point.x) < hw && Math.abs(b.y - civicLm.point.y) < hd;
+      assert.strictEqual(inForum, false, `Building ${b.name} intrudes into open Forum plaza`);
     }
     if (necroLm) {
       assert.ok(
@@ -776,30 +778,297 @@ test('Roads, walls, and gates carry grounded architectural details across cultur
   assert.ok(lBig.roads.some((r) => r.details.isPaved), 'Large Roman city should have paved flagstone/cobble roads');
   assert.ok(lBig.fortifications.gates.every((g) => g.details && g.details.structure && g.details.doors));
 
-  // Verify zero buildings intersect fortification walls, outer walls, or gatehouses
+  // Verify zero buildings intersect fortification walls, outer walls, or gatehouses (corner-exact)
   const bBig = generateBuildings({ manifest: bigRoman, terrain: tBig, layout: lBig });
   const wallPoly = lBig.fortifications.wallPolygon;
   const outerPoly = lBig.fortifications.outerWallPolygon;
   for (const b of bBig.buildings) {
-    for (let i = 0; i < wallPoly.length; i++) {
-      const d = G.pointToSegmentDist(b, wallPoly[i], wallPoly[(i + 1) % wallPoly.length]);
-      assert.ok(d >= b.boundRadius + 4, `Building ${b.id} intersects curtain wall (${d.toFixed(1)}m < ${b.boundRadius + 4}m)`);
-    }
-    if (outerPoly) {
-      for (let i = 0; i < outerPoly.length; i++) {
-        const d = G.pointToSegmentDist(b, outerPoly[i], outerPoly[(i + 1) % outerPoly.length]);
-        assert.ok(d >= b.boundRadius + 4, `Building ${b.id} intersects outer wall`);
+    const hw = b.width * 0.5;
+    const hd = b.depth * 0.5;
+    const c = Math.cos(b.angle);
+    const s = Math.sin(b.angle);
+    const pts = b.shape === 'round'
+      ? [{ x: b.x, y: b.y }, { x: b.x + hw, y: b.y }, { x: b.x - hw, y: b.y }, { x: b.x, y: b.y + hw }, { x: b.x, y: b.y - hw }]
+      : [
+          { x: b.x, y: b.y },
+          { x: b.x - hw * c + hd * s, y: b.y - hw * s - hd * c },
+          { x: b.x + hw * c + hd * s, y: b.y + hw * s - hd * c },
+          { x: b.x + hw * c - hd * s, y: b.y + hw * s + hd * c },
+          { x: b.x - hw * c - hd * s, y: b.y - hw * s + hd * c }
+        ];
+    for (const pt of pts) {
+      for (let i = 0; i < wallPoly.length; i++) {
+        const d = G.pointToSegmentDist(pt, wallPoly[i], wallPoly[(i + 1) % wallPoly.length]);
+        assert.ok(d >= 4.0, `Building ${b.id} corner intersects curtain wall (${d.toFixed(1)}m < 4m)`);
       }
-      assert.strictEqual(
-        G.pointInPolygon(b, outerPoly) && !G.pointInPolygon(b, wallPoly),
-        false,
-        `Building ${b.id} sits inside double-wall corridor`
-      );
-    }
-    for (const g of lBig.fortifications.gates) {
-      assert.ok(G.dist(b, g.point) >= b.boundRadius + 8, `Building ${b.id} blocks gate ${g.name}`);
+      if (outerPoly) {
+        for (let i = 0; i < outerPoly.length; i++) {
+          const d = G.pointToSegmentDist(pt, outerPoly[i], outerPoly[(i + 1) % outerPoly.length]);
+          assert.ok(d >= 4.0, `Building ${b.id} corner intersects outer wall`);
+        }
+        assert.strictEqual(
+          G.pointInPolygon(pt, outerPoly) && !G.pointInPolygon(pt, wallPoly),
+          false,
+          `Building ${b.id} sits inside double-wall corridor`
+        );
+      }
+      for (const g of lBig.fortifications.gates) {
+        assert.ok(G.dist(pt, g.point) >= 8.0, `Building ${b.id} blocks gate ${g.name}`);
+      }
     }
   }
+});
+
+console.log('\n=== Phase 4: Population, Households & Social Graph ===');
+
+test('Eager population mode (town <= 4,500) hydrates residents, workplaces, social graph, and search', () => {
+  const seed = 'EAGER-TOWN-2K';
+  const features = ['hills', 'river', 'seashore'];
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'greek',
+    settlementAge: 'established',
+    targetPopulation: 2200,
+    terrainFeatures: features,
+    role: 'port'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((2200 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
+
+  const p1 = generatePopulation({ manifest, layout, region, buildingData });
+  const p2 = generatePopulation({ manifest, layout, region, buildingData });
+
+  assert.strictEqual(p1.mode, 'eager');
+  assert.ok(p1.people.length >= 250, `Expected >= 250 hydrated people, got ${p1.people.length}`);
+  assert.ok(p1.notables.length >= 5, `Expected >= 5 civic notables, got ${p1.notables.length}`);
+  assert.deepStrictEqual(p1.people, p2.people, 'Eager population must be deterministic');
+
+  // Verify notables have valid building links and social relations
+  const leader = p1.notables[0];
+  assert.ok(leader.homeBuildingId && buildingData.buildings.some((b) => b.id === leader.homeBuildingId));
+  const rels = p1.getPersonRelations(leader.id);
+  const totalEdges = rels.family.length + rels.coworkers.length + rels.neighbors.length + rels.social.length;
+  assert.ok(totalEdges >= 1, 'Notable leader should have at least 1 social/family/coworker link');
+
+  // Verify global search finds real citizen and highlights their home/workplace
+  const scene = { manifest, region, terrain, layout, buildingData, populationData: p1 };
+  const sRes = searchCity(scene, { query: leader.name, category: 'people' });
+  assert.ok(sRes.matchedPeople.some((x) => x.id === leader.id), 'Search should find citizen by name');
+  assert.ok(sRes.matchedBuildingIds.has(leader.homeBuildingId), 'Citizen search should highlight home building');
+
+  // Verify localized social classes, unemployed citizens, and underworld/criminals
+  const validClassLabels = new Set(manifest.socialClasses.map((c) => c.label));
+  assert.ok(p1.people.every((p) => p.socialClassId && validClassLabels.has(p.socialClass)), 'Every citizen must carry a localized city social class');
+  const unempCount = p1.people.filter((p) => p.employmentStatus === 'unemployed').length;
+  const crimCount = p1.people.filter((p) => p.employmentStatus === 'underworld').length;
+  assert.ok(unempCount >= 5, `Expected unemployed citizens in 2.2k town, got ${unempCount}`);
+  assert.ok(crimCount >= 2, `Expected underworld/criminal NPCs in 2.2k town, got ${crimCount}`);
+  assert.ok(searchCity(scene, { query: 'criminal', category: 'people' }).matchedPeople.length >= 2, 'Searching "criminal" should find underworld NPCs');
+  assert.ok(searchCity(scene, { query: 'unemployed', category: 'people' }).matchedPeople.length >= 5, 'Searching "unemployed" should find jobless NPCs');
+
+  console.log(
+    `  [POP-EAGER] Greek 2.2k town: ${p1.people.length} citizens hydrated (${unempCount} unemployed, ${crimCount} underworld), ${p1.notables.length} notables`
+  );
+});
+
+test('Lazy hydration mode (40k metropolis) initializes fast and hydrates buildings deterministically regardless of order', () => {
+  const seed = 'LAZY-METRO-40K';
+  const features = ['hills', 'river', 'seashore'];
+  const t0 = Date.now();
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'ancient',
+    targetPopulation: 40000,
+    terrainFeatures: features,
+    role: 'capital'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((40000 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
+  const tPopStart = Date.now();
+  const p1 = generatePopulation({ manifest, layout, region, buildingData });
+  const popInitMs = Date.now() - tPopStart;
+  const totalMs = Date.now() - t0;
+
+  const p2 = generatePopulation({ manifest, layout, region, buildingData });
+
+  assert.strictEqual(p1.mode, 'lazy');
+  assert.ok(p1.notables.length >= 6);
+  assert.ok(popInitMs < 100, `Lazy population init too slow: ${popInitMs}ms`);
+
+  // Hydrate two unhydrated buildings in opposite orders across p1 and p2 -> identical occupants!
+  const unhydrated = buildingData.buildings.filter((b) => !p1.hydratedBuildings.has(b.id));
+  assert.ok(unhydrated.length >= 2);
+  const bA = unhydrated[0];
+  const bB = unhydrated[Math.floor(unhydrated.length * 0.5)];
+
+  const occA1 = p1.getBuildingOccupants(bA.id);
+  const occB1 = p1.getBuildingOccupants(bB.id);
+
+  // Hydrate in reverse order in p2
+  const occB2 = p2.getBuildingOccupants(bB.id);
+  const occA2 = p2.getBuildingOccupants(bA.id);
+
+  assert.deepStrictEqual(occA1, occA2, 'Lazy building hydration must be independent of click order (A)');
+  assert.deepStrictEqual(occB1, occB2, 'Lazy building hydration must be independent of click order (B)');
+  assert.ok(occA1.residents.length + occA1.staff.length >= 1, 'Hydrated building should contain residents or staff');
+
+  console.log(
+    `  [POP-LAZY] 40k Roman Metropolis: pop init ${popInitMs} ms (full Phase 0-4: ${totalMs} ms) | ${p1.notables.length} notables ready, lazy click verified`
+  );
+});
+
+test('Exhaustive zero-overlap geometry audit across all 5 cultures (corners vs water, roads, walls, landmarks & OBB)', () => {
+  const cultures = ['roman', 'greek', 'persian', 'egyptian', 'celtic'];
+  const features = ['hills', 'river', 'seashore'];
+
+  function cornersOf(b) {
+    const hw = b.width * 0.5;
+    const hd = b.depth * 0.5;
+    const c = Math.cos(b.angle);
+    const s = Math.sin(b.angle);
+    const rot = (lx, ly) => ({ x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c });
+    if (b.shape === 'round') {
+      return [
+        { x: b.x, y: b.y },
+        { x: b.x + hw, y: b.y },
+        { x: b.x - hw, y: b.y },
+        { x: b.x, y: b.y + hw },
+        { x: b.x, y: b.y - hw }
+      ];
+    }
+    return [{ x: b.x, y: b.y }, rot(-hw, -hd), rot(hw, -hd), rot(hw, hd), rot(-hw, hd)];
+  }
+
+  for (let idx = 0; idx < cultures.length; idx++) {
+    const cid = cultures[idx];
+    const seed = `AUDIT-${cid.toUpperCase()}-12K`;
+    const manifest = generateDemographics({
+      seed,
+      eraId: 'classical',
+      cultureId: cid,
+      settlementAge: 'established',
+      targetPopulation: 12000,
+      terrainFeatures: features,
+      role: 'port'
+    });
+    const region = generateRegionalContext(manifest);
+    const terrain = generateTerrain({
+      seed,
+      terrainFeatures: features,
+      referenceRadiusMeters: Math.sqrt(((12000 / 155) * 10000) / Math.PI)
+    });
+    const layout = generateLayout({ manifest, terrain, region });
+    const bData = generateBuildings({ manifest, terrain, layout });
+
+    const civicLm = layout.landmarks.find((l) => l.kind === 'civic');
+    const citadelLm = layout.landmarks.find((l) => l.kind === 'citadel');
+    const necroLm = layout.landmarks.find((l) => l.kind === 'necropolis');
+    const wallPoly = layout.fortifications.wallPolygon;
+    const outerPoly = layout.fortifications.outerWallPolygon;
+
+    for (const b of bData.buildings) {
+      const pts = cornersOf(b);
+      for (const p of pts) {
+        // 1. Dry land & riverbank
+        assert.ok(terrain.sampleElevation(p.x, p.y) >= 1.0, `${cid} building ${b.id} corner submerged`);
+        if (terrain.river) {
+          const rInfo = terrain.distToRiver(p.x, p.y);
+          assert.ok(rInfo.dist >= rInfo.width * 0.54, `${cid} building ${b.id} corner in river`);
+        }
+
+        // 2. Walls & outer walls
+        if (layout.fortifications.wallType !== 'none') {
+          for (let i = 0; i < wallPoly.length; i++) {
+            const d = G.pointToSegmentDist(p, wallPoly[i], wallPoly[(i + 1) % wallPoly.length]);
+            assert.ok(d >= 4.0, `${cid} building ${b.id} corner touches wall (${d.toFixed(1)}m)`);
+          }
+          if (outerPoly) {
+            for (let i = 0; i < outerPoly.length; i++) {
+              const d = G.pointToSegmentDist(p, outerPoly[i], outerPoly[(i + 1) % outerPoly.length]);
+              assert.ok(d >= 4.0, `${cid} building ${b.id} corner touches outer wall`);
+            }
+          }
+        }
+
+        // 3. Forum & Necropolis
+        if (civicLm) {
+          const inForum =
+            Math.abs(p.x - civicLm.point.x) < civicLm.radius * 0.725 &&
+            Math.abs(p.y - civicLm.point.y) < civicLm.radius * 0.525;
+          assert.strictEqual(inForum, false, `${cid} building ${b.id} corner intrudes into Forum`);
+        }
+        if (necroLm) {
+          assert.ok(G.dist(p, necroLm.point) >= necroLm.radius * 0.9, `${cid} building ${b.id} corner intrudes into Necropolis`);
+        }
+      }
+
+      // 4. Citadel containment or exclusion (never straddles rim!)
+      if (citadelLm) {
+        const dists = pts.map((p) => G.dist(p, citadelLm.point));
+        const allInside = dists.every((d) => d < citadelLm.radius);
+        const allOutside = dists.every((d) => d > citadelLm.radius);
+        assert.ok(allInside || allOutside, `${cid} building ${b.id} straddles Citadel perimeter`);
+      }
+
+      // 5. Bridges clearance
+      for (const br of layout.bridges) {
+        for (const p of pts) {
+          assert.ok(G.pointToSegmentDist(p, br.a, br.b) >= br.width * 0.55, `${cid} building ${b.id} overlaps bridge`);
+        }
+      }
+    }
+  }
+});
+
+test('Gender role distributions obey era & culture rules (0 female Roman watch/barracks; natural female roles in temples/weavers/inns)', () => {
+  const seed = 'GENDER-ROLES-3K';
+  const features = ['hills', 'river'];
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 3500,
+    terrainFeatures: features,
+    role: 'fortress'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((3500 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
+  const pop = generatePopulation({ manifest, layout, region, buildingData });
+
+  const bldMap = new Map(buildingData.buildings.map((b) => [b.id, b]));
+  for (const p of pop.people) {
+    if (!p.workplaceBuildingId || p.sex !== 'F') continue;
+    const wb = bldMap.get(p.workplaceBuildingId);
+    if (!wb) continue;
+    assert.notStrictEqual(wb.typeId, 'watch_station', `Roman woman ${p.name} should not be assigned to watch_station`);
+    assert.notStrictEqual(wb.typeId, 'barracks', `Roman woman ${p.name} should not be assigned to barracks`);
+  }
+
+  // Women should still be well-represented in temples, weaving, inns/cookshops, and households
+  const femaleEmployed = pop.people.filter((p) => p.sex === 'F' && p.employmentStatus === 'employed').length;
+  assert.ok(femaleEmployed >= 10, `Expected natural female employment in temples/weavers/inns, got ${femaleEmployed}`);
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

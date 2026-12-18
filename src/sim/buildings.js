@@ -139,13 +139,102 @@
     return hash;
   }
 
+  /**
+   * Compute exact world-space sample points (center + 4 rotated corners + 4 edge midpoints)
+   * for a building footprint, padded outward by extraPad meters.
+   */
+  function getFootprintTestPoints(x, y, width, depth, angle, shape, extraPad) {
+    const pad = extraPad || 0;
+    const hw = width * 0.5 + pad;
+    const hd = depth * 0.5 + pad;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const rot = (lx, ly) => ({ x: x + lx * cos - ly * sin, y: y + lx * sin + ly * cos });
+
+    if (shape === 'round') {
+      const r = hw;
+      return [
+        { x, y },
+        { x: x + r, y },
+        { x: x - r, y },
+        { x, y: y + r },
+        { x, y: y - r },
+        { x: x + r * 0.707, y: y + r * 0.707 },
+        { x: x - r * 0.707, y: y + r * 0.707 },
+        { x: x + r * 0.707, y: y - r * 0.707 },
+        { x: x - r * 0.707, y: y - r * 0.707 }
+      ];
+    }
+
+    return [
+      { x, y },
+      rot(-hw, -hd),
+      rot(hw, -hd),
+      rot(hw, hd),
+      rot(-hw, hd),
+      rot(0, -hd),
+      rot(0, hd),
+      rot(-hw, 0),
+      rot(hw, 0)
+    ];
+  }
+
+  /**
+   * Exact 2D Separating Axis Theorem (SAT) overlap check between two oriented footprints.
+   */
+  function footprintsOverlap(ax, ay, aw, ad, aAng, aShape, b, gap) {
+    const pad = (gap || 1.8) * 0.5;
+    const rA = (aShape === 'round' ? Math.max(aw, ad) * 0.5 : Math.hypot(aw * 0.5, ad * 0.5)) + pad;
+    const rB = b.boundRadius + pad;
+    const dx = b.x - ax;
+    const dy = b.y - ay;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= (rA + rB) * (rA + rB)) return false;
+
+    // Both circular: exact circle-circle check
+    if (aShape === 'round' && b.shape === 'round') {
+      return true;
+    }
+
+    // Exact 4-axis OBB SAT test (treats round/oval conservatively as oriented square/rect)
+    const ahw = aw * 0.5 + pad;
+    const ahd = ad * 0.5 + pad;
+    const bhw = b.width * 0.5 + pad;
+    const bhd = b.depth * 0.5 + pad;
+
+    const ac = Math.cos(aAng);
+    const as = Math.sin(aAng);
+    const bc = Math.cos(b.angle);
+    const bs = Math.sin(b.angle);
+
+    const axes = [
+      { x: ac, y: as },
+      { x: -as, y: ac },
+      { x: bc, y: bs },
+      { x: -bs, y: bc }
+    ];
+
+    for (let i = 0; i < 4; i++) {
+      const axis = axes[i];
+      const distProj = Math.abs(dx * axis.x + dy * axis.y);
+      const aProj =
+        Math.abs(axis.x * ac + axis.y * as) * ahw +
+        Math.abs(axis.x * -as + axis.y * ac) * ahd;
+      const bProj =
+        Math.abs(axis.x * bc + axis.y * bs) * bhw +
+        Math.abs(axis.x * -bs + axis.y * bc) * bhd;
+      if (distProj >= aProj + bProj) return false;
+    }
+    return true;
+  }
+
   function isClearOfRoads(x, y, radius, roadHash) {
     const G = CityGen.core.geom;
     const nearby = roadHash.queryBounds({
-      minX: x - radius - 8,
-      minY: y - radius - 8,
-      maxX: x + radius + 8,
-      maxY: y + radius + 8
+      minX: x - radius - 10,
+      minY: y - radius - 10,
+      maxX: x + radius + 10,
+      maxY: y + radius + 10
     });
     const pt = { x, y };
     for (let i = 0; i < nearby.length; i++) {
@@ -157,19 +246,64 @@
     return true;
   }
 
-  function isClearOfPlaced(x, y, radius, placedHash) {
-    const nearby = placedHash.queryBounds({
-      minX: x - radius - 26,
-      minY: y - radius - 26,
-      maxX: x + radius + 26,
-      maxY: y + radius + 26
+  /**
+   * Exact footprint-vs-roads & bridges clearance checking center + corners + edge midpoints.
+   */
+  function isFootprintClearOfRoads(testPts, centerX, centerY, boundRadius, roadHash, bridges) {
+    const G = CityGen.core.geom;
+    const nearby = roadHash.queryBounds({
+      minX: centerX - boundRadius - 10,
+      minY: centerY - boundRadius - 10,
+      maxX: centerX + boundRadius + 10,
+      maxY: centerY + boundRadius + 10
     });
     for (let i = 0; i < nearby.length; i++) {
-      const b = nearby[i];
-      const dx = x - b.x;
-      const dy = y - b.y;
-      const minDist = radius + b.boundRadius + 1.6;
-      if (dx * dx + dy * dy < minDist * minDist) {
+      const seg = nearby[i];
+      const minD = seg.halfW + 1.6;
+      for (let p = 0; p < testPts.length; p++) {
+        if (G.pointToSegmentDist(testPts[p], seg.a, seg.b) < minD) {
+          return false;
+        }
+      }
+    }
+    if (bridges && bridges.length > 0) {
+      for (let i = 0; i < bridges.length; i++) {
+        const br = bridges[i];
+        const minBrD = br.width * 0.65 + 4.0;
+        for (let p = 0; p < testPts.length; p++) {
+          if (G.pointToSegmentDist(testPts[p], br.a, br.b) < minBrD) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Verify every point of a building footprint sits strictly on dry land clear of riverbanks & sea.
+   */
+  function isFootprintDry(testPts, terrain) {
+    for (let i = 0; i < testPts.length; i++) {
+      const pt = testPts[i];
+      if (terrain.sampleElevation(pt.x, pt.y) < 1.1) return false;
+      if (terrain.river) {
+        const rInfo = terrain.distToRiver(pt.x, pt.y);
+        if (rInfo.dist < rInfo.width * 0.56 + 2.5) return false;
+      }
+    }
+    return true;
+  }
+
+  function isClearOfPlaced(x, y, width, depth, angle, shape, boundRadius, placedHash) {
+    const nearby = placedHash.queryBounds({
+      minX: x - boundRadius - 28,
+      minY: y - boundRadius - 28,
+      maxX: x + boundRadius + 28,
+      maxY: y + boundRadius + 28
+    });
+    for (let i = 0; i < nearby.length; i++) {
+      if (footprintsOverlap(x, y, width, depth, angle, shape, nearby[i], 2.0)) {
         return false;
       }
     }
@@ -178,52 +312,121 @@
 
   /**
    * Ensure a building footprint respects a clean defensive intervallum clearance
-   * from curtain walls, outer proteichisma walls, and gatehouses.
+   * from curtain walls, outer proteichisma walls, watchtowers, and gatehouses.
    */
-  function isClearOfWalls(x, y, radius, layout) {
+  function isClearOfWalls(x, y, radius, layout, testPts) {
     const f = layout.fortifications;
     if (!f || f.wallType === 'none') return true;
     const G = CityGen.core.geom;
-    const pt = { x, y };
+    const pts = testPts || [{ x, y }];
     const margin = f.wallType === 'palisade' ? 4.5 : 5.5;
-    const minWallDist = radius + margin;
+    const checkDist = testPts ? margin : radius + margin;
 
     const poly = f.wallPolygon;
     if (poly && poly.length >= 3) {
       for (let i = 0; i < poly.length; i++) {
         const a = poly[i];
         const b = poly[(i + 1) % poly.length];
-        if (G.pointToSegmentDist(pt, a, b) < minWallDist) {
-          return false;
+        for (let p = 0; p < pts.length; p++) {
+          if (G.pointToSegmentDist(pts[p], a, b) < checkDist) {
+            return false;
+          }
         }
       }
     }
 
-    // Double-walled cities: keep clear of outer wall AND the killing-zone corridor between walls
     const outer = f.outerWallPolygon;
     if (outer && outer.length >= 3) {
       for (let i = 0; i < outer.length; i++) {
         const a = outer[i];
         const b = outer[(i + 1) % outer.length];
-        if (G.pointToSegmentDist(pt, a, b) < minWallDist) {
-          return false;
+        for (let p = 0; p < pts.length; p++) {
+          if (G.pointToSegmentDist(pts[p], a, b) < checkDist) {
+            return false;
+          }
         }
       }
-      if (poly && poly.length >= 3 && G.pointInPolygon(pt, outer) && !G.pointInPolygon(pt, poly)) {
-        return false;
+      if (poly && poly.length >= 3) {
+        for (let p = 0; p < pts.length; p++) {
+          if (G.pointInPolygon(pts[p], outer) && !G.pointInPolygon(pts[p], poly)) {
+            return false;
+          }
+        }
       }
     }
 
-    // Keep clear of gatehouse plazas
+    if (f.towers) {
+      const towerDist = testPts ? 5.5 : radius + 5.5;
+      for (let i = 0; i < f.towers.length; i++) {
+        for (let p = 0; p < pts.length; p++) {
+          if (G.dist(pts[p], f.towers[i]) < towerDist) return false;
+        }
+      }
+    }
+
     if (f.gates) {
-      const minGateDist = radius + 9;
+      const gateDist = testPts ? 9.5 : radius + 9.5;
       for (let i = 0; i < f.gates.length; i++) {
-        if (G.dist(pt, f.gates[i].point) < minGateDist) {
-          return false;
+        for (let p = 0; p < pts.length; p++) {
+          if (G.dist(pts[p], f.gates[i].point) < gateDist) return false;
         }
       }
     }
 
+    return true;
+  }
+
+  /**
+   * Verify footprint clearance against Forum open plaza, Citadel precinct rim,
+   * Harbor piers, and extramural Necropolis.
+   */
+  function isFootprintClearOfLandmarks(testPts, lot, landmarks) {
+    const G = CityGen.core.geom;
+    for (let i = 0; i < landmarks.length; i++) {
+      const lm = landmarks[i];
+      if (lm.kind === 'civic') {
+        const hw = lm.radius * 0.725 + 3.5;
+        const hd = lm.radius * 0.525 + 3.5;
+        for (let p = 0; p < testPts.length; p++) {
+          if (Math.abs(testPts[p].x - lm.point.x) < hw && Math.abs(testPts[p].y - lm.point.y) < hd) {
+            return false;
+          }
+        }
+      } else if (lm.kind === 'citadel') {
+        if (lot.inCitadelPrecinct) {
+          // Citadel structures must stay cleanly INSIDE the Acropolis perimeter wall
+          const maxInner = lm.radius - 3.5;
+          for (let p = 0; p < testPts.length; p++) {
+            if (G.dist(testPts[p], lm.point) > maxInner) return false;
+          }
+        } else {
+          // Non-citadel structures must stay cleanly OUTSIDE the Acropolis perimeter wall
+          const minOuter = lm.radius + 4.5;
+          for (let p = 0; p < testPts.length; p++) {
+            if (G.dist(testPts[p], lm.point) < minOuter) return false;
+          }
+        }
+      } else if (lm.kind === 'necropolis') {
+        const minNecro = lm.radius * 0.92 + 4.0;
+        for (let p = 0; p < testPts.length; p++) {
+          if (G.dist(testPts[p], lm.point) < minNecro) return false;
+        }
+      } else if (lm.kind === 'harbor' && lm.waterDir) {
+        const wd = lm.waterDir;
+        const perp = { x: -wd.y, y: wd.x };
+        const pierLen = lm.radius * 1.35;
+        for (const side of [-0.7, 0, 0.7]) {
+          const base = {
+            x: lm.point.x + perp.x * (lm.radius * side),
+            y: lm.point.y + perp.y * (lm.radius * side)
+          };
+          const tip = { x: base.x + wd.x * pierLen, y: base.y + wd.y * pierLen };
+          for (let p = 0; p < testPts.length; p++) {
+            if (G.pointToSegmentDist(testPts[p], base, tip) < 5.5) return false;
+          }
+        }
+      }
+    }
     return true;
   }
 
@@ -319,7 +522,7 @@
       lotHash.insert(lot, { minX: x - 4, minY: y - 4, maxX: x + 4, maxY: y + 4 });
     }
 
-    const stepSize = layout.meta.urbanRadius > 450 ? 18 : 14;
+    const stepSize = layout.meta.urbanRadius > 450 ? 18 : layout.meta.urbanRadius > 260 ? 14 : 11;
 
     // 1. Road-frontage lots (primary + second-row infill for rich urban blocks)
     for (const road of layout.roads) {
@@ -343,7 +546,7 @@
           if (G.dist(base, civic) > maxUrbanReach) continue;
 
           for (const side of [-1, 1]) {
-            const offset1 = halfW + rng.float(6.8, 9.2);
+            const offset1 = halfW + rng.float(8.5, 11.2);
             tryPushLot(
               base.x + perp.x * offset1 * side,
               base.y + perp.y * offset1 * side,
@@ -355,7 +558,7 @@
 
             // Second-row courtyard/infill lot inside urban blocks for medium/large cities
             if (road.tier !== 'highway' && rng.chance(0.55)) {
-              const offset2 = halfW + rng.float(19, 24);
+              const offset2 = halfW + rng.float(21, 26);
               tryPushLot(
                 base.x + perp.x * offset2 * side,
                 base.y + perp.y * offset2 * side,
@@ -371,7 +574,7 @@
     }
 
     // 2. Perimeter ring framing the open Forum / Agora plaza cleanly
-    const ringR = civicClearR + 16;
+    const ringR = civicClearR + 20;
     const ringSlots = 12;
     for (let k = 0; k < ringSlots; k++) {
       const ang = (k / ringSlots) * Math.PI * 2 + layout.meta.orientAngle;
@@ -406,8 +609,8 @@
       );
 
       // Flanking precinct terrace lots (for secondary temples, barracks, treasury/cistern)
-      const flankCount = citadelR >= 32 ? 4 : 2;
-      const flankR = citadelR * 0.52;
+      const flankCount = citadelR >= 34 ? 4 : 2;
+      const flankR = citadelR * 0.44;
       for (let f = 0; f < flankCount; f++) {
         const ang = baseAng + (f / flankCount) * Math.PI * 2 + Math.PI * 0.25;
         tryPushLot(
@@ -525,28 +728,32 @@
     const buildings = [];
     let bCounter = 0;
 
-    const civicLandmark = layout.landmarks.find((l) => l.kind === 'civic');
-    const necroLandmark = layout.landmarks.find((l) => l.kind === 'necropolis');
-
     function placeOnLot(lot, spec, data) {
-      const boundRadius = Math.hypot(spec.width * 0.5, spec.depth * 0.5) * 0.86;
-      // Enforce footprint clearance from the open Forum plaza and extramural Necropolis
-      if (civicLandmark) {
-        const plazaRadius = Math.max(civicLandmark.radius * 0.78, 15);
-        if (G.dist(lot, civicLandmark.point) < plazaRadius + boundRadius + 2) {
-          return null;
-        }
-      }
-      if (necroLandmark && G.dist(lot, necroLandmark.point) < necroLandmark.radius * 0.9 + boundRadius + 3) {
+      const boundRadius =
+        spec.shape === 'round'
+          ? Math.max(spec.width, spec.depth) * 0.5
+          : Math.hypot(spec.width * 0.5, spec.depth * 0.5);
+
+      const testPts = getFootprintTestPoints(lot.x, lot.y, spec.width, spec.depth, lot.angle, spec.shape, 0.8);
+
+      // 1. All footprint corners must be strictly on dry land & clear of riverbanks
+      if (!isFootprintDry(testPts, terrain)) {
         return null;
       }
-      if (!lot.inCitadelPrecinct && !isClearOfRoads(lot.x, lot.y, Math.min(spec.width, spec.depth) * 0.42, roadHash)) {
+      // 2. Exact clearance against Forum box, Citadel perimeter, Harbor piers, and Necropolis
+      if (!isFootprintClearOfLandmarks(testPts, lot, layout.landmarks)) {
         return null;
       }
-      if (!isClearOfWalls(lot.x, lot.y, boundRadius, layout)) {
+      // 3. Exact clearance against all streets & bridge decks
+      if (!isFootprintClearOfRoads(testPts, lot.x, lot.y, boundRadius, roadHash, layout.bridges)) {
         return null;
       }
-      if (!isClearOfPlaced(lot.x, lot.y, boundRadius, placedHash)) {
+      // 4. Exact clearance against curtain walls, outer proteichisma walls, watchtowers, and gatehouses
+      if (!isClearOfWalls(lot.x, lot.y, boundRadius, layout, testPts)) {
+        return null;
+      }
+      // 5. Exact OBB SAT clearance against all already-placed buildings
+      if (!isClearOfPlaced(lot.x, lot.y, spec.width, spec.depth, lot.angle, spec.shape, boundRadius, placedHash)) {
         return null;
       }
 

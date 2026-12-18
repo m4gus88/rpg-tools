@@ -103,14 +103,15 @@
     layout,
     region,
     buildingData,
-    callbacks
+    callbacks,
+    populationData
   ) {
     const onBack = callbacks && callbacks.onBack;
     const backLabel = (callbacks && callbacks.backLabel) || '← Back to City Overview';
     const onNavigate = callbacks && callbacks.onNavigate;
 
     if (!selection || !selection.item) {
-      renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks);
+      renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks, null, populationData);
       return;
     }
 
@@ -121,11 +122,127 @@
 
     let bodyHtml = '';
 
-    if (type === 'building') {
+    if (type === 'person') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · ${item.occupation}`;
+      const rels = populationData ? populationData.getPersonRelations(item.id) : { family: [], coworkers: [], neighbors: [], social: [] };
+
+      const renderRelList = (entries, emptyText) => {
+        if (!entries || entries.length === 0) return `<p class="empty-state">${emptyText}</p>`;
+        return entries
+          .slice(0, 14)
+          .map(
+            (e) => `
+              <button type="button" class="link-row" data-nav-person="${escapeHtml(e.person.id)}">
+                <span><strong>${escapeHtml(e.person.name)}</strong> <span style="color:#64748b">(${escapeHtml(e.person.occupation)})</span></span>
+                <span class="mono" style="font-size:10.5px;color:#64748b">${escapeHtml(e.label)}</span>
+              </button>
+            `
+          )
+          .join('');
+      };
+
+      const traitTags = (item.traits || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+      const empStatus = item.employmentStatus || 'employed';
+      const empBadgeHtml =
+        empStatus === 'underworld'
+          ? '<span class="stance-pill stance-rival">Underworld</span>'
+          : empStatus === 'unemployed'
+            ? '<span class="stance-pill stance-tense">Unemployed</span>'
+            : empStatus === 'dependent'
+              ? '<span class="stance-pill stance-neutral">Dependent</span>'
+              : '<span class="stance-pill stance-allied">Employed</span>';
+
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>${escapeHtml(item.name)}</span>
+            ${empBadgeHtml}
+          </h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            ${item.isNotable ? '<span class="tag tag-accent">Notable Citizen</span>' : ''}
+            <span class="tag">${item.sex === 'F' ? 'Female' : 'Male'} · Age ${item.age} (${escapeHtml(item.lifeStage)})</span>
+            ${traitTags}
+          </div>
+          <div class="stat-list">
+            <div class="stat-row">
+              <span class="stat-key">Social Class</span>
+              <span class="stat-val">${escapeHtml(item.socialClass || 'Citizen')}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Occupation</span>
+              <span class="stat-val">${escapeHtml(item.occupation)}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Home</span>
+              <span class="stat-val">
+                ${item.homeBuildingId
+                  ? `<button type="button" class="inline-link-btn" data-nav-building="${escapeHtml(item.homeBuildingId)}">${escapeHtml(item.homeName)}</button>`
+                  : escapeHtml(item.homeName || 'Unknown')}
+              </span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">${empStatus === 'underworld' ? 'Hangout / Front' : 'Workplace'}</span>
+              <span class="stat-val">
+                ${item.workplaceBuildingId
+                  ? `<button type="button" class="inline-link-btn" data-nav-building="${escapeHtml(item.workplaceBuildingId)}">${escapeHtml(item.workplaceName)}</button>`
+                  : escapeHtml(item.workplaceName || 'None')}
+              </span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">District &amp; Street</span>
+              <span class="stat-val">${escapeHtml(item.districtName || '')}${item.streetName ? ` · ${escapeHtml(item.streetName)}` : ''}</span>
+            </div>
+          </div>
+        </section>
+
+        ${item.hook ? `<div class="note-box"><strong>Story Hook:</strong> ${escapeHtml(item.hook)}</div>` : ''}
+
+        <section class="section-card">
+          <h3 class="section-title">Family &amp; Household</h3>
+          <div class="stat-list">${renderRelList(rels.family, 'Lives independently or distant family.')}</div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">Coworkers &amp; Guild</h3>
+          <div class="stat-list">${renderRelList(rels.coworkers, 'Works independently.')}</div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">Neighbors &amp; Social Ties</h3>
+          <div class="stat-list">${renderRelList(rels.neighbors.concat(rels.social), 'No notable social ties logged yet.')}</div>
+        </section>
+      `;
+    } else if (type === 'building') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · ${item.streetName}`;
       const elev = Math.round(terrain.sampleElevation(item.x, item.y));
       const endurance = (item.continuity && item.continuity.endurance) || 'low';
       const ruinTxt = item.continuity && item.continuity.ruinPotential ? 'Yes (can survive as ruin/foundation)' : 'Unlikely (rebuilt over eras)';
+
+      const occupants = populationData ? populationData.getBuildingOccupants(item.id) : { staff: [], residents: [] };
+      const renderPeopleRows = (list, emptyMsg) => {
+        if (!list || list.length === 0) return `<p class="empty-state">${emptyMsg}</p>`;
+        return list
+          .map((p) => {
+            const flag =
+              p.employmentStatus === 'underworld'
+                ? ' <span class="mod-pill is-down">Underworld</span>'
+                : p.employmentStatus === 'unemployed'
+                  ? ' <span class="mod-pill">Unemployed</span>'
+                  : p.isNotable
+                    ? ' <span class="mod-pill">Notable</span>'
+                    : '';
+            return `
+              <button type="button" class="link-row" data-nav-person="${escapeHtml(p.id)}">
+                <span>
+                  <strong>${escapeHtml(p.name)}</strong>${flag}
+                  <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')} · Age ${p.age}</span>
+                </span>
+                <span class="mono" style="font-size:10.5px;color:#64748b">${p.homeBuildingId === item.id ? 'Lives here' : 'Commutes'}</span>
+              </button>
+            `;
+          })
+          .join('');
+      };
 
       bodyHtml = `
         <section class="section-card">
@@ -173,6 +290,26 @@
           </div>
         </section>
 
+        ${!item.isResidential ? `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>Staff &amp; Workers (Click to Inspect)</span>
+              <span class="mono" style="font-weight:500">${fmt(occupants.staff.length)}</span>
+            </h3>
+            <div class="stat-list">${renderPeopleRows(occupants.staff, 'Unstaffed or seasonal site.')}</div>
+          </section>
+        ` : ''}
+
+        ${occupants.residents.length > 0 || item.isResidential ? `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>Residents &amp; Household (Click to Inspect)</span>
+              <span class="mono" style="font-weight:500">${fmt(occupants.residents.length)}</span>
+            </h3>
+            <div class="stat-list">${renderPeopleRows(occupants.residents, 'No permanent residents.')}</div>
+          </section>
+        ` : ''}
+
         <section class="section-card">
           <h3 class="section-title">Historical Continuity Metadata</h3>
           <div class="stat-list">
@@ -182,10 +319,6 @@
             <div class="stat-row"><span class="stat-key">Ruin Potential</span><span class="stat-val">${ruinTxt}</span></div>
           </div>
         </section>
-
-        <div class="note-box">
-          <strong>Phase 4 Preview:</strong> Individual residents, shopkeepers, families, and local social ties for this building will hydrate here in Phase 4.
-        </div>
       `;
     } else if (type === 'district') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · ${manifest.meta.cultureShortName}`;
@@ -445,10 +578,17 @@
           }
         });
       });
+      container.querySelectorAll('[data-nav-person]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-nav-person');
+          const p = populationData && populationData.peopleById.get(pid);
+          if (p) onNavigate('person', p);
+        });
+      });
     }
   }
 
-  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks, geoLabels) {
+  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks, geoLabels, populationData) {
     if (!manifest) {
       container.innerHTML = '<p class="empty-state">No settlement generated yet.</p>';
       return;
@@ -627,6 +767,33 @@
         `
         : '';
 
+    const notablesHtml =
+      populationData && Array.isArray(populationData.notables) && populationData.notables.length > 0
+        ? `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>Notable Citizens &amp; Leadership</span>
+              <span class="mono" style="font-weight:500">${populationData.mode === 'eager' ? `${fmt(populationData.people.length)} hydrated` : 'Lazy mode'}</span>
+            </h3>
+            <div class="stat-list">
+              ${populationData.notables
+                .map(
+                  (p) => `
+                  <button type="button" class="link-row" data-nav-person="${escapeHtml(p.id)}">
+                    <span>
+                      <strong>${escapeHtml(p.name)}</strong>${p.employmentStatus === 'underworld' ? ' <span class="mod-pill is-down">Underworld</span>' : ''}
+                      <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')}</span>
+                    </span>
+                    <span class="mono" style="font-size:10.5px;color:#64748b">Age ${p.age}</span>
+                  </button>
+                `
+                )
+                .join('')}
+            </div>
+          </section>
+        `
+        : '';
+
     const geoHtml =
       Array.isArray(geoLabels) && geoLabels.length > 0
         ? `
@@ -703,6 +870,8 @@
       </div>
 
       ${notesHtml}
+
+      ${notablesHtml}
 
       ${districtsHtml}
 
@@ -808,6 +977,13 @@
           const gid = btn.getAttribute('data-nav-geo');
           const g = Array.isArray(geoLabels) && geoLabels.find((x) => x.id === gid);
           if (g) onNavigate('geo', g);
+        });
+      });
+      container.querySelectorAll('[data-nav-person]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-nav-person');
+          const p = populationData && populationData.peopleById.get(pid);
+          if (p) onNavigate('person', p);
         });
       });
     }

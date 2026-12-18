@@ -98,7 +98,13 @@
       for (let i = 0; i < people.length; i++) {
         const p = people[i];
         if (districtId !== 'all' && p.districtId !== districtId) continue;
-        const haystack = `${p.name} ${p.occupation || ''} ${p.socialClass || ''} ${p.homeName || ''} ${p.workplaceName || ''} ${p.streetName || ''} ${p.districtName || ''}`;
+        const extraKeywords =
+          p.employmentStatus === 'underworld'
+            ? 'criminal underworld thief outlaw smuggler'
+            : p.employmentStatus === 'unemployed'
+              ? 'unemployed destitute beggar jobless'
+              : '';
+        const haystack = `${p.name} ${p.occupation || ''} ${p.socialClass || ''} ${p.socialClassId || ''} ${p.employmentStatus || ''} ${extraKeywords} ${p.homeName || ''} ${p.workplaceName || ''} ${p.streetName || ''} ${p.districtName || ''}`;
         if (matchesTokens(haystack, tokens)) {
           matchedPeople.push(p);
           if (p.homeBuildingId) matchedBuildingIds.add(p.homeBuildingId);

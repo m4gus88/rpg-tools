@@ -26,6 +26,16 @@
       'Octavius', 'Pompeius', 'Rufus', 'Sabinus', 'Severus', 'Tullius',
       'Antonius', 'Caecilius', 'Lucius', 'Petronius', 'Sextius', 'Vibius'
     ],
+    maleNames: [
+      'Marcus', 'Gaius', 'Lucius', 'Quintus', 'Titus', 'Publius', 'Decimus', 'Sextus',
+      'Gnaeus', 'Aulus', 'Spurius', 'Tiberius', 'Servius', 'Appius', 'Manius', 'Numerius',
+      'Cassian', 'Flavian', 'Valerian', 'Aurelian', 'Julius', 'Claudius', 'Drusus', 'Nero'
+    ],
+    femaleNames: [
+      'Julia', 'Cornelia', 'Livia', 'Aurelia', 'Octavia', 'Claudia', 'Valeria', 'Flavia',
+      'Antonia', 'Tullia', 'Aemilia', 'Fabia', 'Marcia', 'Licinia', 'Domitia', 'Caecilia',
+      'Sabina', 'Rufina', 'Secunda', 'Tertia', 'Porcia', 'Servilia', 'Vibia', 'Petronia'
+    ],
     innAdjectives: ['Golden', 'Red', 'Bronze', 'Silver', 'Two', 'Three', 'Imperial', 'Weary', 'Lucky', 'Wandering'],
     innNouns: ['Amphora', 'Dolphin', 'Eagle', 'Boar', 'Laurel', 'Chariot', 'Wolf', 'Olive', 'Anchor', 'Stag'],
     tradeStreets: {
@@ -73,6 +83,16 @@
       'Sostratos', 'Menandros', 'Aristides', 'Philon', 'Kleon', 'Straton',
       'Lysander', 'Herakleides', 'Diogenes', 'Xenophon', 'Timon', 'Eukles',
       'Pausanias', 'Antigonos', 'Chares', 'Diodoros', 'Milon', 'Zeno'
+    ],
+    maleNames: [
+      'Alexandros', 'Nikias', 'Demetrios', 'Leonidas', 'Philippos', 'Theodoros', 'Kallias', 'Sostratos',
+      'Aristides', 'Philon', 'Kleon', 'Straton', 'Lysander', 'Diogenes', 'Xenophon', 'Timon',
+      'Herakleides', 'Eukles', 'Diodoros', 'Milon', 'Zeno', 'Thales', 'Hektor', 'Pausanias'
+    ],
+    femaleNames: [
+      'Helena', 'Sophia', 'Aspasia', 'Chloe', 'Daphne', 'Iris', 'Kassandra', 'Penelope',
+      'Xanthe', 'Kleio', 'Thalia', 'Phoebe', 'Ariadne', 'Korinna', 'Melitta', 'Nikarete',
+      'Berenike', 'Arsinoe', 'Eirene', 'Kallisto', 'Lydia', 'Myrrine', 'Nausikaa', 'Zoe'
     ],
     innAdjectives: ['Bronze', 'Silver', 'Wine-Dark', 'Crowned', 'Painted', 'Wandering', 'Bright', 'Twin', 'Singing', 'Ivory'],
     innNouns: ['Owl', 'Dolphin', 'Krater', 'Olive Wreath', 'Trireme', 'Lyre', 'Pegasus', 'Gorgon', 'Grapevine', 'Hound'],
@@ -122,6 +142,16 @@
       'Shapur', 'Suren', 'Tigran', 'Vologases', 'Xerxes', 'Bahram',
       'Kavad', 'Narseh', 'Hormizd', 'Ardashir', 'Sasan', 'Zariadres'
     ],
+    maleNames: [
+      'Darius', 'Cyrus', 'Artabanus', 'Rostam', 'Bahram', 'Shapur', 'Mithridates', 'Xerxes',
+      'Kavad', 'Narseh', 'Hormizd', 'Ardashir', 'Phraates', 'Orontes', 'Suren', 'Tigran',
+      'Bagoas', 'Farnabaz', 'Gobryas', 'Mazaeus', 'Vologases', 'Sasan', 'Khosrow', 'Farhad'
+    ],
+    femaleNames: [
+      'Roxana', 'Atossa', 'Parysatis', 'Shirin', 'Anahita', 'Mandana', 'Statira', 'Cassandane',
+      'Azadeh', 'Parisa', 'Golnar', 'Mahasti', 'Nazanin', 'Roshanak', 'Soraya', 'Tahmineh',
+      'Amestris', 'Apama', 'Artystone', 'Barsine', 'Drypetis', 'Phaedyma', 'Rodogune', 'Zarin'
+    ],
     innAdjectives: ['Saffron', 'Turquoise', 'Pomegranate', 'Crimson', 'Gilded', 'Cedar', 'Amber', 'Moonlit', 'Royal', 'Silk'],
     innNouns: ['Simurgh', 'Lion', 'Peacock', 'Cypress', 'Caravan', 'Pomegranate', 'Crescent', 'Gazelle', 'Lantern', 'Falcon'],
     tradeStreets: {
@@ -170,6 +200,16 @@
       'Herihor', 'Meryra', 'Nakht', 'Padiamenope', 'Ramose', 'Setnakhte',
       'Usermontu', 'Wenamun', 'Khonsu', 'Ankhmakis', 'Petosiris', 'Siamun'
     ],
+    maleNames: [
+      'Amenhotep', 'Ramose', 'Imhotep', 'Ahmose', 'Horemheb', 'Siamun', 'Khonsu', 'Djehuty',
+      'Khaemwaset', 'Nectanebo', 'Psamtik', 'Senenmut', 'Taharqa', 'Nakht', 'Wenamun', 'Petosiris',
+      'Meryra', 'Bakenkhonsu', 'Herihor', 'Setnakhte', 'Usermontu', 'Ptolemy', 'Ankhmakis', 'Padi'
+    ],
+    femaleNames: [
+      'Nefertari', 'Isisnofret', 'Meritaten', 'Tiye', 'Khensa', 'Cleopatra', 'Tuya', 'Hatshepsut',
+      'Ahmose-Nefert', 'Berenike', 'Mutnedjmet', 'Neferure', 'Sitra', 'Takhat', 'Tauseret', 'Henuttawy',
+      'Iset', 'Kiya', 'Maatkare', 'Nebet', 'Renpet', 'Sitamun', 'Tadukhipa', 'Weret'
+    ],
     innAdjectives: ['Blue', 'Golden', 'Reed', 'Painted', 'Lapis', 'Sunlit', 'Quiet', 'Twin', 'Emerald', 'Saffron'],
     innNouns: ['Lotus', 'Ibis', 'Scarab', 'Barque', 'Palm', 'Papyrus', 'Falcon', 'Crocodile', 'Oar', 'Sistrum'],
     tradeStreets: {
@@ -217,6 +257,16 @@
       'Vercingetorix', 'Caratacus', 'Boudica', 'Cunobelin', 'Commius', 'Eporedorix',
       'Galba', 'Indutiomarus', 'Lucterius', 'Mandubracius', 'Tasgetius', 'Viridomarus',
       'Boduognatus', 'Correus', 'Critognatus', 'Litaviccus', 'Sedullos', 'Teutomatus'
+    ],
+    maleNames: [
+      'Brennus', 'Caratacus', 'Ambiorix', 'Cunobelin', 'Diviciacus', 'Dumnorix', 'Orgetorix', 'Vercingetorix',
+      'Commius', 'Eporedorix', 'Galba', 'Indutiomarus', 'Lucterius', 'Mandubracius', 'Tasgetius', 'Viridomarus',
+      'Correus', 'Litaviccus', 'Sedullos', 'Teutomatus', 'Taran', 'Artos', 'Lugos', 'Bran'
+    ],
+    femaleNames: [
+      'Boudica', 'Cartimandua', 'Brigid', 'Rhiannon', 'Aife', 'Etain', 'Maeve', 'Deirdre',
+      'Sirona', 'Eponina', 'Chiomara', 'Onomaris', 'Camma', 'Velleda', 'Ganna', 'Boadicea',
+      'Niamh', 'Fionnuala', 'Grainne', 'Macha', 'Morrigan', 'Orla', 'Sadb', 'Taliessin'
     ],
     innAdjectives: ['Iron', 'Red', 'Oaken', 'Silver', 'Boar-Crest', 'Smoky', 'Green', 'Antlered', 'Copper', 'Wild'],
     innNouns: ['Stag', 'Boar', 'Cauldron', 'Torc', 'Raven', 'Oak', 'Hound', 'Shield', 'Salmon', 'Wheel'],

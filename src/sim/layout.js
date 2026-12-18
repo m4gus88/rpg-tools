@@ -170,14 +170,24 @@
   }
 
   /**
-   * Sanitize any polyline (e.g. curved lanes, rings, organic tracks) against river & sea,
-   * splitting it cleanly at water edges unless passing over a bridge deck.
+   * Sanitize any polyline (e.g. curved lanes, rings, organic tracks) against river, sea,
+   * and excluded landmark interiors (Citadel summit, Necropolis tombs),
+   * splitting cleanly at edges unless passing over a bridge deck.
    */
-  function sanitizePolylineAgainstWater(pts, terrain, bridges, allowBridges) {
+  function sanitizePolylineAgainstWater(pts, terrain, bridges, allowBridges, exclusions) {
     if (!pts || pts.length < 2) return [];
     const G = CityGen.core.geom;
     const chunks = [];
     let current = [];
+
+    function isExcluded(p) {
+      if (!exclusions || exclusions.length === 0) return false;
+      for (let i = 0; i < exclusions.length; i++) {
+        const ex = exclusions[i];
+        if (G.dist(p, ex.point) < ex.radius) return true;
+      }
+      return false;
+    }
 
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
@@ -186,7 +196,7 @@
       const subSteps = Math.max(1, Math.ceil(segLen / 6));
       for (let s = 0; s < subSteps; s++) {
         const p = G.lerpVec(a, b, s / subSteps);
-        const ok = (allowBridges && isOnAnyBridge(p, bridges)) || isStrictlyDry(p, terrain, 2.5);
+        const ok = !isExcluded(p) && ((allowBridges && isOnAnyBridge(p, bridges)) || isStrictlyDry(p, terrain, 2.5));
         if (ok) {
           current.push(p);
         } else {
@@ -196,7 +206,7 @@
       }
     }
     const last = pts[pts.length - 1];
-    if ((allowBridges && isOnAnyBridge(last, bridges)) || isStrictlyDry(last, terrain, 2.5)) {
+    if (!isExcluded(last) && ((allowBridges && isOnAnyBridge(last, bridges)) || isStrictlyDry(last, terrain, 2.5))) {
       current.push(last);
     }
     if (current.length >= 2) chunks.push(simplifyPolyline(current, 24, 0.08));
@@ -363,9 +373,19 @@
       }
     }
 
-    // Pull every vertex onto dry land (hugging coastline / avoiding deep sea or lake)
-    const dryPts = rawPts.map((pt) => pullToDryLand(pt, center, terrain, 1.4));
-    return { polygon: dryPts, orientAngle };
+    // Pull every vertex onto dry land, then refine any chord that cuts across a coastal bay
+    let dryPts = rawPts.map((pt) => pullToDryLand(pt, center, terrain, 1.5));
+    const refined = [];
+    for (let i = 0; i < dryPts.length; i++) {
+      const a = dryPts[i];
+      const b = dryPts[(i + 1) % dryPts.length];
+      refined.push(a);
+      const mid = G.lerpVec(a, b, 0.5);
+      if (terrain.sampleElevation(mid.x, mid.y) < 1.0) {
+        refined.push(pullToDryLand(mid, center, terrain, 1.5));
+      }
+    }
+    return { polygon: refined, orientAngle };
   }
 
   /**
@@ -712,9 +732,16 @@
     const roads = [];
     let roadCounter = 0;
 
+    // Exclude roads from slicing underneath Citadel summit temples (roads stop neatly at the precinct rim)
+    const roadExclusions = [];
+    if (citadel) {
+      const citadelRadius = Math.max(20, Math.min(54, walledRadius * 0.14));
+      roadExclusions.push({ point: citadel, radius: citadelRadius * 0.92 });
+    }
+
     function addRoad(points, tier, label, allowBridges) {
       if (!points || points.length < 2) return;
-      const cleanChunks = sanitizePolylineAgainstWater(points, terrain, bridges, Boolean(allowBridges));
+      const cleanChunks = sanitizePolylineAgainstWater(points, terrain, bridges, Boolean(allowBridges), roadExclusions);
       const baseDetails = describeRoad(tier, cultureId, manifest.summary.population, manifest.meta.settlementAge);
       for (let i = 0; i < cleanChunks.length; i++) {
         roads.push({
@@ -1364,24 +1391,28 @@
       });
     }
 
-    // Extramural Necropolis along first highway outside walls
+    // Extramural Necropolis along first highway outside walls (nudged cleanly clear of road, wall & water)
     const landRoute = externalRoutes.find((r) => r.type !== 'sea_lane' && r.points.length >= 4);
     if (landRoute && manifest.buildings.some((b) => b.id === 'necropolis')) {
       const idx = Math.max(1, Math.floor(landRoute.points.length * 0.34));
       const basePt = landRoute.points[idx];
       const nextPt = landRoute.points[Math.min(landRoute.points.length - 1, idx + 1)];
       const side = G.perp(G.normalize(G.sub(nextPt, basePt)));
-      const necroPt = pullToDryLand(G.add(basePt, G.scale(side, 28)), civic, terrain, 1.2);
-      landmarks.push({
-        id: 'landmark-necropolis',
-        kind: 'necropolis',
-        name: 'NECROPOLIS',
-        subtitle: 'Extramural Burial Grounds & Tombs',
-        point: necroPt,
-        radius: Math.max(14, Math.min(30, walledRadius * 0.08)),
-        originEra: eraId,
-        status: 'active'
-      });
+      const necroR = Math.max(14, Math.min(30, walledRadius * 0.08));
+      const necroPt = pullToDryLand(G.add(basePt, G.scale(side, necroR + 24)), civic, terrain, 1.4);
+      // Verify necropolis stays outside the curtain wall
+      if (fort.wallType === 'none' || !G.pointInPolygon(necroPt, wallPolygon)) {
+        landmarks.push({
+          id: 'landmark-necropolis',
+          kind: 'necropolis',
+          name: 'NECROPOLIS',
+          subtitle: 'Extramural Burial Grounds & Tombs',
+          point: necroPt,
+          radius: necroR,
+          originEra: eraId,
+          status: 'active'
+        });
+      }
     }
 
     return {

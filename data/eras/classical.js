@@ -66,6 +66,23 @@
         insulaMinPop: 2200,
         insulaHouseholdCapacity: 6,
         insulaShareAtLargePop: 0.42
+      },
+      // Male share (0.0 = all female, 1.0 = all male) by occupational domain; overridden per Culture and future Eras
+      genderRoles: {
+        military: 1.0,
+        watch: 1.0,
+        civic_leader: 0.98,
+        heavy_labor: 0.97,
+        craft_metal_wood: 0.96,
+        craft_general: 0.78,
+        craft_textile: 0.30,
+        hospitality: 0.56,
+        trade: 0.86,
+        religious: 0.55,
+        medical: 0.72,
+        household_head: 0.84,
+        underworld_enforcer: 0.96,
+        underworld_rogue: 0.64
       }
     },
 
