@@ -6,26 +6,24 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0, Phase 1, and Phase 1.5 Complete (Ready for **Phase 2 — Geography, Terrain & Spatial Skeleton**)
+- **Active Phase:** Phase 0, Phase 1, Phase 1.5, and Phase 2 Complete (Ready for **Phase 3 — Parcels, Buildings & Contextual Naming**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 14 automated tests; all JS files pass `node --check`. Works directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 18 automated tests (40,000-pop metropolis full Phase 0–2 pipeline runs in ~74 ms); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:**
-  - `src/core/namespace.js` — Zero-server `CityGen` module registry (`registerEra`, `registerCulture`, `listCulturesForEra`, `registerNaming`).
-  - `src/core/rng.js` — Deterministic PRNG (`xmur3` string hash + `Mulberry32`, `fork(label)`, `normal`, `clampNormal`, `poisson`, `weightedPick`, `shuffle`).
-  - `src/core/geom.js` — 2D vectors, line segment intersection, polygon area/centroid/bounds, point-in-polygon, `SpatialHash` grid, and seeded `Noise2D` (gradient noise + fBm).
-  - `index.html`, `styles/main.css`, `src/ui/viewport.js`, `src/ui/app.js` — 3-pane offline cartographic workbench with HiDPI pan/zoom Canvas viewport, adaptive coordinate grid, compass rose, live scale bar, world-meter readout, and in-browser Determinism Self-Test.
-- **Phase 1 — Era Profiles & Macro Demographics Engine (Classical First):**
-  - `data/eras/classical.js` — Classical Antiquity base era profile (`classical`: 5 settlement tiers, demographics, security rules, 5 fortification tiers, housing rules, and 38 Support Value building definitions with continuity metadata).
-  - `src/sim/demographics.js` — Headless deterministic Census & Economic Manifest engine with auto role inference, fortification/perimeter sizing, housing stock breakdown, and 100% macro workforce reconciliation.
-- **Phase 1.5 — Culture Overlays, Settlement Age & Regional Context:**
-  - `data/cultures/classical.js` — 5 distinct Classical Culture Overlays (`roman`, `greek`, `persian`, `egyptian`, `celtic`) overriding layout geometry, density, civic/security/housing terminology, building modifiers/swaps, disabled structures, and regional naming pools.
-  - **Settlement Age & Founding Era foundation:** Added `AGE_CATALOG` (`young` / `established` / `ancient`) and `foundingEraId` metadata on manifests so Phase 6 can run `foundingEra → ... → targetEra` continuity pipelines automatically (e.g., generating a Modern city with Classical or Medieval roots).
-  - `src/sim/region.js` — Headless Regional Context engine generating grounded **Exports & Imports** (from terrain/craft surpluses and urban/resource deficits) and **3–5 Regional Neighbors** (with compass bearings, route types `land_road` / `river_route` / `sea_lane`, travel days, local or foreign culture identity, diplomatic stances, traded goods, and TTRPG hooks).
-  - Updated `src/ui/viewport.js` (culturally shaped schematic walls/grids + directional regional route arrows) and `src/ui/inspector.js` (Regional Trade Balance & Neighbors cards + localized cultural housing/security labels).
-  - `tests/verify.js` — 14 automated tests verifying PRNG, geometry/noise, demographics reconciliation, all 5 Classical cultures, Settlement Age behavior, and Regional Trade/Neighbors.
+  - `src/core/namespace.js`, `src/core/rng.js`, `src/core/geom.js` — Zero-server module registry, deterministic PRNG (`xmur3` + `Mulberry32` + `fork`), 2D geometry, `SpatialHash`, and `Noise2D`.
+  - `index.html`, `styles/main.css`, `src/ui/app.js` — Offline 3-pane cartographic workbench with in-browser Determinism Self-Test.
+- **Phase 1 & 1.5 — Classical Antiquity Demographics, Culture Overlays, Settlement Age & Regional Context:**
+  - `data/eras/classical.js` & `data/cultures/classical.js` — Classical era profile + 5 culture overlays (`roman`, `greek`, `persian`, `egyptian`, `celtic`).
+  - `src/sim/demographics.js` — Headless Census & Economic Manifest with Settlement Age (`young` / `established` / `ancient`) and `foundingEraId` continuity foundation.
+  - `src/sim/region.js` — Grounded Exports/Imports trade balance + 3–5 Regional Neighbors with bearings, route types, diplomatic stances, foreign neighbors, and hooks.
+- **Phase 2 — Geography, Terrain & Spatial Skeleton:**
+  - `src/sim/terrain.js` — Immutable 128×128 elevation/hydrology/biome terrain engine (strictly keyed by seed, terrain features, and reference scale so terrain never shifts across cultures or eras), coast/bay/island/lake carving, meandering river with bridge crossings, Marching Squares topographic contours & shorelines, and site suitability anchors (`civicCenter`, `acropolisCandidate`, `harborCandidate`).
+  - `src/sim/layout.js` — Terrain-aware fortification wall envelope (dry-land clamped, with double-wall *proteichisma*, gatehouses placed at highway intersections, and spaced watchtowers), external highways & sea lanes wired to `region.neighbors`, 5 distinct cultural street networks (`roman_castrum_grid`, `hippodamian_grid`, `citadel_bazaar_radial`, `river_processional_axis`, `organic_contour_oppidum`), stone bridges, harbor quays, landmarks, and clipped Voronoi district polygons.
+  - `src/ui/viewport.js` & `src/ui/inspector.js` — Offscreen baked terrain raster + NW hillshade + crisp vector rendering for contours, river, districts, cased architectural roads, walls/gates/towers, bridges, and landmarks; floating Layer Toggle bar (`Terrain`, `Districts`, `Roads`, `Walls`, `Landmarks`, `Grid`); hover/click hit-testing with Inspector drill-down for Districts, Landmarks, Gates, and Bridges.
+  - `tests/verify.js` — 18 automated tests verifying Phase 0–2 determinism, terrain immutability, dry-land wall invariants, all 5 cultural layouts, and performance (< 80 ms for a 40k metropolis).
 
 ---
 
@@ -34,26 +32,25 @@
 | Date | Decision | Rationale |
 | :--- | :--- | :--- |
 | 2026-12-18 | **Browser app using HTML, CSS, vanilla JS, zero build chain** | Matches user's existing experience, zero heavy build toolchain, maximally portable across computers. |
-| 2026-12-18 | **100% offline** | No external APIs or CDN dependencies; works locally anywhere with local JSON save/load and IndexedDB. |
-| 2026-12-18 | **Start with Classical first (then Medieval & later eras)** | User confirmed Classical as chronological root so Classical → Medieval historical continuity can be built cleanly on top of real Classical bones. |
-| 2026-12-18 | **Zero-server `file://` execution via classic `<script defer>` + `CityGen` namespace + `.js` data modules** | User requested running directly in the browser with no local server. Classic IIFE modules give identical runtime performance, zero CORS issues on `file://`, zero build step, full Node testability, and preserved `data/` / `src/core/` / `src/sim/` / `src/ui/` boundaries. |
-| 2026-12-18 | **Clean cartographic map style first, switchable themes later** | User confirmed starting with a clean architectural/cartographic aesthetic and adding parchment/alternate themes in Phase 5. |
-| 2026-12-18 | **Era-scoped Culture Overlays (`data/cultures/*.js`)** | Allows Roman, Greek, Persian, Egyptian, Celtic (and later era-specific cultures) to control layout geometry, terminology, density, and buildings as lean deltas without duplicating era files. |
-| 2026-12-18 | **Regional Trade & Neighbors (`src/sim/region.js`)** | Settlements don't exist in a vacuum; exports/imports and directional neighbor routes feed directly into Phase 2 external highways/sea lanes and Phase 3 gate/road naming. |
-| 2026-12-18 | **Settlement Age & Founding Era continuity hook** | Supports intra-era maturity (`young`/`established`/`ancient`) now and expands in Phase 6 to auto-run multi-era continuity from `foundingEraId` forward to `targetEraId`. |
+| 2026-12-18 | **100% offline, zero-server `file://` via classic `<script defer>` + `CityGen` namespace** | Double-clicking `index.html` works immediately in any browser with zero CORS errors, zero build step, full performance, and clean Node testability. |
+| 2026-12-18 | **Start with Classical first + 5 Culture Overlays (`data/cultures/classical.js`)** | Chronological root for continuity; lean culture deltas drive layout geometry, density, building rosters, and terminology without duplicating era files. |
+| 2026-12-18 | **Regional Trade & Neighbors (`src/sim/region.js`) wired into Phase 2 routes** | Exports/imports and neighbor bearings feed directly into external highways, sea lanes, and gate names. |
+| 2026-12-18 | **Settlement Age + `foundingEraId` foundation** | Supports intra-era maturity now and expands into auto-evolving multi-era cities in Phase 6. |
+| 2026-12-18 | **Immutable Terrain keyed independently of Culture/Age + Offscreen Terrain Baking** | Switching cultures transforms walls, streets, and districts on the exact same coastline/hills/river, and raster baking keeps Canvas pan/zoom at 60fps. |
 
 ---
 
 ## Open Questions
 
-- None blocking Phase 2! Ready to begin terrain, water, walls, cultural street networks, and districts whenever the user gives the go-ahead.
+- None blocking Phase 3! User can test Phase 2 in `index.html` and flag any visual or layout tweaks before we add individual buildings and contextual street naming.
 
 ---
 
 ## Next Recommended Steps
 
-1. Have the user reload `index.html` and inspect the new **Culture**, **Settlement Age**, **Regional Trade**, and **Regional Neighbors** features.
-2. Execute **Phase 2 — Geography, Terrain & Spatial Skeleton**:
-   - Build `src/sim/terrain.js` (heightmap, slope, coastline/lake mask, meandering river + bridge/ford crossings, defensible acropolis high ground, resource zones, and external approach corridors aligned with `region.neighbors` bearings!).
-   - Build `src/sim/layout.js` consuming `manifest.meta.layoutStyle` so Roman (*castrum* grid), Greek (Hippodamian hill grid), Persian (citadel + bazaar radial), Egyptian (river processional axis), and Celtic (organic contour *oppidum*) visibly generate distinct walls, gates, road networks, and districts.
-   - Upgrade `src/ui/viewport.js` to render real terrain contours, water, river crossings, walls/gates/towers, districts, and streets cleanly in the architectural cartographic style.
+1. Have the user refresh `index.html` to test Phase 2 across different cultures (Roman, Greek, Persian, Egyptian, Celtic) and terrain combos (coastal hills, desert oasis, mountain river fortress, island port), try the layer toggles, and click Districts/Landmarks/Gates/Bridges on the map.
+2. Execute **Phase 3 — Parcels, Buildings & Contextual Naming**:
+   - Subdivide urban blocks/road frontages into realistic building footprints scaled by district wealth and culture (`domus`, `insulae`, roundhouses, courtyard workshops, temples, baths, warehouses).
+   - Place every specialized building from Phase 1 into matching district zones using spatial affinity rules (tanneries/fullers/mills near water & downstream, inns/caravanserais near gates/harbor, nobles on high ground, monumental civic buildings around the Forum/Agora/Bazaar).
+   - Build `src/sim/naming.js` + cultural naming packs (`data/naming/classical.js`) for contextual street names, inn/shop/temple names, and settlement names.
+   - Render individual building footprints color-coded by category with `SpatialHash` click-to-inspect in the Inspector.

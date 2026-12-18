@@ -15,7 +15,7 @@
           <span class="brand-mark" aria-hidden="true">❖</span>
           <div>
             <h1 class="brand-title">Civitas Generator</h1>
-            <p class="brand-subtitle">Offline TTRPG City Builder · v0.1.5</p>
+            <p class="brand-subtitle">Offline TTRPG City Builder · v0.2</p>
           </div>
         </div>
       </header>
@@ -124,16 +124,19 @@
     <main class="viewport-pane" aria-label="Map Viewport">
       <canvas id="map-canvas" class="map-canvas"></canvas>
 
-      <div class="viewport-toolbar" role="toolbar" aria-label="Map Controls">
+      <div class="viewport-toolbar" role="toolbar" aria-label="Map Zoom Controls">
         <button type="button" id="zoom-in-btn" class="tool-btn" title="Zoom In">+</button>
         <button type="button" id="zoom-out-btn" class="tool-btn" title="Zoom Out">−</button>
-        <button type="button" id="reset-view-btn" class="tool-btn" title="Reset View">Fit</button>
-        <button type="button" id="toggle-grid-btn" class="tool-btn is-active" title="Toggle Coordinate Grid">Grid</button>
+        <button type="button" id="reset-view-btn" class="tool-btn" title="Fit Settlement">Fit</button>
       </div>
 
-      <div class="viewport-banner" id="viewport-banner">
-        <span class="banner-phase">Phase 1.5 Preview</span>
-        <span>Cultural schematic &amp; regional routes · Terrain &amp; streets arrive in Phase 2</span>
+      <div class="viewport-layers" role="toolbar" aria-label="Map Layers">
+        <button type="button" class="tool-btn is-active" data-layer="terrain">Terrain</button>
+        <button type="button" class="tool-btn is-active" data-layer="districts">Districts</button>
+        <button type="button" class="tool-btn is-active" data-layer="roads">Roads</button>
+        <button type="button" class="tool-btn is-active" data-layer="walls">Walls</button>
+        <button type="button" class="tool-btn is-active" data-layer="landmarks">Landmarks</button>
+        <button type="button" class="tool-btn" data-layer="grid">Grid</button>
       </div>
 
       <div class="viewport-hud-left">
@@ -174,6 +177,8 @@
   <script defer src="data/cultures/classical.js"></script>
   <script defer src="src/sim/demographics.js"></script>
   <script defer src="src/sim/region.js"></script>
+  <script defer src="src/sim/terrain.js"></script>
+  <script defer src="src/sim/layout.js"></script>
   <script defer src="src/ui/viewport.js"></script>
   <script defer src="src/ui/inspector.js"></script>
   <script defer src="src/ui/app.js"></script>

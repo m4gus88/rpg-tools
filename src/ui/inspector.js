@@ -93,7 +93,131 @@
     `;
   }
 
-  function renderInspector(container, subtitleEl, badgeEl, manifest, region) {
+  function renderSelectionInspector(container, subtitleEl, badgeEl, selection, manifest, terrain, layout, region, onBack) {
+    if (!selection || !selection.item) {
+      renderInspector(container, subtitleEl, badgeEl, manifest, region, layout);
+      return;
+    }
+
+    const { type, item } = selection;
+    if (badgeEl) {
+      badgeEl.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+    }
+
+    let bodyHtml = '';
+
+    if (type === 'district') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · ${manifest.meta.cultureShortName}`;
+      const zoneBuildings = manifest.buildings.filter((b) => Array.isArray(b.zones) && b.zones.includes(item.zone));
+      const bRows = zoneBuildings.length
+        ? zoneBuildings
+            .map(
+              (b) => `
+                <div class="stat-row">
+                  <span class="stat-key">${escapeHtml(b.name)}</span>
+                  <span class="stat-val">${fmt(b.count)} in city</span>
+                </div>
+              `
+            )
+            .join('')
+        : '<p class="empty-state">Primarily residential &amp; local lanes.</p>';
+
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(item.name)}</h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            <span class="tag tag-accent">${escapeHtml(item.zone)}</span>
+            <span class="tag">${item.isWalled ? 'Inside Walls' : 'Extramural'}</span>
+            <span class="tag">Wealth: ${escapeHtml(item.wealthTier)}</span>
+            <span class="tag mono">${item.areaHa} ha</span>
+          </div>
+          <p class="section-desc" style="margin-bottom:0">${escapeHtml(item.description)}</p>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">Spatial &amp; Continuity Metadata</h3>
+          <div class="stat-list">
+            <div class="stat-row">
+              <span class="stat-key">Origin Era</span>
+              <span class="stat-val">${escapeHtml(item.originEra)}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Centroid Elevation</span>
+              <span class="stat-val">${Math.round(terrain.sampleElevation(item.centroid.x, item.centroid.y))} m</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Status</span>
+              <span class="stat-val">${escapeHtml(item.status)}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">Zoned Structures (Phase 3 Placement Affinity)</h3>
+          <div class="stat-list">${bRows}</div>
+        </section>
+      `;
+    } else if (type === 'landmark') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · Landmark`;
+      const elev = Math.round(terrain.sampleElevation(item.point.x, item.point.y));
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(item.name)}</h3>
+          <p class="section-desc">${escapeHtml(item.subtitle || 'Major civic anchor.')}</p>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Anchor Type</span><span class="stat-val">${escapeHtml(item.kind)}</span></div>
+            <div class="stat-row"><span class="stat-key">Elevation</span><span class="stat-val">${elev} m</span></div>
+            <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
+          </div>
+        </section>
+      `;
+    } else if (type === 'gate') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · Fortification Gate`;
+      const linkedNeighbor =
+        region && item.neighborName
+          ? region.neighbors.find((n) => n.name === item.neighborName)
+          : null;
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(item.name)}</h3>
+          <p class="section-desc">Fortified gateway piercing the ${escapeHtml(manifest.fortifications.name)}.</p>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Coordinates</span><span class="stat-val">${Math.round(item.point.x)} m, ${Math.round(-item.point.y)} m</span></div>
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
+            ${linkedNeighbor ? `<div class="stat-row"><span class="stat-key">Highway Leads To</span><span class="stat-val">${escapeHtml(linkedNeighbor.name)} (${linkedNeighbor.distanceDays}d)</span></div>` : ''}
+          </div>
+        </section>
+        ${linkedNeighbor ? `<section class="section-card"><h3 class="section-title">Connected Regional Partner</h3>${renderNeighbors([linkedNeighbor])}</section>` : ''}
+      `;
+    } else if (type === 'bridge') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · River Crossing`;
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(item.name)}</h3>
+          <p class="section-desc">Strategic masonry or timber river crossing carrying regional road traffic.</p>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Deck Width</span><span class="stat-val">${Math.round(item.width)} m</span></div>
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
+          </div>
+        </section>
+      `;
+    }
+
+    container.innerHTML = `
+      <div>
+        <button type="button" id="inspector-back-btn" class="back-btn">← Back to City Overview</button>
+      </div>
+      ${bodyHtml}
+    `;
+
+    const backBtn = document.getElementById('inspector-back-btn');
+    if (backBtn && typeof onBack === 'function') {
+      backBtn.addEventListener('click', onBack);
+    }
+  }
+
+  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout) {
     if (!manifest) {
       container.innerHTML = '<p class="empty-state">No settlement generated yet.</p>';
       return;
@@ -240,6 +364,30 @@
       `
       : '';
 
+    const districtsHtml =
+      layout && Array.isArray(layout.districts) && layout.districts.length
+        ? `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>Urban Districts (Click on Map)</span>
+              <span class="mono" style="font-weight:500">${layout.districts.length} wards</span>
+            </h3>
+            <div class="stat-list">
+              ${layout.districts
+                .map(
+                  (d) => `
+                  <div class="stat-row">
+                    <span class="stat-key">${escapeHtml(d.name)} <span style="color:#64748b">(${escapeHtml(d.zone)})</span></span>
+                    <span class="stat-val">${d.areaHa} ha</span>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+          </section>
+        `
+        : '';
+
     const modifiersHtml = modifierLog.length
       ? `
         <section class="section-card">
@@ -295,6 +443,8 @@
       </div>
 
       ${notesHtml}
+
+      ${districtsHtml}
 
       ${regionTradeHtml}
 
@@ -385,4 +535,5 @@
 
   CityGen.ui = CityGen.ui || {};
   CityGen.ui.renderInspector = renderInspector;
+  CityGen.ui.renderSelectionInspector = renderSelectionInspector;
 })(globalThis.CityGen = globalThis.CityGen || {});

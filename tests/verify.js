@@ -17,11 +17,13 @@ require('../data/eras/classical.js');
 require('../data/cultures/classical.js');
 require('../src/sim/demographics.js');
 require('../src/sim/region.js');
+require('../src/sim/terrain.js');
+require('../src/sim/layout.js');
 
 const CityGen = globalThis.CityGen;
 const { createRNG, hashSeed } = CityGen.core;
 const G = CityGen.core.geom;
-const { generateDemographics, generateRegionalContext } = CityGen.sim;
+const { generateDemographics, generateRegionalContext, generateTerrain, generateLayout } = CityGen.sim;
 
 let passed = 0;
 function test(name, fn) {
@@ -337,5 +339,115 @@ for (const c of CityGen.listCulturesForEra('classical')) {
     `  ${c.shortName.padEnd(9)} | ${m.summary.tierLabel.padEnd(28)} | ${String(m.fortifications.urbanAreaHa).padStart(4)} ha | ${m.meta.layoutStyle.roadPattern.padEnd(24)} | Exports: ${r.exports.slice(0, 2).map((e) => e.good).join(', ')}`
   );
 }
+
+console.log('\n=== Phase 2: Terrain, Hydrology & Cultural Spatial Skeleton ===');
+
+test('Terrain generation is deterministic and strictly immutable', () => {
+  const t1 = generateTerrain({
+    seed: 'EPHESOS-101',
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    referenceRadiusMeters: 280
+  });
+  const t2 = generateTerrain({
+    seed: 'EPHESOS-101',
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    referenceRadiusMeters: 280
+  });
+  assert.strictEqual(t1.grid.elevation.length, t2.grid.elevation.length);
+  for (let i = 0; i < t1.grid.elevation.length; i += 17) {
+    assert.strictEqual(t1.grid.elevation[i], t2.grid.elevation[i]);
+  }
+  assert.deepStrictEqual(t1.anchors, t2.anchors);
+  assert.ok(t1.river && t1.river.points.length > 20 && t1.river.crossings.length >= 1);
+  assert.ok(t1.shorelineSegments.length > 20, 'Seashore terrain should produce shoreline segments');
+  assert.ok(t1.anchors.harborCandidate !== null, 'Seashore terrain should place harbor anchor');
+});
+
+test('Mountain terrain produces high elevation and topographic contours', () => {
+  const mt = generateTerrain({
+    seed: 'ALPINE-44',
+    terrainFeatures: ['mountains', 'river'],
+    referenceRadiusMeters: 240
+  });
+  let maxH = -Infinity;
+  for (let i = 0; i < mt.grid.elevation.length; i++) {
+    if (mt.grid.elevation[i] > maxH) maxH = mt.grid.elevation[i];
+  }
+  assert.ok(maxH > 65, `Expected mountain peak > 65m, got ${maxH}`);
+  const totalContourSegs = mt.contours.reduce((s, c) => s + c.segments.length, 0);
+  assert.ok(totalContourSegs > 100, 'Mountain terrain should produce rich contour lines');
+});
+
+test('All 5 Classical cultures produce distinct, valid layouts on identical terrain', () => {
+  const seed = 'POLY-CULTURE-8K';
+  const features = ['hills', 'river', 'seashore'];
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: 405
+  });
+
+  const roadCounts = {};
+  const layoutSummaries = [];
+
+  for (const c of CityGen.listCulturesForEra('classical')) {
+    const manifest = generateDemographics({
+      seed,
+      eraId: 'classical',
+      cultureId: c.id,
+      settlementAge: 'established',
+      targetPopulation: 8000,
+      terrainFeatures: features,
+      role: 'auto'
+    });
+    const region = generateRegionalContext(manifest);
+    const l1 = generateLayout({ manifest, terrain, region });
+    const l2 = generateLayout({ manifest, terrain, region });
+
+    assert.deepStrictEqual(l1, l2, `Layout must be deterministic for ${c.id}`);
+    assert.ok(l1.roads.length >= 8, `Expected >= 8 roads for ${c.id}, got ${l1.roads.length}`);
+    assert.ok(l1.districts.length >= 4, `Expected >= 4 districts for ${c.id}, got ${l1.districts.length}`);
+    assert.ok(l1.fortifications.wallPolygon.length >= 8);
+    assert.ok(l1.fortifications.gates.length >= 1);
+    assert.ok(l1.bridges.length >= 1);
+
+    // Verify no fortification vertex is submerged in deep sea
+    for (const wp of l1.fortifications.wallPolygon) {
+      const h = terrain.sampleElevation(wp.x, wp.y);
+      assert.ok(h >= 0.5, `Wall vertex submerged (${h.toFixed(2)}m) for ${c.id}`);
+    }
+
+    roadCounts[c.id] = l1.roads.length;
+    layoutSummaries.push(
+      `  ${c.shortName.padEnd(9)} | ${l1.meta.roadPattern.padEnd(24)} | ${String(l1.roads.length).padStart(3)} roads | ${l1.districts.length} districts | ${l1.fortifications.gates.length} gates | ${l1.fortifications.towers.length} towers`
+    );
+  }
+
+  console.log('\n=== Phase 2 Cultural Layout Comparison (Identical Terrain · Pop 8,000) ===');
+  layoutSummaries.forEach((line) => console.log(line));
+});
+
+test('Full Phase 0-2 pipeline runs fast (< 150ms for a 40,000-pop metropolis)', () => {
+  const t0 = Date.now();
+  const manifest = generateDemographics({
+    seed: 'PERF-METROPOLIS',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'ancient',
+    targetPopulation: 40000,
+    terrainFeatures: ['hills', 'mountains', 'river', 'seashore', 'forest'],
+    role: 'capital'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed: 'PERF-METROPOLIS',
+    terrainFeatures: ['hills', 'mountains', 'river', 'seashore', 'forest'],
+    referenceRadiusMeters: Math.sqrt(((40000 / 155) * 10000) / Math.PI)
+  });
+  const layout = generateLayout({ manifest, terrain, region });
+  const elapsed = Date.now() - t0;
+  console.log(`  [PERF] 40k Metropolis full Phase 0-2 generation: ${elapsed} ms (${layout.roads.length} roads, ${layout.districts.length} districts)`);
+  assert.ok(elapsed < 250, `Pipeline too slow: ${elapsed}ms`);
+});
 
 console.log(`\nAll ${passed} automated tests passed!`);

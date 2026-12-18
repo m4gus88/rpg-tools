@@ -42,14 +42,13 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ## Phase 2 — Geography, Terrain & Spatial Skeleton
 **Goal:** Generate believable landscapes, defenses, districts, and organic road networks.
 
-- [ ] Build `src/sim/terrain.js`: heightmap, slope, coast/lake water mask, meandering river with crossing points, defensible high ground, arable/resource zones, and external trade road entry points.
-- [ ] Build anchor placement (keep/acropolis, market/forum, harbor/docks, bridges).
-- [ ] Build fortification perimeter generator (contour-aware walls + gatehouses for walled eras/sizes).
-- [ ] Build era-styled road network generator:
-  - *Classical:* planned orthogonal core (*cardo*/*decumanus*) + organic outer roads.
-  - *Medieval:* organic radial arterial roads + contour-following lanes + secondary streets.
-- [ ] Partition city blocks into coherent districts (Harbor, Market, Noble/Patrician, Artisan, Residential, Slums, Extramural).
-- [ ] Render terrain, water, walls, districts, and roads cleanly on the Canvas.
+- [x] Build `src/sim/terrain.js`: heightmap, slope, coast/lake water mask, meandering river with crossing points, defensible high ground, arable/resource zones, and topographic contours.
+- [x] Build anchor placement (keep/acropolis, market/forum, harbor/docks, bridges, extramural necropolis).
+- [x] Build fortification perimeter generator (terrain- and contour-aware walls + gatehouses + watchtowers + double walls).
+- [x] Build era/culture-styled road network generator:
+  - *Classical (5 cultures):* Roman *castrum* grid, Greek Hippodamian blocks + Sacred Way, Persian citadel + concentric bazaar rings, Egyptian river-parallel avenues + Processional Way, Celtic organic contour *oppidum* tracks (Medieval organic radial roads follow when Medieval era is added).
+- [x] Partition city blocks into coherent districts (Forum/Agora/Bazaar, Acropolis/Citadel, Harbor, Patrician, Artisan, Residential, Extramural).
+- [x] Render terrain, water, contours, walls, districts, roads, bridges, and landmarks cleanly on the Canvas with layer toggles and click-to-inspect drill-down.
 
 **Definition of Done:** Generated maps look visually distinct and believable across terrain combos (river valley, coastal bay, mountain pass, desert oasis) and clearly differ between Classical and Medieval layouts.
 
