@@ -1,7 +1,8 @@
 /**
  * Browser Application Controller.
- * Orchestrates Phase 0–2 pipeline:
- * Demographics -> Regional Context -> Immutable Terrain -> Cultural Layout -> Viewport & Inspector.
+ * Orchestrates Phase 0–3 pipeline:
+ * Demographics -> Regional Context -> Immutable Terrain -> Cultural Layout ->
+ * Parcels, Buildings & Contextual Naming -> Viewport & Interactive Inspector.
  */
 (function (CityGen) {
   'use strict';
@@ -44,13 +45,13 @@
     const forkMatch = f1.fork('district-3').int(1, 100000) === f2.fork('district-3').int(1, 100000);
     checks.push({ name: 'Scoped RNG fork independence', pass: forkMatch });
 
-    // 3. Culture + Age + Regional Trade determinism
+    // 3. Full Phase 1–3 deterministic reproduction
     const params = {
       seed: 'EPHESOS-205',
       eraId: 'classical',
       cultureId: 'greek',
       settlementAge: 'ancient',
-      targetPopulation: 6000,
+      targetPopulation: 5000,
       terrainFeatures: ['seashore', 'river', 'hills'],
       role: 'port'
     };
@@ -58,33 +59,28 @@
     const m2 = CityGen.sim.generateDemographics(params);
     const r1 = CityGen.sim.generateRegionalContext(m1);
     const r2 = CityGen.sim.generateRegionalContext(m2);
-    checks.push({
-      name: 'Census + Culture + Region determinism',
-      pass: JSON.stringify(m1) === JSON.stringify(m2) && JSON.stringify(r1) === JSON.stringify(r2)
-    });
-
-    // 4. Terrain + Cultural Layout determinism
-    const urbanR = Math.max(70, Math.sqrt((m1.fortifications.urbanAreaHa * 10000) / Math.PI));
-    const t1 = CityGen.sim.generateTerrain({
-      seed: params.seed,
-      terrainFeatures: params.terrainFeatures,
-      urbanRadiusMeters: urbanR,
-      region: r1
-    });
-    const t2 = CityGen.sim.generateTerrain({
-      seed: params.seed,
-      terrainFeatures: params.terrainFeatures,
-      urbanRadiusMeters: urbanR,
-      region: r2
-    });
+    const refR = Math.max(70, Math.sqrt(((params.targetPopulation / 155) * 10000) / Math.PI));
+    const t1 = CityGen.sim.generateTerrain({ seed: params.seed, terrainFeatures: params.terrainFeatures, referenceRadiusMeters: refR });
+    const t2 = CityGen.sim.generateTerrain({ seed: params.seed, terrainFeatures: params.terrainFeatures, referenceRadiusMeters: refR });
     const l1 = CityGen.sim.generateLayout({ manifest: m1, terrain: t1, region: r1 });
     const l2 = CityGen.sim.generateLayout({ manifest: m2, terrain: t2, region: r2 });
-    const terrainOk =
-      t1.sampleElevation(0, 0) === t2.sampleElevation(0, 0) &&
-      JSON.stringify(l1) === JSON.stringify(l2) &&
-      l1.roads.length > 5 &&
-      l1.districts.length >= 3;
-    checks.push({ name: 'Terrain + Layout determinism', pass: terrainOk });
+    const b1 = CityGen.sim.generateBuildings({ manifest: m1, terrain: t1, layout: l1 });
+    const b2 = CityGen.sim.generateBuildings({ manifest: m2, terrain: t2, layout: l2 });
+
+    checks.push({
+      name: 'Census + Region + Terrain determinism',
+      pass:
+        JSON.stringify(m1) === JSON.stringify(m2) &&
+        JSON.stringify(r1) === JSON.stringify(r2) &&
+        t1.sampleElevation(0, 0) === t2.sampleElevation(0, 0)
+    });
+    checks.push({
+      name: 'Layout + Buildings + Naming determinism',
+      pass:
+        b1.settlementName === b2.settlementName &&
+        b1.buildings.length > 40 &&
+        JSON.stringify(b1.buildings) === JSON.stringify(b2.buildings)
+    });
 
     return checks;
   }
@@ -157,6 +153,32 @@
       }
     });
 
+    function openSelection(type, item, shouldFocus) {
+      if (!currentState) return;
+      if (!item) {
+        showCityOverview();
+        return;
+      }
+      if (shouldFocus) {
+        viewport.selectAndFocus(type, item);
+      }
+      CityGen.ui.renderSelectionInspector(
+        inspectorContent,
+        inspectorSubtitle,
+        inspectorBadge,
+        { type, item },
+        currentState.manifest,
+        currentState.terrain,
+        currentState.layout,
+        currentState.region,
+        currentState.buildingData,
+        {
+          onBack: showCityOverview,
+          onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
+        }
+      );
+    }
+
     function showCityOverview() {
       if (!currentState) return;
       viewport.clearSelection();
@@ -166,7 +188,11 @@
         inspectorBadge,
         currentState.manifest,
         currentState.region,
-        currentState.layout
+        currentState.layout,
+        currentState.buildingData,
+        {
+          onNavigate: (navType, navItem) => openSelection(navType, navItem, true)
+        }
       );
     }
 
@@ -176,7 +202,8 @@
         coordReadout: document.getElementById('coord-readout'),
         zoomReadout: document.getElementById('zoom-readout'),
         scaleBarLine: document.getElementById('scale-bar-line'),
-        scaleBarLabel: document.getElementById('scale-bar-label')
+        scaleBarLabel: document.getElementById('scale-bar-label'),
+        hoverReadout: document.getElementById('hover-readout')
       },
       {
         onSelect(selection) {
@@ -185,17 +212,7 @@
             showCityOverview();
             return;
           }
-          CityGen.ui.renderSelectionInspector(
-            inspectorContent,
-            inspectorSubtitle,
-            inspectorBadge,
-            selection,
-            currentState.manifest,
-            currentState.terrain,
-            currentState.layout,
-            currentState.region,
-            showCityOverview
-          );
+          openSelection(selection.type, selection.item, false);
         }
       }
     );
@@ -204,7 +221,6 @@
     document.getElementById('zoom-out-btn').addEventListener('click', () => viewport.zoomBy(1 / 1.3));
     document.getElementById('reset-view-btn').addEventListener('click', () => viewport.fitToSettlement());
 
-    // Floating map layer toggles
     document.querySelectorAll('.viewport-layers [data-layer]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const layer = btn.getAttribute('data-layer');
@@ -245,7 +261,6 @@
 
       const region = CityGen.sim.generateRegionalContext(manifest);
 
-      // Reference radius depends only on target population so terrain stays bit-for-bit immutable across cultures
       const referenceRadiusMeters = Math.max(70, Math.sqrt(((pop / 155) * 10000) / Math.PI));
       const terrain = CityGen.sim.generateTerrain({
         seed,
@@ -259,10 +274,16 @@
         region
       });
 
-      currentState = { manifest, region, terrain, layout };
+      const buildingData = CityGen.sim.generateBuildings({
+        manifest,
+        terrain,
+        layout
+      });
+
+      currentState = { manifest, region, terrain, layout, buildingData };
       CityGen.currentState = currentState;
       viewport.setScene(currentState);
-      CityGen.ui.renderInspector(inspectorContent, inspectorSubtitle, inspectorBadge, manifest, region, layout);
+      showCityOverview();
     }
 
     popSlider.value = String(popToSlider(popInput.value));

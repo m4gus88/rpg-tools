@@ -15,7 +15,7 @@
           <span class="brand-mark" aria-hidden="true">❖</span>
           <div>
             <h1 class="brand-title">Civitas Generator</h1>
-            <p class="brand-subtitle">Offline TTRPG City Builder · v0.2</p>
+            <p class="brand-subtitle">Offline TTRPG City Builder · v0.3</p>
           </div>
         </div>
       </header>
@@ -134,10 +134,13 @@
         <button type="button" class="tool-btn is-active" data-layer="terrain">Terrain</button>
         <button type="button" class="tool-btn is-active" data-layer="districts">Districts</button>
         <button type="button" class="tool-btn is-active" data-layer="roads">Roads</button>
+        <button type="button" class="tool-btn is-active" data-layer="buildings">Buildings</button>
         <button type="button" class="tool-btn is-active" data-layer="walls">Walls</button>
         <button type="button" class="tool-btn is-active" data-layer="landmarks">Landmarks</button>
         <button type="button" class="tool-btn" data-layer="grid">Grid</button>
       </div>
+
+      <div id="hover-readout" class="viewport-hover-pill" hidden></div>
 
       <div class="viewport-hud-left">
         <div class="scale-bar-wrap">
@@ -175,10 +178,13 @@
   <script defer src="src/core/geom.js"></script>
   <script defer src="data/eras/classical.js"></script>
   <script defer src="data/cultures/classical.js"></script>
+  <script defer src="data/naming/classical.js"></script>
   <script defer src="src/sim/demographics.js"></script>
   <script defer src="src/sim/region.js"></script>
   <script defer src="src/sim/terrain.js"></script>
   <script defer src="src/sim/layout.js"></script>
+  <script defer src="src/sim/naming.js"></script>
+  <script defer src="src/sim/buildings.js"></script>
   <script defer src="src/ui/viewport.js"></script>
   <script defer src="src/ui/inspector.js"></script>
   <script defer src="src/ui/app.js"></script>

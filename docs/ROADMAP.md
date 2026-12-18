@@ -57,12 +57,12 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ## Phase 3 — Parcels, Buildings & Contextual Naming
 **Goal:** Populate the map with individual clickable buildings and grounded street/location names.
 
-- [ ] Subdivide city blocks into realistic lots/parcels scaled by district wealth and era.
-- [ ] Assign every business, civic facility, military structure, and residential house from Phase 1 to appropriate parcels using spatial affinity rules (tanneries downstream, inns by gates/market, nobles on high ground, etc.).
-- [ ] Build `src/sim/naming.js` + JSON naming corpora:
+- [x] Subdivide city blocks/road frontages into realistic lots/parcels scaled by district wealth and culture.
+- [x] Assign every business, civic facility, military structure, and residential house from Phase 1 to appropriate parcels using spatial affinity rules (tanneries/fullers near river, inns/caravanserais by gates/market, nobles on high ground, docks by harbor, extramural structures outside walls).
+- [x] Build `src/sim/naming.js` + cultural naming corpora (`data/naming/classical.js` for all 5 Classical cultures):
   - Contextual street naming (tied to landmarks, gates, terrain, dominant trade).
-  - Building & district naming.
-- [ ] Render building footprints color-coded by category, plus street/district labels and hover/click hit-testing.
+  - Settlement, building, temple, and inn naming.
+- [x] Render building footprints color-coded by category (`rect`, `courtyard`, `round`, `oval`), plus zoom-aware street labels and O(1) `SpatialHash` hover/click hit-testing.
 
 **Definition of Done:** Every building on the map has a clear purpose, lives on a sensibly named street in an appropriate district, and clicking it displays its details in the inspector.
 

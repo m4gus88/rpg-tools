@@ -93,9 +93,23 @@
     `;
   }
 
-  function renderSelectionInspector(container, subtitleEl, badgeEl, selection, manifest, terrain, layout, region, onBack) {
+  function renderSelectionInspector(
+    container,
+    subtitleEl,
+    badgeEl,
+    selection,
+    manifest,
+    terrain,
+    layout,
+    region,
+    buildingData,
+    callbacks
+  ) {
+    const onBack = callbacks && callbacks.onBack;
+    const onNavigate = callbacks && callbacks.onNavigate;
+
     if (!selection || !selection.item) {
-      renderInspector(container, subtitleEl, badgeEl, manifest, region, layout);
+      renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks);
       return;
     }
 
@@ -106,21 +120,97 @@
 
     let bodyHtml = '';
 
-    if (type === 'district') {
+    if (type === 'building') {
+      if (subtitleEl) subtitleEl.textContent = `${item.name} · ${item.streetName}`;
+      const elev = Math.round(terrain.sampleElevation(item.x, item.y));
+      const endurance = (item.continuity && item.continuity.endurance) || 'low';
+      const ruinTxt = item.continuity && item.continuity.ruinPotential ? 'Yes (can survive as ruin/foundation)' : 'Unlikely (rebuilt over eras)';
+
+      bodyHtml = `
+        <section class="section-card">
+          <h3 class="section-title">${escapeHtml(item.name)}</h3>
+          <div class="meta-tags" style="margin-bottom:8px">
+            <span class="tag tag-accent">${escapeHtml(item.category)}</span>
+            <span class="tag">${escapeHtml(item.typeName)}</span>
+            ${item.classicalName ? `<span class="tag"><em>${escapeHtml(item.classicalName)}</em></span>` : ''}
+          </div>
+          <div class="stat-list">
+            <div class="stat-row">
+              <span class="stat-key">Street Address</span>
+              <span class="stat-val">${escapeHtml(item.streetName)}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">District</span>
+              <span class="stat-val">
+                ${item.districtId
+                  ? `<button type="button" class="inline-link-btn" data-nav-district="${escapeHtml(item.districtId)}">${escapeHtml(item.districtName)}</button>`
+                  : escapeHtml(item.districtName)}
+              </span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Staff / Workers</span>
+              <span class="stat-val">${item.workers > 0 ? fmt(item.workers) : 'None (Residential)'}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Households Housed</span>
+              <span class="stat-val">${item.households > 0 ? fmt(item.households) : 'Non-residential'}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Footprint &amp; Elevation</span>
+              <span class="stat-val">${item.width}m × ${item.depth}m · ${elev}m elev</span>
+            </div>
+            ${item.representedUnits > 1.2 ? `
+              <div class="stat-row">
+                <span class="stat-key">Cluster Scale</span>
+                <span class="stat-val">Represents ~${item.representedUnits} city units</span>
+              </div>
+            ` : ''}
+          </div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">Historical Continuity Metadata</h3>
+          <div class="stat-list">
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
+            <div class="stat-row"><span class="stat-key">Status</span><span class="stat-val">${escapeHtml(item.status)}</span></div>
+            <div class="stat-row"><span class="stat-key">Structural Endurance</span><span class="stat-val">${escapeHtml(endurance)}</span></div>
+            <div class="stat-row"><span class="stat-key">Ruin Potential</span><span class="stat-val">${ruinTxt}</span></div>
+          </div>
+        </section>
+
+        <div class="note-box">
+          <strong>Phase 4 Preview:</strong> Individual residents, shopkeepers, families, and local social ties for this building will hydrate here in Phase 4.
+        </div>
+      `;
+    } else if (type === 'district') {
       if (subtitleEl) subtitleEl.textContent = `${item.name} · ${manifest.meta.cultureShortName}`;
-      const zoneBuildings = manifest.buildings.filter((b) => Array.isArray(b.zones) && b.zones.includes(item.zone));
-      const bRows = zoneBuildings.length
-        ? zoneBuildings
+
+      const districtBuildings = buildingData
+        ? buildingData.buildings.filter((b) => b.districtId === item.id)
+        : [];
+      const specialized = districtBuildings.filter((b) => !b.isResidential);
+      const residentialCount = districtBuildings.length - specialized.length;
+
+      // Unique named streets inside this district
+      const streetNames = Array.from(new Set(districtBuildings.map((b) => b.streetName).filter(Boolean))).slice(0, 12);
+
+      const specRows = specialized.length
+        ? specialized
+            .slice(0, 28)
             .map(
               (b) => `
-                <div class="stat-row">
-                  <span class="stat-key">${escapeHtml(b.name)}</span>
-                  <span class="stat-val">${fmt(b.count)} in city</span>
-                </div>
+                <button type="button" class="link-row" data-nav-building="${escapeHtml(b.id)}">
+                  <span><strong>${escapeHtml(b.name)}</strong> <span style="color:#64748b">(${escapeHtml(b.typeName)})</span></span>
+                  <span class="mono" style="color:#64748b;font-size:11px">${escapeHtml(b.category)}</span>
+                </button>
               `
             )
             .join('')
-        : '<p class="empty-state">Primarily residential &amp; local lanes.</p>';
+        : '<p class="empty-state">Primarily residential homes &amp; neighborhood lanes.</p>';
+
+      const streetTags = streetNames.length
+        ? streetNames.map((sn) => `<span class="tag">${escapeHtml(sn)}</span>`).join('')
+        : '<span class="tag">Local lanes</span>';
 
       bodyHtml = `
         <section class="section-card">
@@ -135,26 +225,25 @@
         </section>
 
         <section class="section-card">
-          <h3 class="section-title">Spatial &amp; Continuity Metadata</h3>
+          <h3 class="section-title">District Summary</h3>
           <div class="stat-list">
-            <div class="stat-row">
-              <span class="stat-key">Origin Era</span>
-              <span class="stat-val">${escapeHtml(item.originEra)}</span>
-            </div>
-            <div class="stat-row">
-              <span class="stat-key">Centroid Elevation</span>
-              <span class="stat-val">${Math.round(terrain.sampleElevation(item.centroid.x, item.centroid.y))} m</span>
-            </div>
-            <div class="stat-row">
-              <span class="stat-key">Status</span>
-              <span class="stat-val">${escapeHtml(item.status)}</span>
-            </div>
+            <div class="stat-row"><span class="stat-key">Placed Buildings</span><span class="stat-val">${fmt(districtBuildings.length)} (${fmt(specialized.length)} civic/trade · ${fmt(residentialCount)} homes)</span></div>
+            <div class="stat-row"><span class="stat-key">Centroid Elevation</span><span class="stat-val">${Math.round(terrain.sampleElevation(item.centroid.x, item.centroid.y))} m</span></div>
+            <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
           </div>
         </section>
 
         <section class="section-card">
-          <h3 class="section-title">Zoned Structures (Phase 3 Placement Affinity)</h3>
-          <div class="stat-list">${bRows}</div>
+          <h3 class="section-title">Named Streets</h3>
+          <div class="meta-tags">${streetTags}</div>
+        </section>
+
+        <section class="section-card">
+          <h3 class="section-title">
+            <span>Notable Buildings (Click to Focus)</span>
+            <span class="mono" style="font-weight:500">${fmt(specialized.length)}</span>
+          </h3>
+          <div class="stat-list">${specRows}</div>
         </section>
       `;
     } else if (type === 'landmark') {
@@ -215,9 +304,26 @@
     if (backBtn && typeof onBack === 'function') {
       backBtn.addEventListener('click', onBack);
     }
+
+    if (typeof onNavigate === 'function') {
+      container.querySelectorAll('[data-nav-building]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bid = btn.getAttribute('data-nav-building');
+          const b = buildingData && buildingData.buildings.find((x) => x.id === bid);
+          if (b) onNavigate('building', b);
+        });
+      });
+      container.querySelectorAll('[data-nav-district]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const did = btn.getAttribute('data-nav-district');
+          const d = layout && layout.districts.find((x) => x.id === did);
+          if (d) onNavigate('district', d);
+        });
+      });
+    }
   }
 
-  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout) {
+  function renderInspector(container, subtitleEl, badgeEl, manifest, region, layout, buildingData, callbacks) {
     if (!manifest) {
       container.innerHTML = '<p class="empty-state">No settlement generated yet.</p>';
       return;
@@ -236,6 +342,11 @@
       notes
     } = manifest;
 
+    const cityName = (buildingData && buildingData.settlementName) || meta.seed;
+    const titleEl = document.querySelector('.panel-right .panel-title');
+    if (titleEl) {
+      titleEl.textContent = cityName;
+    }
     if (subtitleEl) {
       subtitleEl.textContent = `${summary.tierLabel} · ~${fmt(meta.ageYears)} yrs old · ${meta.seed}`;
     }
@@ -369,19 +480,22 @@
         ? `
           <section class="section-card">
             <h3 class="section-title">
-              <span>Urban Districts (Click on Map)</span>
+              <span>Urban Districts (Click to Inspect)</span>
               <span class="mono" style="font-weight:500">${layout.districts.length} wards</span>
             </h3>
             <div class="stat-list">
               ${layout.districts
-                .map(
-                  (d) => `
-                  <div class="stat-row">
-                    <span class="stat-key">${escapeHtml(d.name)} <span style="color:#64748b">(${escapeHtml(d.zone)})</span></span>
-                    <span class="stat-val">${d.areaHa} ha</span>
-                  </div>
-                `
-                )
+                .map((d) => {
+                  const bCnt = buildingData
+                    ? buildingData.buildings.filter((b) => b.districtId === d.id).length
+                    : 0;
+                  return `
+                    <button type="button" class="link-row" data-nav-district="${escapeHtml(d.id)}">
+                      <span><strong>${escapeHtml(d.name)}</strong> <span style="color:#64748b">(${escapeHtml(d.zone)})</span></span>
+                      <span class="mono" style="font-size:11px">${bCnt > 0 ? `${fmt(bCnt)} bld · ` : ''}${d.areaHa} ha</span>
+                    </button>
+                  `;
+                })
                 .join('')}
             </div>
           </section>
@@ -531,6 +645,17 @@
 
       ${modifiersHtml}
     `;
+
+    const onNavigate = callbacks && callbacks.onNavigate;
+    if (typeof onNavigate === 'function') {
+      container.querySelectorAll('[data-nav-district]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const did = btn.getAttribute('data-nav-district');
+          const d = layout && layout.districts.find((x) => x.id === did);
+          if (d) onNavigate('district', d);
+        });
+      });
+    }
   }
 
   CityGen.ui = CityGen.ui || {};

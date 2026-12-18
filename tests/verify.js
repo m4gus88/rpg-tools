@@ -15,15 +15,18 @@ require('../src/core/rng.js');
 require('../src/core/geom.js');
 require('../data/eras/classical.js');
 require('../data/cultures/classical.js');
+require('../data/naming/classical.js');
 require('../src/sim/demographics.js');
 require('../src/sim/region.js');
 require('../src/sim/terrain.js');
 require('../src/sim/layout.js');
+require('../src/sim/naming.js');
+require('../src/sim/buildings.js');
 
 const CityGen = globalThis.CityGen;
 const { createRNG, hashSeed } = CityGen.core;
 const G = CityGen.core.geom;
-const { generateDemographics, generateRegionalContext, generateTerrain, generateLayout } = CityGen.sim;
+const { generateDemographics, generateRegionalContext, generateTerrain, generateLayout, generateBuildings } = CityGen.sim;
 
 let passed = 0;
 function test(name, fn) {
@@ -445,9 +448,135 @@ test('Full Phase 0-2 pipeline runs fast (< 150ms for a 40,000-pop metropolis)', 
     referenceRadiusMeters: Math.sqrt(((40000 / 155) * 10000) / Math.PI)
   });
   const layout = generateLayout({ manifest, terrain, region });
+  const buildingData = generateBuildings({ manifest, terrain, layout });
   const elapsed = Date.now() - t0;
-  console.log(`  [PERF] 40k Metropolis full Phase 0-2 generation: ${elapsed} ms (${layout.roads.length} roads, ${layout.districts.length} districts)`);
-  assert.ok(elapsed < 250, `Pipeline too slow: ${elapsed}ms`);
+  console.log(
+    `  [PERF] 40k Metropolis full Phase 0-3 generation: ${elapsed} ms (${layout.roads.length} roads, ${layout.districts.length} districts, ${buildingData.buildings.length} buildings)`
+  );
+  assert.ok(elapsed < 450, `Pipeline too slow: ${elapsed}ms`);
+});
+
+console.log('\n=== Phase 3: Parcels, Buildings & Contextual Naming ===');
+
+test('Building placement and contextual naming are deterministic and dry-land valid', () => {
+  const seed = 'OSTIA-303';
+  const features = ['hills', 'river', 'seashore'];
+  const manifest = generateDemographics({
+    seed,
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 6000,
+    terrainFeatures: features,
+    role: 'port'
+  });
+  const region = generateRegionalContext(manifest);
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((6000 / 155) * 10000) / Math.PI)
+  });
+  const l1 = generateLayout({ manifest, terrain, region });
+  const l2 = generateLayout({ manifest, terrain, region });
+  const b1 = generateBuildings({ manifest, terrain, layout: l1 });
+  const b2 = generateBuildings({ manifest, terrain, layout: l2 });
+
+  assert.strictEqual(b1.settlementName, b2.settlementName);
+  assert.deepStrictEqual(b1.buildings, b2.buildings);
+  assert.ok(b1.buildings.length >= 60, `Expected >= 60 buildings, got ${b1.buildings.length}`);
+  assert.ok(b1.stats.specializedPlaced >= 15, 'Should place specialized civic/trade buildings');
+  assert.ok(b1.stats.residentialPlaced >= 20, 'Should place residential buildings');
+
+  // Verify every placed building sits on dry land & has a real street name
+  for (const b of b1.buildings) {
+    assert.ok(terrain.sampleElevation(b.x, b.y) >= 1.0, `Building ${b.id} submerged`);
+    assert.strictEqual(terrain.isInRiver(b.x, b.y), false, `Building ${b.id} in river`);
+    assert.ok(b.name && b.name.length > 0, `Building ${b.id} missing name`);
+    assert.ok(b.streetName && b.streetName !== 'Unnamed Lane', `Building ${b.id} missing streetName`);
+  }
+
+  // Verify SpatialHash finds placed buildings accurately
+  const sample = b1.buildings[0];
+  const hits = b1.index.queryPoint(sample.x, sample.y);
+  assert.ok(hits.some((h) => h.id === sample.id), 'SpatialHash should locate placed building');
+
+  // Verify landmark clearance & Citadel hilltop building rules
+  const civicLm = l1.landmarks.find((l) => l.kind === 'civic');
+  const citadelLm = l1.landmarks.find((l) => l.kind === 'citadel');
+  const necroLm = l1.landmarks.find((l) => l.kind === 'necropolis');
+  const allowedCitadel = new Set(['major_temple', 'barracks', 'curia', 'aqueduct_cistern', 'watch_station']);
+  let citadelBuildings = 0;
+
+  for (const b of b1.buildings) {
+    if (civicLm) {
+      assert.ok(
+        G.dist(b, civicLm.point) >= civicLm.radius * 0.78 + b.boundRadius,
+        `Building ${b.name} intrudes into open Forum plaza`
+      );
+    }
+    if (necroLm) {
+      assert.ok(
+        G.dist(b, necroLm.point) >= necroLm.radius * 0.9 + b.boundRadius,
+        `Building ${b.name} intrudes into Necropolis`
+      );
+    }
+    if (citadelLm && G.dist(b, citadelLm.point) < citadelLm.radius * 0.95) {
+      assert.ok(
+        allowedCitadel.has(b.typeId),
+        `Non-citadel building "${b.typeId}" placed inside Capitolium/Acropolis`
+      );
+      citadelBuildings++;
+    }
+  }
+  if (citadelLm) {
+    assert.ok(citadelBuildings >= 1, 'Expected at least 1 temple/citadel structure perched inside Capitolium/Acropolis');
+  }
+});
+
+test('Cultural footprint shapes & names differ authentically across all 5 cultures', () => {
+  const seed = 'CULTURE-BLD-5K';
+  const features = ['hills', 'river'];
+  const terrain = generateTerrain({
+    seed,
+    terrainFeatures: features,
+    referenceRadiusMeters: Math.sqrt(((5000 / 155) * 10000) / Math.PI)
+  });
+
+  const rows = [];
+  let celticRoundCount = 0;
+  let romanCourtyardCount = 0;
+
+  for (const c of CityGen.listCulturesForEra('classical')) {
+    const manifest = generateDemographics({
+      seed,
+      eraId: 'classical',
+      cultureId: c.id,
+      settlementAge: 'established',
+      targetPopulation: 5000,
+      terrainFeatures: features,
+      role: 'trade_hub'
+    });
+    const region = generateRegionalContext(manifest);
+    const layout = generateLayout({ manifest, terrain, region });
+    const bData = generateBuildings({ manifest, terrain, layout });
+
+    const roundCnt = bData.buildings.filter((b) => b.shape === 'round').length;
+    const courtCnt = bData.buildings.filter((b) => b.shape === 'courtyard').length;
+    if (c.id === 'celtic') celticRoundCount = roundCnt;
+    if (c.id === 'roman') romanCourtyardCount = courtCnt;
+
+    const sampleInn = bData.buildings.find((b) => b.typeId === 'inn' || b.typeId === 'thermopolium');
+    const sampleTemple = bData.buildings.find((b) => b.typeId === 'major_temple' || b.typeId === 'neighborhood_shrine');
+    rows.push(
+      `  ${c.shortName.padEnd(9)} | ${bData.settlementName.padEnd(18)} | ${String(bData.buildings.length).padStart(3)} blds (${bData.stats.specializedPlaced} spec) | Inn: ${(sampleInn ? sampleInn.name : '-').padEnd(24)} | Temple: ${sampleTemple ? sampleTemple.name : '-'}`
+    );
+  }
+
+  assert.ok(celticRoundCount > 30, `Celtic Oppidum should have roundhouse footprints, got ${celticRoundCount}`);
+  assert.ok(romanCourtyardCount > 10, `Roman Civitas should have courtyard Domus/civic footprints, got ${romanCourtyardCount}`);
+
+  console.log('\n=== Phase 3 Cultural Buildings & Naming Snapshot (Pop 5,000) ===');
+  rows.forEach((r) => console.log(r));
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

@@ -1,0 +1,695 @@
+/**
+ * Headless Layer 3 (Buildings & Parcels) Simulation Engine.
+ * Zero DOM dependencies. Deterministic via CityGen.core.createRNG.
+ *
+ * Generates road-frontage & infill parcels, places specialized civic/commercial/craft
+ * buildings from Phase 1 using spatial affinity rules, fills residential housing stock
+ * (Domus, Insulae, Cottages, Celtic Roundhouses), runs contextual street & building
+ * naming, and builds a SpatialHash for O(1) Canvas hover/click hit-testing.
+ */
+(function (CityGen) {
+  'use strict';
+
+  const MAX_SPECIALIZED_FOOTPRINTS = 480;
+  const MAX_TOTAL_FOOTPRINTS = 1150;
+
+  const PLACEMENT_PRIORITY = {
+    amphitheatre: 1,
+    theatre: 2,
+    major_temple: 3,
+    curia: 4,
+    basilica: 5,
+    macellum: 6,
+    public_baths: 7,
+    barracks: 8,
+    aqueduct_cistern: 9,
+    lighthouse: 10,
+    docks_wharf: 11,
+    shipwright: 12,
+    granary: 13,
+    caravanserai: 14,
+    quarry_mine: 15,
+    timber_yard: 16,
+    salt_works: 17,
+    tanner: 18,
+    potter_kiln: 19,
+    fuller_dyer: 20,
+    inn: 21,
+    watch_station: 22,
+    merchant_house: 23,
+    moneychanger: 24,
+    school_rhetoric: 25,
+    physician: 26,
+    fishmonger: 27,
+    bakery: 28,
+    blacksmith: 29,
+    carpenter_mason: 30,
+    oil_wine_press: 31,
+    weaver_tailor: 32,
+    butcher: 33,
+    glass_jeweler: 34,
+    thermopolium: 35,
+    shoemaker: 36,
+    neighborhood_shrine: 37,
+    public_fountain: 38
+  };
+
+  function getFootprintSpec(typeId, isResidential, cultureId, rng) {
+    const isCeltic = cultureId === 'celtic';
+
+    if (isResidential) {
+      if (typeId === 'domus') {
+        if (isCeltic) {
+          const r = rng.float(11, 15);
+          return { width: r, depth: r, shape: 'round' };
+        }
+        return { width: rng.float(13, 18), depth: rng.float(11, 16), shape: 'courtyard' };
+      }
+      if (typeId === 'insula') {
+        return { width: rng.float(13, 18), depth: rng.float(11, 15), shape: 'rect' };
+      }
+      // Cottage / Roundhouse
+      if (isCeltic) {
+        const d = rng.float(7.5, 10.5);
+        return { width: d, depth: d, shape: 'round' };
+      }
+      return { width: rng.float(7.5, 10.8), depth: rng.float(6.5, 9.5), shape: 'rect' };
+    }
+
+    switch (typeId) {
+      case 'amphitheatre':
+        return { width: rng.float(34, 42), depth: rng.float(26, 33), shape: 'oval' };
+      case 'theatre':
+        return { width: rng.float(24, 30), depth: rng.float(18, 24), shape: 'oval' };
+      case 'major_temple':
+        return {
+          width: rng.float(17, 24),
+          depth: rng.float(12, 17),
+          shape: isCeltic ? 'round' : 'rect'
+        };
+      case 'curia':
+      case 'basilica':
+      case 'macellum':
+      case 'public_baths':
+      case 'barracks':
+      case 'caravanserai':
+        return { width: rng.float(17, 25), depth: rng.float(13, 19), shape: 'courtyard' };
+      case 'granary':
+      case 'docks_wharf':
+      case 'shipwright':
+        return { width: rng.float(15, 22), depth: rng.float(9, 13), shape: 'rect' };
+      case 'lighthouse':
+        return { width: 10, depth: 10, shape: 'round' };
+      case 'aqueduct_cistern':
+      case 'public_fountain':
+        return { width: rng.float(8, 12), depth: rng.float(8, 12), shape: 'round' };
+      case 'inn':
+      case 'merchant_house':
+      case 'school_rhetoric':
+        return { width: rng.float(12, 16), depth: rng.float(10, 14), shape: isCeltic ? 'rect' : 'courtyard' };
+      default:
+        if (isCeltic && ['neighborhood_shrine', 'shoemaker', 'weaver_tailor', 'thermopolium'].includes(typeId)) {
+          const d = rng.float(8.5, 11.5);
+          return { width: d, depth: d, shape: 'round' };
+        }
+        return { width: rng.float(9, 13.5), depth: rng.float(8, 11.5), shape: 'rect' };
+    }
+  }
+
+  /**
+   * Build a SpatialHash of road segments for fast road-clearance checks.
+   */
+  function buildRoadSegmentHash(roads) {
+    const G = CityGen.core.geom;
+    const hash = new G.SpatialHash(44);
+    for (const r of roads) {
+      const halfW = r.tier === 'highway' ? 6.5 : r.tier === 'arterial' ? 5.5 : r.tier === 'secondary' ? 4.0 : 2.8;
+      for (let i = 0; i < r.points.length - 1; i++) {
+        const a = r.points[i];
+        const b = r.points[i + 1];
+        const seg = { a, b, halfW, roadId: r.id };
+        hash.insert(seg, {
+          minX: Math.min(a.x, b.x) - halfW,
+          minY: Math.min(a.y, b.y) - halfW,
+          maxX: Math.max(a.x, b.x) + halfW,
+          maxY: Math.max(a.y, b.y) + halfW
+        });
+      }
+    }
+    return hash;
+  }
+
+  function isClearOfRoads(x, y, radius, roadHash) {
+    const G = CityGen.core.geom;
+    const nearby = roadHash.queryBounds({
+      minX: x - radius - 8,
+      minY: y - radius - 8,
+      maxX: x + radius + 8,
+      maxY: y + radius + 8
+    });
+    const pt = { x, y };
+    for (let i = 0; i < nearby.length; i++) {
+      const seg = nearby[i];
+      if (G.pointToSegmentDist(pt, seg.a, seg.b) < radius + seg.halfW) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function isClearOfPlaced(x, y, radius, placedHash) {
+    const nearby = placedHash.queryBounds({
+      minX: x - radius - 26,
+      minY: y - radius - 26,
+      maxX: x + radius + 26,
+      maxY: y + radius + 26
+    });
+    for (let i = 0; i < nearby.length; i++) {
+      const b = nearby[i];
+      const dx = x - b.x;
+      const dy = y - b.y;
+      const minDist = radius + b.boundRadius + 1.6;
+      if (dx * dx + dy * dy < minDist * minDist) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Generate candidate building lots along road frontages + subtle inner-block infill.
+   */
+  function generateCandidateLots(layout, terrain, manifest, roadHash, rng) {
+    const G = CityGen.core.geom;
+    const civic = terrain.anchors.civicCenter;
+    const harbor = terrain.anchors.harborCandidate;
+    const gates = layout.fortifications.gates;
+    const wallPoly = layout.fortifications.wallPolygon;
+    const hasWalls = layout.fortifications.wallType !== 'none';
+    const maxUrbanReach = layout.meta.urbanRadius * 1.48;
+    const civicLandmark = layout.landmarks.find((l) => l.kind === 'civic');
+    const citadelLandmark = layout.landmarks.find((l) => l.kind === 'citadel');
+    const necroLandmark = layout.landmarks.find((l) => l.kind === 'necropolis');
+    const civicClearR = civicLandmark ? civicLandmark.radius * 0.92 : 18;
+    const citadelR = citadelLandmark ? citadelLandmark.radius : 0;
+    const necroClearR = necroLandmark ? necroLandmark.radius * 1.1 : 0;
+
+    const lots = [];
+    const lotHash = new G.SpatialHash(20);
+
+    function findDistrict(pt) {
+      for (let i = 0; i < layout.districts.length; i++) {
+        if (G.pointInPolygon(pt, layout.districts[i].polygon)) {
+          return layout.districts[i];
+        }
+      }
+      return null;
+    }
+
+    function tryPushLot(x, y, angle, roadId, roadTier, isFrontage, options) {
+      const opts = options || {};
+      const inCitadelPrecinct = Boolean(opts.inCitadelPrecinct);
+
+      if (G.dist({ x, y }, civic) > maxUrbanReach) return;
+      if (G.dist({ x, y }, civic) < civicClearR) return;
+      if (necroLandmark && G.dist({ x, y }, necroLandmark.point) < necroClearR) return;
+
+      // Ordinary street lots do not intrude into the fortified Citadel precinct;
+      // the Citadel gets its own curated hilltop terrace lots below.
+      if (!inCitadelPrecinct && citadelLandmark && G.dist({ x, y }, citadelLandmark.point) < citadelR * 1.05) {
+        return;
+      }
+
+      const elev = terrain.sampleElevation(x, y);
+      if (elev < 1.1 || terrain.isInRiver(x, y)) return;
+      if (!inCitadelPrecinct && terrain.sampleSlope(x, y) > 0.36) return;
+
+      // Avoid piling candidate lots right on top of each other
+      const existing = lotHash.queryBounds({ minX: x - 9, minY: y - 9, maxX: x + 9, maxY: y + 9 });
+      for (let i = 0; i < existing.length; i++) {
+        if (Math.hypot(x - existing[i].x, y - existing[i].y) < 9.5) return;
+      }
+
+      if (!inCitadelPrecinct && !isClearOfRoads(x, y, 4.2, roadHash)) return;
+
+      const dist = findDistrict({ x, y });
+      const insideWall = hasWalls ? G.pointInPolygon({ x, y }, wallPoly) : true;
+      const distCivic = G.dist({ x, y }, civic);
+      const distHarbor = harbor ? G.dist({ x, y }, harbor.point) : Infinity;
+      const distRiver = terrain.river ? terrain.distToRiver(x, y).dist : Infinity;
+      let distNearestGate = Infinity;
+      for (let g = 0; g < gates.length; g++) {
+        const d = G.dist({ x, y }, gates[g].point);
+        if (d < distNearestGate) distNearestGate = d;
+      }
+
+      const lot = {
+        x,
+        y,
+        angle,
+        roadId,
+        roadTier,
+        isFrontage,
+        inCitadelPrecinct,
+        districtId: dist ? dist.id : null,
+        districtName: dist ? dist.name : 'Outskirts',
+        zone: inCitadelPrecinct ? 'acropolis' : dist ? dist.zone : 'extramural',
+        wealthTier: inCitadelPrecinct ? 'high' : dist ? dist.wealthTier : 'rural',
+        insideWall,
+        elev,
+        distCivic,
+        distHarbor,
+        distRiver,
+        distNearestGate,
+        used: false
+      };
+      lots.push(lot);
+      lotHash.insert(lot, { minX: x - 4, minY: y - 4, maxX: x + 4, maxY: y + 4 });
+    }
+
+    const stepSize = layout.meta.urbanRadius > 450 ? 18 : 14;
+
+    // 1. Road-frontage lots (primary + second-row infill for rich urban blocks)
+    for (const road of layout.roads) {
+      const halfW =
+        road.tier === 'highway' ? 7 : road.tier === 'arterial' ? 6 : road.tier === 'secondary' ? 4.6 : 3.4;
+
+      for (let i = 0; i < road.points.length - 1; i++) {
+        const a = road.points[i];
+        const b = road.points[i + 1];
+        const segLen = G.dist(a, b);
+        if (segLen < 8) continue;
+
+        const dir = G.normalize(G.sub(b, a));
+        const perp = G.perp(dir);
+        const angle = Math.atan2(dir.y, dir.x);
+        const steps = Math.max(1, Math.floor(segLen / stepSize));
+
+        for (let s = 0; s <= steps; s++) {
+          const t = (s + 0.5) / (steps + 1);
+          const base = G.lerpVec(a, b, t);
+          if (G.dist(base, civic) > maxUrbanReach) continue;
+
+          for (const side of [-1, 1]) {
+            const offset1 = halfW + rng.float(6.8, 9.2);
+            tryPushLot(
+              base.x + perp.x * offset1 * side,
+              base.y + perp.y * offset1 * side,
+              angle,
+              road.id,
+              road.tier,
+              true
+            );
+
+            // Second-row courtyard/infill lot inside urban blocks for medium/large cities
+            if (road.tier !== 'highway' && rng.chance(0.55)) {
+              const offset2 = halfW + rng.float(19, 24);
+              tryPushLot(
+                base.x + perp.x * offset2 * side,
+                base.y + perp.y * offset2 * side,
+                angle,
+                road.id,
+                road.tier,
+                false
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Perimeter ring framing the open Forum / Agora plaza cleanly
+    const ringR = civicClearR + 16;
+    const ringSlots = 12;
+    for (let k = 0; k < ringSlots; k++) {
+      const ang = (k / ringSlots) * Math.PI * 2 + layout.meta.orientAngle;
+      tryPushLot(
+        civic.x + Math.cos(ang) * ringR,
+        civic.y + Math.sin(ang) * ringR,
+        ang + Math.PI * 0.5,
+        layout.roads[0] ? layout.roads[0].id : null,
+        'arterial',
+        true
+      );
+    }
+
+    // 3. Dedicated hilltop terrace lots INSIDE the Capitolium / Acropolis / Citadel precinct
+    // Reserved for major temples, garrison barracks, council halls, and cisterns!
+    if (citadelLandmark && citadelR >= 18) {
+      const citRoad =
+        layout.roads.find((r) => r.label && /sacred|citadel|nomarch|dun|sacra/i.test(r.label)) ||
+        layout.roads[0];
+      const citRoadId = citRoad ? citRoad.id : null;
+      const baseAng = layout.meta.orientAngle;
+
+      // Primary sanctuary summit lot right near the center of the Acropolis/Capitolium
+      tryPushLot(
+        citadelLandmark.point.x,
+        citadelLandmark.point.y,
+        baseAng,
+        citRoadId,
+        'arterial',
+        true,
+        { inCitadelPrecinct: true }
+      );
+
+      // Flanking precinct terrace lots (for secondary temples, barracks, treasury/cistern)
+      const flankCount = citadelR >= 32 ? 4 : 2;
+      const flankR = citadelR * 0.52;
+      for (let f = 0; f < flankCount; f++) {
+        const ang = baseAng + (f / flankCount) * Math.PI * 2 + Math.PI * 0.25;
+        tryPushLot(
+          citadelLandmark.point.x + Math.cos(ang) * flankR,
+          citadelLandmark.point.y + Math.sin(ang) * flankR,
+          ang + Math.PI * 0.5,
+          citRoadId,
+          'arterial',
+          true,
+          { inCitadelPrecinct: true }
+        );
+      }
+    }
+
+    return lots;
+  }
+
+  const CITADEL_ALLOWED_TYPES = new Set([
+    'major_temple',
+    'barracks',
+    'curia',
+    'aqueduct_cistern',
+    'watch_station'
+  ]);
+
+  /**
+   * Score how well a candidate lot fits a specialized building type.
+   */
+  function scoreLotForBuilding(lot, def, layout, rng) {
+    let score = rng.float(0, 8);
+    const id = def.id;
+
+    // Citadel hilltop lots are strictly reserved for sacred/military/civic-citadel buildings
+    if (lot.inCitadelPrecinct) {
+      if (!CITADEL_ALLOWED_TYPES.has(id)) return -10000;
+      if (id === 'major_temple') return 160 + rng.float(0, 10);
+      if (id === 'barracks') return 135 + rng.float(0, 10);
+      if (id === 'curia' || id === 'aqueduct_cistern') return 115 + rng.float(0, 10);
+      return 95 + rng.float(0, 10);
+    }
+
+    // Zone affinity from Era Profile
+    if (Array.isArray(def.zones) && def.zones.includes(lot.zone)) {
+      score += 42;
+    }
+
+    // Extramural structures strongly prefer outside walls
+    const wantsExtramural = ['amphitheatre', 'quarry_mine', 'timber_yard', 'salt_works', 'tanner', 'potter_kiln'].includes(id);
+    if (wantsExtramural) {
+      score += lot.insideWall ? -28 : 36;
+    } else if (layout.fortifications.wallType !== 'none') {
+      score += lot.insideWall ? 16 : -10;
+    }
+
+    // Road frontage preference
+    if (lot.isFrontage) score += 10;
+
+    // Specific real-world spatial rules
+    if (['docks_wharf', 'shipwright', 'lighthouse', 'fishmonger'].includes(id)) {
+      if (Number.isFinite(lot.distHarbor)) {
+        score += Math.max(0, 75 - lot.distHarbor * 0.35);
+      } else if (Number.isFinite(lot.distRiver)) {
+        score += Math.max(0, 55 - lot.distRiver * 0.3);
+      }
+    }
+
+    if (['tanner', 'fuller_dyer', 'potter_kiln'].includes(id)) {
+      if (Number.isFinite(lot.distRiver)) {
+        score += Math.max(0, 48 - lot.distRiver * 0.25);
+      }
+    }
+
+    if (['inn', 'caravanserai', 'watch_station', 'barracks'].includes(id)) {
+      if (Number.isFinite(lot.distNearestGate)) {
+        score += Math.max(0, 52 - lot.distNearestGate * 0.32);
+      }
+      if (lot.roadTier === 'highway' || lot.roadTier === 'arterial') score += 14;
+    }
+
+    if (['curia', 'basilica', 'macellum', 'moneychanger', 'merchant_house', 'public_baths'].includes(id)) {
+      score += Math.max(0, 58 - lot.distCivic * 0.25);
+    }
+
+    if (id === 'major_temple') {
+      if (lot.zone === 'acropolis' || lot.zone === 'forum') score += 32;
+      score += lot.elev * 0.35;
+    }
+
+    if (id === 'bakery' || id === 'thermopolium' || id === 'shoemaker' || id === 'neighborhood_shrine') {
+      if (lot.roadTier === 'arterial' || lot.roadTier === 'secondary') score += 10;
+    }
+
+    return score;
+  }
+
+  /**
+   * Place all specialized and residential buildings on the map, run contextual
+   * naming, and build a SpatialHash for instant hit-testing.
+   */
+  function generateBuildings(params) {
+    const G = CityGen.core.geom;
+    const manifest = params.manifest;
+    const terrain = params.terrain;
+    const layout = params.layout;
+
+    const eraId = manifest.meta.eraId;
+    const cultureId = manifest.meta.cultureId || 'roman';
+    const rootRng = CityGen.core.createRNG(manifest.meta.seed);
+    const rng = rootRng.fork(`buildings:${eraId}:${cultureId}:${manifest.meta.settlementAge}`);
+    const nameRng = rootRng.fork(`naming:buildings:${eraId}:${cultureId}`);
+
+    const roadHash = buildRoadSegmentHash(layout.roads);
+    const lots = generateCandidateLots(layout, terrain, manifest, roadHash, rng);
+    const placedHash = new G.SpatialHash(28);
+    const buildings = [];
+    let bCounter = 0;
+
+    const civicLandmark = layout.landmarks.find((l) => l.kind === 'civic');
+    const necroLandmark = layout.landmarks.find((l) => l.kind === 'necropolis');
+
+    function placeOnLot(lot, spec, data) {
+      const boundRadius = Math.hypot(spec.width * 0.5, spec.depth * 0.5) * 0.86;
+      // Enforce footprint clearance from the open Forum plaza and extramural Necropolis
+      if (civicLandmark) {
+        const plazaRadius = Math.max(civicLandmark.radius * 0.78, 15);
+        if (G.dist(lot, civicLandmark.point) < plazaRadius + boundRadius + 2) {
+          return null;
+        }
+      }
+      if (necroLandmark && G.dist(lot, necroLandmark.point) < necroLandmark.radius * 0.9 + boundRadius + 3) {
+        return null;
+      }
+      if (!lot.inCitadelPrecinct && !isClearOfRoads(lot.x, lot.y, Math.min(spec.width, spec.depth) * 0.42, roadHash)) {
+        return null;
+      }
+      if (!isClearOfPlaced(lot.x, lot.y, boundRadius, placedHash)) {
+        return null;
+      }
+
+      lot.used = true;
+      const building = {
+        id: `bld-${bCounter++}`,
+        typeId: data.typeId,
+        typeName: data.typeName,
+        classicalName: data.classicalName || '',
+        name: '',
+        category: data.category,
+        isResidential: Boolean(data.isResidential),
+        x: Number(lot.x.toFixed(1)),
+        y: Number(lot.y.toFixed(1)),
+        width: Number(spec.width.toFixed(1)),
+        depth: Number(spec.depth.toFixed(1)),
+        angle: Number(lot.angle.toFixed(3)),
+        shape: spec.shape,
+        boundRadius: Number(boundRadius.toFixed(1)),
+        districtId: lot.districtId,
+        districtName: lot.districtName,
+        zone: lot.zone,
+        streetId: lot.roadId,
+        streetName: 'Unnamed Lane',
+        workers: data.workers || 0,
+        households: data.households || 0,
+        representedUnits: data.representedUnits || 1,
+        originEra: eraId,
+        status: 'active',
+        continuity: data.continuity || { endurance: 'low', ruinPotential: false }
+      };
+
+      building.name = CityGen.sim.nameBuilding(building, manifest, lot.zone, nameRng);
+      buildings.push(building);
+      placedHash.insert(building, {
+        minX: building.x - boundRadius,
+        minY: building.y - boundRadius,
+        maxX: building.x + boundRadius,
+        maxY: building.y + boundRadius
+      });
+      return building;
+    }
+
+    // 1. Place Specialized Buildings from Phase 1 manifest (skip abstract open-space forum/necropolis already shown as landmarks)
+    const specDefs = manifest.buildings
+      .filter((b) => b.id !== 'forum' && b.id !== 'necropolis')
+      .slice()
+      .sort((a, b) => (PLACEMENT_PRIORITY[a.id] || 50) - (PLACEMENT_PRIORITY[b.id] || 50));
+
+    const totalSpecCount = specDefs.reduce((s, d) => s + d.count, 0);
+    const scaleFactor =
+      totalSpecCount > MAX_SPECIALIZED_FOOTPRINTS ? MAX_SPECIALIZED_FOOTPRINTS / totalSpecCount : 1.0;
+
+    for (const def of specDefs) {
+      const toPlace = Math.max(1, Math.round(def.count * scaleFactor));
+      const unitsPerFootprint = def.count / toPlace;
+      const workersPerFootprint = Math.max(1, Math.round(def.workers / toPlace));
+      const isMixedUse = ['food', 'craft', 'trade', 'hospitality'].includes(def.category) &&
+        !['amphitheatre', 'theatre', 'public_baths'].includes(def.id);
+
+      // Rank available lots once per building type for fast greedy placement
+      const scored = [];
+      for (let i = 0; i < lots.length; i++) {
+        if (lots[i].used) continue;
+        const s = scoreLotForBuilding(lots[i], def, layout, rng);
+        if (s < -1000) continue;
+        scored.push({ lot: lots[i], score: s });
+      }
+      scored.sort((a, b) => b.score - a.score);
+
+      let placed = 0;
+      for (let i = 0; i < scored.length && placed < toPlace; i++) {
+        const spec = getFootprintSpec(def.id, false, cultureId, rng);
+        const ok = placeOnLot(scored[i].lot, spec, {
+          typeId: def.id,
+          typeName: def.name,
+          classicalName: def.classicalName,
+          category: def.category,
+          isResidential: false,
+          workers: workersPerFootprint,
+          households: isMixedUse ? 1 : 0,
+          representedUnits: Number(unitsPerFootprint.toFixed(1)),
+          continuity: def.continuity
+        });
+        if (ok) placed++;
+      }
+    }
+
+    // 2. Fill Remaining Lots with Residential Stock matching manifest.housing proportions
+    const h = manifest.housing;
+    const totalResTarget = Math.max(12, h.domusCount + h.insulaeCount + h.cottageCount);
+    const remainingBudget = Math.max(0, MAX_TOTAL_FOOTPRINTS - buildings.length);
+    const resToPlace = Math.min(remainingBudget, totalResTarget);
+
+    const domusTarget = Math.max(1, Math.round((h.domusCount / totalResTarget) * resToPlace));
+    const insulaTarget = h.insulaeCount > 0 ? Math.max(1, Math.round((h.insulaeCount / totalResTarget) * resToPlace)) : 0;
+    const cottageTarget = Math.max(0, resToPlace - domusTarget - insulaTarget);
+
+    const hLabels = h.labels || {
+      elite: 'Domus',
+      dense: 'Insula',
+      modest: 'Cottage'
+    };
+
+    // Place Domus (prefer patrician, acropolis slopes, forum, elevated high ground — never inside citadel precinct)
+    const freeLots = lots.filter((l) => !l.used && !l.inCitadelPrecinct);
+    const domusLots = freeLots
+      .slice()
+      .sort((a, b) => {
+        const sa =
+          (a.zone === 'patrician' ? 50 : a.zone === 'forum' || a.zone === 'acropolis' ? 25 : 0) +
+          (a.insideWall ? 15 : -20) +
+          a.elev * 0.4;
+        const sb =
+          (b.zone === 'patrician' ? 50 : b.zone === 'forum' || b.zone === 'acropolis' ? 25 : 0) +
+          (b.insideWall ? 15 : -20) +
+          b.elev * 0.4;
+        return sb - sa;
+      });
+
+    let placedDomus = 0;
+    for (let i = 0; i < domusLots.length && placedDomus < domusTarget; i++) {
+      if (domusLots[i].used) continue;
+      const spec = getFootprintSpec('domus', true, cultureId, rng);
+      const ok = placeOnLot(domusLots[i], spec, {
+        typeId: 'domus',
+        typeName: hLabels.elite,
+        category: 'residential',
+        isResidential: true,
+        households: 1,
+        representedUnits: Number((h.domusCount / Math.max(1, domusTarget)).toFixed(1)),
+        continuity: { endurance: 'medium', ruinPotential: true }
+      });
+      if (ok) placedDomus++;
+    }
+
+    // Place Insulae (prefer dense walled urban quarters)
+    if (insulaTarget > 0) {
+      const insulaLots = lots
+        .filter((l) => !l.used && !l.inCitadelPrecinct)
+        .sort((a, b) => {
+          const sa = (a.insideWall ? 40 : -30) + (a.zone === 'residential' || a.zone === 'artisan' ? 20 : 0) - a.distCivic * 0.05;
+          const sb = (b.insideWall ? 40 : -30) + (b.zone === 'residential' || b.zone === 'artisan' ? 20 : 0) - b.distCivic * 0.05;
+          return sb - sa;
+        });
+
+      const hhPerInsula = Math.max(2, Math.round(h.householdsInInsulae / Math.max(1, h.insulaeCount)));
+      let placedInsula = 0;
+      for (let i = 0; i < insulaLots.length && placedInsula < insulaTarget; i++) {
+        if (insulaLots[i].used) continue;
+        const spec = getFootprintSpec('insula', true, cultureId, rng);
+        const ok = placeOnLot(insulaLots[i], spec, {
+          typeId: 'insula',
+          typeName: hLabels.dense,
+          category: 'residential',
+          isResidential: true,
+          households: hhPerInsula,
+          representedUnits: Number((h.insulaeCount / Math.max(1, insulaTarget)).toFixed(1)),
+          continuity: { endurance: 'low', ruinPotential: false }
+        });
+        if (ok) placedInsula++;
+      }
+    }
+
+    // Fill remaining lots with Cottages / Roundhouses
+    const cottageLots = rng.shuffle(lots.filter((l) => !l.used && !l.inCitadelPrecinct));
+    let placedCottage = 0;
+    for (let i = 0; i < cottageLots.length && placedCottage < cottageTarget; i++) {
+      if (cottageLots[i].used) continue;
+      const spec = getFootprintSpec('cottage', true, cultureId, rng);
+      const ok = placeOnLot(cottageLots[i], spec, {
+        typeId: 'cottage',
+        typeName: hLabels.modest,
+        category: 'residential',
+        isResidential: true,
+        households: 1,
+        representedUnits: Number((h.cottageCount / Math.max(1, cottageTarget)).toFixed(1)),
+        continuity: { endurance: 'low', ruinPotential: false }
+      });
+      if (ok) placedCottage++;
+    }
+
+    // 3. Run contextual street naming now that buildings & trades are placed!
+    CityGen.sim.nameStreets(layout, buildings, manifest, terrain);
+
+    return {
+      settlementName: CityGen.sim.generateSettlementName(manifest),
+      buildings,
+      index: placedHash,
+      stats: {
+        totalPlaced: buildings.length,
+        specializedPlaced: buildings.filter((b) => !b.isResidential).length,
+        residentialPlaced: buildings.filter((b) => b.isResidential).length,
+        candidateLotsEvaluated: lots.length
+      }
+    };
+  }
+
+  CityGen.sim = CityGen.sim || {};
+  CityGen.sim.generateBuildings = generateBuildings;
+})(globalThis.CityGen = globalThis.CityGen || {});
