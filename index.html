@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TTRPG City Generator — Offline Cartographic Workbench</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Panel: Generator Controls -->
+    <aside class="panel panel-left" aria-label="Settlement Generator Controls">
+      <header class="panel-header">
+        <div class="brand-row">
+          <span class="brand-mark" aria-hidden="true">❖</span>
+          <div>
+            <h1 class="brand-title">Civitas Generator</h1>
+            <p class="brand-subtitle">Offline TTRPG City Builder · v0.1.5</p>
+          </div>
+        </div>
+      </header>
+
+      <div class="panel-body">
+        <form id="generator-form" class="control-form" autocomplete="off">
+          <div class="field-group">
+            <label for="seed-input" class="field-label">Deterministic Seed</label>
+            <div class="seed-row">
+              <input
+                type="text"
+                id="seed-input"
+                name="seed"
+                class="text-input mono"
+                value="AURELIA-142"
+                spellcheck="false"
+              />
+              <button
+                type="button"
+                id="randomize-seed-btn"
+                class="btn btn-secondary"
+                title="Generate a new random seed"
+              >
+                Random
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="era-select" class="field-label">Era</label>
+            <select id="era-select" name="era" class="select-input"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="culture-select" class="field-label">Culture</label>
+            <select id="culture-select" name="culture" class="select-input"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="age-select" class="field-label">Settlement Age</label>
+            <select id="age-select" name="age" class="select-input"></select>
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="population-input" class="field-label">Target Population</label>
+              <span id="population-tier-hint" class="hint-pill">Municipium</span>
+            </div>
+            <div class="pop-input-row">
+              <input
+                type="number"
+                id="population-input"
+                name="population"
+                class="text-input mono"
+                min="50"
+                max="250000"
+                step="50"
+                value="3500"
+              />
+            </div>
+            <input
+              type="range"
+              id="population-slider"
+              class="range-input"
+              min="0"
+              max="1000"
+              value="500"
+              aria-label="Target Population Slider"
+            />
+            <div class="preset-row" role="group" aria-label="Population Presets">
+              <button type="button" class="chip-btn" data-pop="300">300</button>
+              <button type="button" class="chip-btn" data-pop="1500">1.5k</button>
+              <button type="button" class="chip-btn" data-pop="5000">5k</button>
+              <button type="button" class="chip-btn" data-pop="18000">18k</button>
+              <button type="button" class="chip-btn" data-pop="50000">50k</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Geographic Features</label>
+            <div id="terrain-grid" class="terrain-grid" role="group" aria-label="Geographic Features"></div>
+          </div>
+
+          <div class="field-group">
+            <label for="role-select" class="field-label">Settlement Role</label>
+            <select id="role-select" name="role" class="select-input"></select>
+          </div>
+
+          <div class="action-stack">
+            <button type="submit" id="generate-btn" class="btn btn-primary">
+              Generate Settlement
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <footer class="panel-footer">
+        <button type="button" id="self-test-btn" class="btn btn-ghost btn-sm">
+          Run Determinism Self-Test
+        </button>
+        <div id="self-test-output" class="self-test-output" hidden></div>
+      </footer>
+    </aside>
+
+    <!-- Center Panel: Interactive Cartographic Canvas -->
+    <main class="viewport-pane" aria-label="Map Viewport">
+      <canvas id="map-canvas" class="map-canvas"></canvas>
+
+      <div class="viewport-toolbar" role="toolbar" aria-label="Map Controls">
+        <button type="button" id="zoom-in-btn" class="tool-btn" title="Zoom In">+</button>
+        <button type="button" id="zoom-out-btn" class="tool-btn" title="Zoom Out">−</button>
+        <button type="button" id="reset-view-btn" class="tool-btn" title="Reset View">Fit</button>
+        <button type="button" id="toggle-grid-btn" class="tool-btn is-active" title="Toggle Coordinate Grid">Grid</button>
+      </div>
+
+      <div class="viewport-banner" id="viewport-banner">
+        <span class="banner-phase">Phase 1.5 Preview</span>
+        <span>Cultural schematic &amp; regional routes · Terrain &amp; streets arrive in Phase 2</span>
+      </div>
+
+      <div class="viewport-hud-left">
+        <div class="scale-bar-wrap">
+          <div id="scale-bar-line" class="scale-bar-line"></div>
+          <span id="scale-bar-label" class="scale-bar-label mono">100 m</span>
+        </div>
+      </div>
+
+      <div class="viewport-hud-right mono">
+        <span id="coord-readout">0 m, 0 m</span>
+        <span class="hud-sep">·</span>
+        <span id="zoom-readout">100%</span>
+      </div>
+    </main>
+
+    <!-- Right Panel: City Census & Economic Inspector -->
+    <aside class="panel panel-right" aria-label="City Census and Economy Inspector">
+      <header class="panel-header inspector-header">
+        <div>
+          <h2 class="panel-title">Census &amp; Region</h2>
+          <p id="inspector-subtitle" class="panel-subtitle">Waiting for generation…</p>
+        </div>
+        <span id="inspector-era-badge" class="era-badge">Classical</span>
+      </header>
+
+      <div id="inspector-content" class="panel-body inspector-body">
+        <p class="empty-state">Configure parameters and generate a settlement to inspect its census.</p>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Zero-server classic scripts in deterministic dependency order -->
+  <script defer src="src/core/namespace.js"></script>
+  <script defer src="src/core/rng.js"></script>
+  <script defer src="src/core/geom.js"></script>
+  <script defer src="data/eras/classical.js"></script>
+  <script defer src="data/cultures/classical.js"></script>
+  <script defer src="src/sim/demographics.js"></script>
+  <script defer src="src/sim/region.js"></script>
+  <script defer src="src/ui/viewport.js"></script>
+  <script defer src="src/ui/inspector.js"></script>
+  <script defer src="src/ui/app.js"></script>
+</body>
+</html>

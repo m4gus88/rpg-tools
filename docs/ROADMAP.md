@@ -7,10 +7,10 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ## Phase 0 — Project Scaffolding & Core Foundations
 **Goal:** Establish the offline browser app shell, deterministic PRNG, and clean module structure.
 
-- [ ] Initialize folder structure (`index.html`, `styles/`, `src/core/`, `src/sim/`, `src/ui/`, `data/`).
-- [ ] Implement deterministic seeded PRNG (`Mulberry32` + string-to-seed hashing + scoped child seeds like `rng.fork("district-3")`).
-- [ ] Implement core math/geometry helpers (2D vectors, polygons, point-in-polygon, line intersection, spatial grid/quadtree, simplex/value noise).
-- [ ] Build basic browser shell (3-pane layout: controls, canvas viewport with pan/zoom, inspector sidebar) running cleanly offline.
+- [x] Initialize folder structure (`index.html`, `styles/`, `src/core/`, `src/sim/`, `src/ui/`, `data/`).
+- [x] Implement deterministic seeded PRNG (`Mulberry32` + string-to-seed hashing + scoped child seeds like `rng.fork("district-3")`).
+- [x] Implement core math/geometry helpers (2D vectors, polygons, point-in-polygon, line intersection, spatial grid/quadtree, simplex/value noise).
+- [x] Build basic browser shell (3-pane layout: controls, canvas viewport with pan/zoom, inspector sidebar) running cleanly offline.
 
 **Definition of Done:** Opening the app locally shows an interactive pan/zoom canvas, deterministic seed input, and a verified unit-test page or console check confirming identical outputs from identical seeds.
 
@@ -19,11 +19,23 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 ## Phase 1 — Era Profiles & Macro Demographics Engine
 **Goal:** Prove the **believability** engine before drawing a single building.
 
-- [ ] Author first two Era Profile JSONs: `data/eras/classical.json` and `data/eras/medieval.json` (demographic ratios, guard/garrison counts, fortification tiers, Support Value business tables, civic/religious buildings, terrain modifiers).
-- [ ] Build `src/sim/demographics.js` to turn `(era, population, terrainFeatures, role)` into a complete, internally consistent **City Census & Economic Manifest** (exact counts of every shop, civic building, guard post, fortification tier, household count, and workforce balance).
-- [ ] Display the generated manifest in the Inspector UI so ratios can be inspected and tuned across scales (e.g., 250 / 1,500 / 8,000 / 40,000 residents) and terrains (coastal, desert, mountain river, etc.).
+- [x] Author first Era Profile (`data/eras/classical.js` — Medieval deferred until Classical vertical slice is established) with demographic ratios, guard/garrison counts, fortification tiers, Support Value business tables, civic/religious buildings, and terrain modifiers.
+- [x] Build `src/sim/demographics.js` to turn `(era, population, terrainFeatures, role)` into a complete, internally consistent **City Census & Economic Manifest** (exact counts of every shop, civic building, guard post, fortification tier, household count, and workforce balance).
+- [x] Display the generated manifest in the Inspector UI so ratios can be inspected and tuned across scales (e.g., 250 / 1,500 / 8,000 / 40,000 residents) and terrains (coastal, desert, mountain river, etc.).
 
 **Definition of Done:** Changing population, era, or terrain produces realistic, non-absurd counts of guards, bakers, smiths, temples, docks, taverns, and households that pass manual sanity checks.
+
+---
+
+## Phase 1.5 — Culture Overlays, Settlement Age & Regional Context
+**Goal:** Break out of single-culture assumptions and situate every settlement inside a living regional economy before drawing terrain and street layouts.
+
+- [x] Add Culture registry and 5 Classical Culture Overlays (`data/cultures/classical.js`: Roman, Greek/Hellenistic, Persian, Egyptian, Celtic/Gallic) controlling layout geometry, urban density, building weights/overrides, fortifications, and terminology.
+- [x] Add **Settlement Age** (`young` / `established` / `ancient`) and `foundingEraId` foundation for future multi-era auto-evolution in Phase 6.
+- [x] Build `src/sim/region.js`: deterministic **Exports & Imports** balance and **Regional Neighbors & Routes** (compass bearings, highways/river routes/sea lanes, diplomatic stances, foreign neighbors, traded goods, and hooks).
+- [x] Wire Culture, Settlement Age, Regional Trade, and directional neighbor route vectors into the UI controls, Inspector, and schematic Canvas preview.
+
+**Definition of Done:** Switching between Roman, Greek, Persian, Egyptian, and Celtic visibly reshapes building rosters, urban density, terminology, and schematic layout; every settlement displays grounded exports/imports and regional neighbor routes.
 
 ---
 
@@ -92,7 +104,7 @@ This roadmap builds the generator incrementally so every milestone produces a wo
   - Converts obsolete walls into ring roads/boulevards or historic remnants.
   - Expands urban footprint outward for new population growth.
   - Retains selected street names, district names, and multi-generational family surnames.
-- [ ] Add Era Timeline switcher UI to view and compare the same town across eras.
+- [ ] Add Era Timeline switcher UI and **Founding Era → Target Era** generator flow (e.g., generating a Modern city founded in the Classical or Medieval era runs the continuity pipeline forward automatically).
 - [ ] Add subsequent Era Profiles sequentially:
   1. Classical → Medieval continuity (first continuity pair!)
   2. Early Modern / Renaissance (`early_modern.json`)

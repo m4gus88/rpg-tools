@@ -15,9 +15,11 @@ When generating a new settlement, the user specifies:
 
 | Parameter | Description | Examples |
 | :--- | :--- | :--- |
-| **Seed** | Optional string/number for deterministic reproduction | `"ironford-1342"` or auto-generated |
-| **Starting Era** | Initial historical period (can later advance forward) | `classical`, `medieval` (later: `early_modern`, `industrial`, `modern`) |
-| **Target Population** | Approximate population (actual result varies realistically around target) | `350` (village), `3,500` (town), `25,000` (city), `120,000` (metropolis) |
+| **Seed** | Optional string/number for deterministic reproduction | `"AURELIA-142"` or auto-generated |
+| **Era** | Target/viewed historical period | `classical` (later: `medieval`, `early_modern`, `industrial`, `modern`) |
+| **Culture** | Era-appropriate cultural overlay controlling architecture, layout geometry, institutions, and naming | Classical: `roman`, `greek`, `persian`, `egyptian`, `celtic` |
+| **Settlement Age / Founding Era** | Intra-era maturity now (`young`, `established`, `ancient`); expands to multi-era Founding Era (`classical`, `medieval`, etc.) in Phase 6 so newer-era cities can run continuity forward from older roots | `Newly Founded / Colony`, `Established`, `Ancient Roots` (later: `Founded in Classical Era`, `Founded in Medieval Era`, etc.) |
+| **Target Population** | Approximate population (actual result varies realistically around target) | `350` (hamlet), `3,500` (town), `25,000` (city), `120,000` (metropolis) |
 | **Geographic Features** | Multi-select terrain & water modifiers | `mountains`, `hills`, `plains`, `forest`, `desert`, `river`, `lake`, `seashore`, `island`, `marsh` |
 | **Settlement Role (Optional)** | Economic/political emphasis (auto-inferred from terrain if omitted) | `trade_hub`, `fortress`, `port`, `mining`, `agricultural`, `religious`, `capital` |
 
@@ -55,8 +57,11 @@ Generates an immutable physical canvas for the settlement site:
 - **Land Suitability & Resources:** Arable farmland bands, timber, stone/ore hills, floodplain risk, defensible high ground (acropolis/keep candidates).
 - **External Approach Vectors:** 2–5 regional trade roads / sea lanes entering from map edges along low-slope corridors.
 
-### Layer 2: Macro Demographics & Economy (`src/sim/demographics.js`)
-Driven entirely by external JSON **Era Profiles** (`data/eras/<era>.json`):
+### Layer 2: Macro Demographics, Culture Overlays & Regional Context (`src/sim/demographics.js`, `src/sim/region.js`)
+Driven by external **Era Profiles** (`data/eras/<era>.js`) and lean **Culture Overlays** (`data/cultures/<era>.js`):
+- **Culture Overlays:** Each culture overrides layout geometry (`roman_castrum_grid`, `hippodamian_grid`, `citadel_bazaar_radial`, `river_processional_axis`, `organic_contour_oppidum`), urban density, civic/security/housing terminology, building modifiers/replacements, disabled structures, and regional naming pools—without duplicating the base era profile.
+- **Settlement Age & Founding Era:** Controls intra-era maturity (`young` colony vs. `established` vs. `ancient` roots) and records `foundingEraId` on the manifest. Once multiple eras exist (Phase 6), selecting an earlier Founding Era for a later Target Era automatically runs the continuity pipeline forward from the founding era to the target era.
+- **Regional Trade & Inter-Settlement Relations (`src/sim/region.js`):** Derives grounded **Exports** and **Imports** from terrain surpluses, craft industries, and urban scale deficits, plus **3–5 Regional Neighbors** (with compass bearings, route types `land_road` / `river_route` / `sea_lane`, travel days, local or foreign Classical cultures, diplomatic stances, traded goods, and TTRPG hooks). Phase 2 anchors external trade highways, river traffic, and harbor sea lanes directly to these neighbor bearings.
 - **Support Value (SV) System:** Each business/occupation/institution defines a base `supportValue` (e.g., in Medieval Europe: 1 baker per ~800 people, 1 shoemaker per ~150, 1 tavern per ~400, 1 blacksmith per ~1,500, 1 physician per ~4,000), plus minimum population threshold and terrain/role multipliers (e.g., `seashore` boosts shipwrights, rope-makers, fishmongers, customs houses; `desert` boosts caravanserais, cisterns/aqueducts, oasis irrigation).
 - **Security & Law Enforcement:** Era-appropriate ratios and structures:
   - *Classical:* urban cohort / vigiles / garrison + magistrate.
