@@ -936,8 +936,11 @@
       if (ok) placedCottage++;
     }
 
-    // 3. Run contextual street naming now that buildings & trades are placed!
+    // 3. Run contextual street & bridge naming now that buildings & trades are placed!
     CityGen.sim.nameStreets(layout, buildings, manifest, terrain);
+    if (typeof CityGen.sim.nameBridges === 'function') {
+      CityGen.sim.nameBridges(layout, manifest, terrain);
+    }
 
     return {
       settlementName: CityGen.sim.generateSettlementName(manifest),

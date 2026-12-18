@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TTRPG City Generator — Offline Cartographic Workbench</title>
-  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/main.css?v=0.5a3" />
 </head>
 <body>
   <div class="app-shell">
@@ -57,6 +57,16 @@
           <div class="field-group">
             <label for="age-select" class="field-label">Settlement Age</label>
             <select id="age-select" name="age" class="select-input"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="heritage-select" class="field-label">Cultural Heritage</label>
+            <select id="heritage-select" name="heritage" class="select-input">
+              <option value="auto" selected>Auto (Role &amp; Scale)</option>
+              <option value="homeland">Native Homeland (Homogeneous)</option>
+              <option value="crossroads">Cosmopolitan Trade Crossroads</option>
+              <option value="conquered">Conquered Province / Colony</option>
+            </select>
           </div>
 
           <div class="field-group">
@@ -234,24 +244,24 @@
   </div>
 
   <!-- Zero-server classic scripts in deterministic dependency order -->
-  <script defer src="src/core/namespace.js"></script>
-  <script defer src="src/core/rng.js"></script>
-  <script defer src="src/core/geom.js"></script>
-  <script defer src="data/eras/classical.js"></script>
-  <script defer src="data/cultures/classical.js"></script>
-  <script defer src="data/naming/classical.js"></script>
-  <script defer src="src/sim/demographics.js"></script>
-  <script defer src="src/sim/region.js"></script>
-  <script defer src="src/sim/terrain.js"></script>
-  <script defer src="src/sim/layout.js"></script>
-  <script defer src="src/sim/naming.js"></script>
-  <script defer src="src/sim/buildings.js"></script>
-  <script defer src="src/sim/population.js"></script>
-  <script defer src="src/sim/factions.js"></script>
-  <script defer src="src/sim/search.js"></script>
-  <script defer src="src/ui/themes.js"></script>
-  <script defer src="src/ui/viewport.js"></script>
-  <script defer src="src/ui/inspector.js"></script>
-  <script defer src="src/ui/app.js"></script>
+  <script defer src="src/core/namespace.js?v=0.5a3"></script>
+  <script defer src="src/core/rng.js?v=0.5a3"></script>
+  <script defer src="src/core/geom.js?v=0.5a3"></script>
+  <script defer src="data/eras/classical.js?v=0.5a3"></script>
+  <script defer src="data/cultures/classical.js?v=0.5a3"></script>
+  <script defer src="data/naming/classical.js?v=0.5a3"></script>
+  <script defer src="src/sim/demographics.js?v=0.5a3"></script>
+  <script defer src="src/sim/region.js?v=0.5a3"></script>
+  <script defer src="src/sim/terrain.js?v=0.5a3"></script>
+  <script defer src="src/sim/layout.js?v=0.5a3"></script>
+  <script defer src="src/sim/naming.js?v=0.5a3"></script>
+  <script defer src="src/sim/buildings.js?v=0.5a3"></script>
+  <script defer src="src/sim/population.js?v=0.5a3"></script>
+  <script defer src="src/sim/factions.js?v=0.5a3"></script>
+  <script defer src="src/sim/search.js?v=0.5a3"></script>
+  <script defer src="src/ui/themes.js?v=0.5a3"></script>
+  <script defer src="src/ui/viewport.js?v=0.5a3"></script>
+  <script defer src="src/ui/inspector.js?v=0.5a3"></script>
+  <script defer src="src/ui/app.js?v=0.5a3"></script>
 </body>
 </html>

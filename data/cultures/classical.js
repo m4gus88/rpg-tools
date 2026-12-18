@@ -55,6 +55,14 @@
       household_head: 0.86,
       religious: 0.54
     },
+    religion: {
+      stateFaith: 'Roman Civic Cult',
+      folkFaith: 'Household Lares & Folk Rites',
+      militaryCult: 'Mithraic Mysteries',
+      syncreticPrefix: 'Romano',
+      diasporaFaiths: ['Cult of Isis & Serapis', 'Judean Synagogue Community', 'Bacchic Mysteries'],
+      conqueredSubstrates: ['celtic', 'greek', 'egyptian']
+    },
     buildingModifiers: {
       public_baths: 1.35,
       aqueduct_cistern: 1.35,
@@ -120,6 +128,14 @@
       trade: 0.92,
       household_head: 0.88,
       religious: 0.52
+    },
+    religion: {
+      stateFaith: 'Hellenic Olympian Cult',
+      folkFaith: 'Local Hero & Nymph Rites',
+      militaryCult: 'Cult of Ares & Athena',
+      syncreticPrefix: 'Hellenistic',
+      diasporaFaiths: ['Cult of Isis & Serapis', 'Judean Synagogue Community', 'Eleusinian & Orphic Mysteries'],
+      conqueredSubstrates: ['egyptian', 'persian', 'celtic']
     },
     buildingModifiers: {
       theatre: 1.6,
@@ -199,6 +215,14 @@
       trade: 0.82,
       religious: 0.90,
       household_head: 0.84
+    },
+    religion: {
+      stateFaith: 'Zoroastrian Mazdaism',
+      folkFaith: 'Anahita & Sacred Flame Devotion',
+      militaryCult: 'Mithraic Brotherhood',
+      syncreticPrefix: 'Perso',
+      diasporaFaiths: ['Mesopotamian & Levantine Cults', 'Judean Exile Community', 'Hellenic Olympian Cult'],
+      conqueredSubstrates: ['egyptian', 'greek']
     },
     buildingModifiers: {
       caravanserai: 2.0,
@@ -281,6 +305,14 @@
       religious: 0.45,
       household_head: 0.68
     },
+    religion: {
+      stateFaith: 'Egyptian State Pantheon',
+      folkFaith: 'Nile & Household Bes Rites',
+      militaryCult: 'Cult of Montu & Horus',
+      syncreticPrefix: 'Ptolemaic',
+      diasporaFaiths: ['Hellenic Olympian Cult', 'Judean Synagogue Community', 'Cult of Serapis'],
+      conqueredSubstrates: ['greek', 'persian']
+    },
     buildingModifiers: {
       major_temple: 1.75,
       granary: 1.8,
@@ -359,6 +391,14 @@
       trade: 0.65,
       religious: 0.48,
       household_head: 0.66
+    },
+    religion: {
+      stateFaith: 'Celtic Druidic Tradition',
+      folkFaith: 'Sacred Spring & Ancestor Rites',
+      militaryCult: 'Cult of Toutatis & Taranis',
+      syncreticPrefix: 'Gallo',
+      diasporaFaiths: ['Mediterranean Traders\' Shrines', 'Hellenic Olympian Cult'],
+      conqueredSubstrates: ['roman', 'greek']
     },
     fortificationOverrides: {
       ashlar_curtain_wall: {

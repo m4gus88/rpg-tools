@@ -1187,4 +1187,117 @@ test('All 3 map themes (clean, parchment, blueprint) register with complete pale
   assert.ok(CityGen.ui.LEGEND_BUILDING_ITEMS.length >= 8, 'Legend should define building category items');
 });
 
+console.log('\n=== Cultural & Religious Pluralism ===');
+
+test('Cultural & religious pluralism scales realistically across Homeland, Crossroads Port, and Conquered Province', () => {
+  // 1. Small Agricultural Homeland -> highly homogeneous
+  const homM = generateDemographics({
+    seed: 'PLURAL-HOMELAND',
+    eraId: 'classical',
+    cultureId: 'celtic',
+    settlementAge: 'established',
+    heritage: 'homeland',
+    targetPopulation: 400,
+    terrainFeatures: ['plains', 'forest'],
+    role: 'agricultural'
+  });
+  const homR = generateRegionalContext(homM);
+  assert.ok(homR.pluralism, 'Regional context must produce pluralism breakdown');
+  assert.strictEqual(
+    homR.pluralism.culturalMakeup.reduce((s, c) => s + c.count, 0),
+    homM.summary.population,
+    'Cultural counts must sum exactly to city population'
+  );
+  assert.strictEqual(
+    homR.pluralism.religiousMakeup.reduce((s, r) => s + r.count, 0),
+    homM.summary.population,
+    'Religious counts must sum exactly to city population'
+  );
+  const celticShare = homR.pluralism.culturalMakeup.find((c) => c.cultureId === 'celtic').share;
+  assert.ok(celticShare >= 90, `Small homeland village should be >=90% homogeneous, got ${celticShare}%`);
+
+  // 2. Cosmopolitan Roman Port -> substantial minorities & multi-faith + authentic names & search
+  const portM = generateDemographics({
+    seed: 'PLURAL-PORT',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    heritage: 'crossroads',
+    targetPopulation: 3500,
+    terrainFeatures: ['seashore', 'river', 'hills'],
+    role: 'port'
+  });
+  const portR = generateRegionalContext(portM);
+  const portT = generateTerrain({ seed: 'PLURAL-PORT', terrainFeatures: ['seashore', 'river', 'hills'], referenceRadiusMeters: 260 });
+  const portL = generateLayout({ manifest: portM, terrain: portT, region: portR });
+  const portB = generateBuildings({ manifest: portM, terrain: portT, layout: portL });
+  const portP = generatePopulation({ manifest: portM, layout: portL, region: portR, buildingData: portB });
+  const portF = generateFactions({ manifest: portM, layout: portL, region: portR, buildingData: portB, populationData: portP });
+
+  const nonRomanShare = 100 - portR.pluralism.culturalMakeup.find((c) => c.cultureId === 'roman').share;
+  assert.ok(nonRomanShare >= 18, `Cosmopolitan port should have >=18% minority share, got ${nonRomanShare.toFixed(1)}%`);
+  assert.ok(portR.pluralism.religiousMakeup.length >= 3, 'Cosmopolitan port should have >= 3 active religious groups');
+  assert.ok(portP.people.every((p) => p.cultureId && p.cultureName && p.religion), 'Every citizen must carry cultureId, cultureName, and religion');
+  const minorityCitizens = portP.people.filter((p) => p.cultureId !== 'roman');
+  assert.ok(minorityCitizens.length >= 30, `Expected >=30 minority citizens in cosmopolitan port, got ${minorityCitizens.length}`);
+
+  // 3. Conquered Province -> ruling patrician minority governing larger native substrate + syncretism + Elders' Circle
+  const conqM = generateDemographics({
+    seed: 'PLURAL-CONQ',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'young',
+    heritage: 'conquered',
+    targetPopulation: 3200,
+    terrainFeatures: ['hills', 'river'],
+    role: 'fortress'
+  });
+  const conqR = generateRegionalContext(conqM);
+  const conqT = generateTerrain({ seed: 'PLURAL-CONQ', terrainFeatures: ['hills', 'river'], referenceRadiusMeters: 250 });
+  const conqL = generateLayout({ manifest: conqM, terrain: conqT, region: conqR });
+  const conqB = generateBuildings({ manifest: conqM, terrain: conqT, layout: conqL });
+  const conqP = generatePopulation({ manifest: conqM, layout: conqL, region: conqR, buildingData: conqB });
+  const conqF = generateFactions({ manifest: conqM, layout: conqL, region: conqR, buildingData: conqB, populationData: conqP });
+
+  assert.strictEqual(conqR.pluralism.isConqueredProvince, true);
+  assert.ok(conqR.pluralism.substrateCultureId && conqR.pluralism.substrateCultureId !== 'roman');
+  assert.ok(
+    conqR.pluralism.religiousMakeup.some((r) => r.kind === 'syncretic'),
+    'Conquered province should exhibit syncretic religion'
+  );
+  // Patricians should be strongly skewed toward the ruling Roman elite compared to plebeians!
+  const patricians = conqP.people.filter((p) => p.socialClassId === 'patrician');
+  const plebeians = conqP.people.filter((p) => p.socialClassId === 'plebeian');
+  const romanPatricianRate = patricians.filter((p) => p.cultureId === 'roman').length / Math.max(1, patricians.length);
+  const romanPlebeianRate = plebeians.filter((p) => p.cultureId === 'roman').length / Math.max(1, plebeians.length);
+  assert.ok(
+    romanPatricianRate > romanPlebeianRate + 0.2,
+    `Expected ruling elite patricians (${(romanPatricianRate * 100).toFixed(0)}%) to be far more Roman than plebeians (${(romanPlebeianRate * 100).toFixed(0)}%)`
+  );
+  assert.ok(
+    conqF.factions.some((f) => f.name.includes("Elders' Circle")),
+    'Conquered province should generate a native substrate Elders\' Circle faction'
+  );
+
+  // Search by faith / culture finds real citizens
+  const scene = { manifest: conqM, region: conqR, terrain: conqT, layout: conqL, buildingData: conqB, populationData: conqP, factionData: conqF };
+  const synSearch = searchCity(scene, { query: 'Syncretism', category: 'people' });
+  assert.ok(synSearch.matchedPeople.length >= 5, `Searching "Syncretism" should find syncretic citizens, got ${synSearch.matchedPeople.length}`);
+
+  // Verify bridges receive unique cultural names, architectural details, and search matches
+  assert.ok(conqL.bridges.length >= 1, 'River city should have at least 1 named bridge');
+  const brNames = new Set(conqL.bridges.map((b) => b.name));
+  assert.strictEqual(brNames.size, conqL.bridges.length, 'Every bridge in the city should have a unique name');
+  for (const br of conqL.bridges) {
+    assert.ok(br.name && !/^(Main Stone Bridge|Highway Stone Bridge|Stone Crossing Bridge)$/.test(br.name), `Bridge "${br.name}" should have a cultural contextual name`);
+    assert.ok(br.details && br.details.structure && br.details.spanMeters > 0, 'Bridge should carry architectural details');
+  }
+  const brSearch = searchCity(scene, { query: 'bridge', category: 'all' });
+  assert.strictEqual(brSearch.matchedBridges.length, conqL.bridges.length, 'Searching "bridge" should find all city bridges');
+
+  console.log(
+    `  [PLURALISM] Conquered Roman/${conqR.pluralism.substrateCultureName}: Patricians ${(romanPatricianRate * 100).toFixed(0)}% Roman vs Plebeians ${(romanPlebeianRate * 100).toFixed(0)}% Roman | ${synSearch.matchedPeople.length} syncretic citizens | Bridges: ${Array.from(brNames).join(', ')}`
+  );
+});
+
 console.log(`\nAll ${passed} automated tests passed!`);

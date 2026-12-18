@@ -50,6 +50,7 @@
     const matchedDistrictIds = new Set();
     const matchedLandmarks = [];
     const matchedGates = [];
+    const matchedBridges = [];
     const matchedGeo = [];
     const matchedPeople = [];
     const matchedFactions = [];
@@ -69,6 +70,7 @@
         matchedDistrictIds,
         matchedLandmarks,
         matchedGates,
+        matchedBridges,
         matchedGeo,
         matchedPeople,
         matchedFactions,
@@ -107,7 +109,7 @@
             : p.employmentStatus === 'unemployed'
               ? 'unemployed destitute beggar jobless'
               : '';
-        const haystack = `${p.name} ${p.occupation || ''} ${p.socialClass || ''} ${p.socialClassId || ''} ${p.employmentStatus || ''} ${extraKeywords} ${p.homeName || ''} ${p.workplaceName || ''} ${p.streetName || ''} ${p.districtName || ''}`;
+        const haystack = `${p.name} ${p.cultureName || ''} ${p.cultureId || ''} ${p.religion || ''} ${p.occupation || ''} ${p.socialClass || ''} ${p.socialClassId || ''} ${p.employmentStatus || ''} ${extraKeywords} ${p.homeName || ''} ${p.workplaceName || ''} ${p.streetName || ''} ${p.districtName || ''}`;
         if (matchesTokens(haystack, tokens)) {
           matchedPeople.push(p);
           if (p.homeBuildingId) matchedBuildingIds.add(p.homeBuildingId);
@@ -172,6 +174,13 @@
         }
       }
 
+      for (const br of layout.bridges || []) {
+        const surf = br.details ? br.details.structure : '';
+        if (matchesTokens(`${br.name} bridge crossing pons gephyra briva ${surf}`, tokens)) {
+          matchedBridges.push(br);
+        }
+      }
+
       if (Array.isArray(scene.geoLabels)) {
         for (const gl of scene.geoLabels) {
           if (matchesTokens(`${gl.name} ${gl.feature}`, tokens)) {
@@ -195,6 +204,7 @@
       matchedDistricts.length +
       matchedLandmarks.length +
       matchedGates.length +
+      matchedBridges.length +
       matchedGeo.length;
 
     return {
@@ -211,6 +221,7 @@
       matchedDistrictIds,
       matchedLandmarks,
       matchedGates,
+      matchedBridges,
       matchedGeo,
       matchedPeople,
       matchedFactions,

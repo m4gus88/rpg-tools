@@ -207,9 +207,151 @@
     const mode = popCount <= EAGER_POP_THRESHOLD ? 'eager' : 'lazy';
 
     const pack = CityGen.sim.getNamingPack(eraId, cultureId);
-    const maleNames = (pack && pack.maleNames) || ['Marcus', 'Gaius', 'Lucius', 'Titus'];
-    const femaleNames = (pack && pack.femaleNames) || ['Julia', 'Cornelia', 'Livia', 'Valeria'];
-    const surnames = (pack && pack.surnames) || ['Aurelius', 'Valerius', 'Fabius', 'Cassius'];
+    const packCache = new Map();
+    function getCultureNaming(cId) {
+      const key = cId || cultureId;
+      if (packCache.has(key)) return packCache.get(key);
+      const p = CityGen.sim.getNamingPack(eraId, key) || pack;
+      const obj = {
+        maleNames: (p && p.maleNames) || ['Marcus', 'Gaius', 'Lucius', 'Titus'],
+        femaleNames: (p && p.femaleNames) || ['Julia', 'Cornelia', 'Livia', 'Valeria'],
+        surnames: (p && p.surnames) || ['Aurelius', 'Valerius', 'Fabius', 'Cassius']
+      };
+      packCache.set(key, obj);
+      return obj;
+    }
+    const baseNaming = getCultureNaming(cultureId);
+    const maleNames = baseNaming.maleNames;
+    const femaleNames = baseNaming.femaleNames;
+    const surnames = baseNaming.surnames;
+
+    const pluralism = (region && region.pluralism) || null;
+    const rulingCultureObj = CityGen.getCulture(cultureId);
+    const rulingRel = (rulingCultureObj && rulingCultureObj.religion) || {
+      stateFaith: 'Civic Cult',
+      folkFaith: 'Local Folk Rites',
+      militaryCult: 'Soldiers\' Mysteries',
+      syncreticPrefix: (rulingCultureObj && rulingCultureObj.shortName) || 'Local',
+      diasporaFaiths: ['Urban Mystery Cult']
+    };
+
+    function getCultureShortName(cId) {
+      const c = CityGen.getCulture(cId);
+      return (c && c.shortName) || (rulingCultureObj && rulingCultureObj.shortName) || cId;
+    }
+
+    function pickCultureForContext(ctx, rng) {
+      if (!pluralism || !Array.isArray(pluralism.culturalMakeup) || pluralism.culturalMakeup.length <= 1) {
+        return cultureId;
+      }
+      const cls = ctx.socialClassId || 'plebeian';
+      const bld = ctx.building || null;
+      const wp = ctx.workplace || bld;
+      const wpType = wp && !wp.isResidential ? wp.typeId : null;
+      const zone = (bld && bld.zone) || (wp && wp.zone) || '';
+
+      // Top ruling state offices stay ruling culture in conquered provinces & strongly so elsewhere
+      if (ctx.isNotable && (wpType === 'curia' || wpType === 'basilica' || wpType === 'major_temple')) {
+        if (pluralism.isConqueredProvince || rng.chance(0.92)) return cultureId;
+      }
+
+      const tradeTypes = new Set(['merchant_house', 'moneychanger', 'caravanserai', 'docks_wharf', 'shipwright', 'inn', 'physician', 'school_rhetoric']);
+      const stateTypes = new Set(['curia', 'basilica', 'watch_station', 'barracks', 'major_temple']);
+
+      const weighted = pluralism.culturalMakeup.map((cm) => {
+        let w = Math.max(0.5, cm.share);
+        const isRuling = cm.cultureId === cultureId;
+        const isSub = cm.status === 'substrate';
+        const isForeign = !isRuling && !isSub;
+
+        if (cls === 'patrician') {
+          if (isRuling) w *= pluralism.isConqueredProvince ? 11.0 : 4.2;
+          else w *= 0.28;
+        } else if (cls === 'equestrian') {
+          if (isRuling) w *= 1.45;
+          else if (isForeign) w *= 1.75;
+          else if (isSub) w *= 0.72;
+        } else if (cls === 'artisan') {
+          if (isSub) w *= 1.35;
+          else if (isForeign) w *= 1.25;
+        } else if (cls === 'plebeian') {
+          if (isSub) w *= 1.55;
+          else if (isRuling && pluralism.isConqueredProvince) w *= 0.55;
+        } else if (cls === 'servile') {
+          if (isForeign) w *= 1.75;
+          else if (isSub) w *= 1.45;
+          else if (isRuling) w *= 0.65;
+        }
+
+        if (wpType && tradeTypes.has(wpType)) {
+          if (isForeign) w *= 2.4;
+        } else if (wpType && stateTypes.has(wpType)) {
+          if (isRuling) w *= 3.8;
+          else if (isForeign && wpType === 'barracks') w *= 0.75;
+          else w *= 0.3;
+        }
+
+        if (zone && zone === pluralism.foreignQuarterZone && isForeign) {
+          w *= 1.85;
+        }
+        if (zone === 'extramural' && isSub) {
+          w *= 1.55;
+        }
+        return { item: cm.cultureId, weight: Math.max(0.05, w) };
+      });
+
+      const picked = rng.weightedPick(weighted);
+      return picked ? picked.item : cultureId;
+    }
+
+    function pickReligionForPerson(personCultureId, socialClassId, workplaceTypeId, rng) {
+      const pCulture = CityGen.getCulture(personCultureId) || rulingCultureObj;
+      const pRel = (pCulture && pCulture.religion) || rulingRel;
+      const hasSubstrate = Boolean(pluralism && pluralism.substrateCultureId);
+      const subName = pluralism && pluralism.substrateCultureName;
+      const syncreticLabel = hasSubstrate ? `${rulingRel.syncreticPrefix}-${subName} Syncretism` : null;
+
+      if (workplaceTypeId === 'major_temple') {
+        return rulingRel.stateFaith;
+      }
+      if (workplaceTypeId === 'barracks' && rulingRel.militaryCult && rng.chance(0.36)) {
+        return rulingRel.militaryCult;
+      }
+
+      if (personCultureId === cultureId) {
+        if (pluralism && pluralism.isConqueredProvince && syncreticLabel && socialClassId !== 'patrician' && rng.chance(0.18)) {
+          return syncreticLabel;
+        }
+        const mysteryProb = popCount >= 2200 && pluralism && pluralism.effectiveMode !== 'homeland'
+          ? (pluralism.effectiveMode === 'crossroads' ? 0.12 : 0.06)
+          : 0;
+        if (mysteryProb > 0 && rulingRel.diasporaFaiths && rulingRel.diasporaFaiths.length > 0 && rng.chance(mysteryProb)) {
+          return rulingRel.diasporaFaiths[0];
+        }
+        const folkChance = socialClassId === 'plebeian' || socialClassId === 'servile' ? 0.24 : 0.12;
+        return rng.chance(folkChance) ? rulingRel.folkFaith : rulingRel.stateFaith;
+      }
+
+      if (pluralism && pluralism.substrateCultureId === personCultureId) {
+        const roll = rng.next();
+        const asymLocal = socialClassId === 'patrician' || socialClassId === 'equestrian' ? 0.24 : 0.09;
+        if (roll < asymLocal) return rulingRel.stateFaith;
+        if (syncreticLabel && roll < asymLocal + 0.36) return syncreticLabel;
+        return pRel.stateFaith;
+      }
+
+      // Foreign resident minority
+      const roll = rng.next();
+      if (roll < 0.72) return pRel.stateFaith;
+      if (roll < 0.86) {
+        const diasporaName =
+          rulingRel.diasporaFaiths && rulingRel.diasporaFaiths.length > 1
+            ? rulingRel.diasporaFaiths[1]
+            : (rulingRel.diasporaFaiths && rulingRel.diasporaFaiths[0]) || pRel.folkFaith;
+        return diasporaName;
+      }
+      return rulingRel.stateFaith;
+    }
 
     const rootRng = CityGen.core.createRNG(manifest.meta.seed).fork(`population:${eraId}:${cultureId}:${manifest.meta.settlementAge}`);
     const buildings = (buildingData && buildingData.buildings) || [];
@@ -387,16 +529,32 @@
       const hhId = `hh-${homeBld.id}-${hhIndex}`;
       if (householdsById.has(hhId)) return householdsById.get(hhId);
 
-      // Extract surname from building name when possible (e.g. "Domus of Gens Cornelius" -> "Cornelius")
+      const socialClassId = opts.socialClassId || inferSocialClassId(homeBld, rng);
+      const socialClass = getClassLabel(socialClassId);
+      const metaRng = rng.fork(`heritage:${homeBld.id}:${hhIndex}`);
+      const hhCultureId =
+        opts.cultureId ||
+        pickCultureForContext(
+          {
+            socialClassId,
+            building: homeBld,
+            workplace: opts.headWorkplace,
+            isNotable: opts.isNotable,
+            notableTitle: opts.notableTitle
+          },
+          metaRng
+        );
+      const hhCultureName = getCultureShortName(hhCultureId);
+      const hhNaming = getCultureNaming(hhCultureId);
+
+      // Extract surname from building name when possible for majority-culture named homes
       let surname = opts.surname || null;
-      if (!surname && homeBld.name) {
+      if (!surname && hhCultureId === cultureId && homeBld.name) {
         const matched = surnames.find((s) => homeBld.name.includes(s));
         if (matched) surname = matched;
       }
-      if (!surname) surname = rng.pick(surnames);
+      if (!surname) surname = rng.pick(hhNaming.surnames);
 
-      const socialClassId = opts.socialClassId || inferSocialClassId(homeBld, rng);
-      const socialClass = getClassLabel(socialClassId);
       const headMaleProb =
         opts.headWorkplace && !opts.headWorkplace.isResidential
           ? maleChanceForBuilding(opts.headWorkplace.typeId)
@@ -404,7 +562,7 @@
             ? maleChanceForBuilding(homeBld.typeId)
             : genderRoles.household_head;
       const headSex = opts.headSex || (rng.chance(headMaleProb) ? 'M' : 'F');
-      const headGiven = rng.pick(headSex === 'M' ? maleNames : femaleNames);
+      const headGiven = rng.pick(headSex === 'M' ? hhNaming.maleNames : hhNaming.femaleNames);
       const headAge = opts.headAge || rng.int(26, 56);
 
       // Determine employment status (Employed, Unemployed, or Underworld for non-notable residential adults)
@@ -416,7 +574,7 @@
       if (!opts.isNotable && homeBld.isResidential && socialClassId !== 'patrician') {
         const isCrowded = homeBld.typeId === 'insula' || homeBld.zone === 'harbor' || homeBld.zone === 'extramural' || homeBld.typeId === 'cottage';
         const crimChance = isCrowded ? 0.09 : 0.04;
-        const unempChance = isCrowded ? 0.16 : 0.09;
+        const unempChance = isCrowded ? 0.19 : 0.11;
         const roll = rng.next();
         if (roll < crimChance) {
           headStatus = 'underworld';
@@ -459,11 +617,21 @@
 
       const memberIds = [];
 
+      const headReligion = pickReligionForPerson(
+        hhCultureId,
+        socialClassId,
+        headWorkplace && !headWorkplace.isResidential ? headWorkplace.typeId : null,
+        metaRng
+      );
+
       const headId = `p-${homeBld.id}-${hhIndex}-0`;
       const head = registerPerson({
         id: headId,
-        name: formatFullName(headGiven, surname, cultureId, headSex),
+        name: formatFullName(headGiven, surname, hhCultureId, headSex),
         surname,
+        cultureId: hhCultureId,
+        cultureName: hhCultureName,
+        religion: headReligion,
         sex: headSex,
         age: headAge,
         lifeStage: headAge >= 55 ? 'Elder' : 'Adult',
@@ -494,11 +662,16 @@
       });
       memberIds.push(head.id);
 
-      // Spouse (78% chance)
+      // Spouse (78% chance — occasional intermarriage in cosmopolitan / conquered cities)
       let spouse = null;
       if (rng.chance(0.78)) {
         const spSex = headSex === 'M' ? 'F' : 'M';
-        const spGiven = rng.pick(spSex === 'M' ? maleNames : femaleNames);
+        const intermarryChance = pluralism && (pluralism.isConqueredProvince || pluralism.effectiveMode === 'crossroads') ? 0.14 : 0.05;
+        const spCultureId = metaRng.chance(intermarryChance)
+          ? pickCultureForContext({ socialClassId, building: homeBld }, metaRng)
+          : hhCultureId;
+        const spNaming = getCultureNaming(spCultureId);
+        const spGiven = rng.pick(spSex === 'M' ? spNaming.maleNames : spNaming.femaleNames);
         const spAge = Math.max(18, Math.min(68, headAge + rng.int(-6, 5)));
         const spWorksHere = !homeBld.isResidential && isBuildingAllowedForSex(homeBld, spSex) && rng.chance(0.7);
         const spUnemployed = socialClassId !== 'patrician' && rng.chance(0.11);
@@ -523,11 +696,18 @@
               ? WORKPLACE_ROLES[spWork.typeId].staff
               : 'Household Manager & Weaver';
         const spRole = localizeRoleBySex(spRoleRaw, spSex);
+        const spReligion =
+          spCultureId === hhCultureId && metaRng.chance(0.78)
+            ? headReligion
+            : pickReligionForPerson(spCultureId, socialClassId, spWork && !spWork.isResidential ? spWork.typeId : null, metaRng);
 
         spouse = registerPerson({
           id: `p-${homeBld.id}-${hhIndex}-1`,
-          name: formatFullName(spGiven, surname, cultureId, spSex),
+          name: formatFullName(spGiven, surname, spCultureId, spSex),
           surname,
+          cultureId: spCultureId,
+          cultureName: getCultureShortName(spCultureId),
+          religion: spReligion,
           sex: spSex,
           age: spAge,
           lifeStage: spAge >= 55 ? 'Elder' : 'Adult',
@@ -558,7 +738,7 @@
       const childIds = [];
       for (let c = 0; c < childCount; c++) {
         const cSex = rng.chance(0.5) ? 'M' : 'F';
-        const cGiven = rng.pick(cSex === 'M' ? maleNames : femaleNames);
+        const cGiven = rng.pick(cSex === 'M' ? hhNaming.maleNames : hhNaming.femaleNames);
         const maxChildAge = Math.max(2, Math.min(20, headAge - 18));
         const cAge = rng.int(1, maxChildAge);
         const isYouthHelper = cAge >= 14;
@@ -570,8 +750,11 @@
 
         const child = registerPerson({
           id: `p-${homeBld.id}-${hhIndex}-c${c}`,
-          name: formatFullName(cGiven, surname, cultureId, cSex),
+          name: formatFullName(cGiven, surname, hhCultureId, cSex),
           surname,
+          cultureId: hhCultureId,
+          cultureName: hhCultureName,
+          religion: headReligion,
           sex: cSex,
           age: cAge,
           lifeStage: cAge >= 16 ? 'Adult' : 'Child',
@@ -612,11 +795,14 @@
       // Optional elder grandparent (25% chance)
       if (rng.chance(0.25)) {
         const eSex = rng.chance(0.5) ? 'M' : 'F';
-        const eGiven = rng.pick(eSex === 'M' ? maleNames : femaleNames);
+        const eGiven = rng.pick(eSex === 'M' ? hhNaming.maleNames : hhNaming.femaleNames);
         const elder = registerPerson({
           id: `p-${homeBld.id}-${hhIndex}-e0`,
-          name: formatFullName(eGiven, surname, cultureId, eSex),
+          name: formatFullName(eGiven, surname, hhCultureId, eSex),
           surname,
+          cultureId: hhCultureId,
+          cultureName: hhCultureName,
+          religion: headReligion,
           sex: eSex,
           age: rng.int(58, 76),
           lifeStage: 'Elder',
@@ -642,17 +828,22 @@
         addRelation(head.id, elder.id, 'family', 'Parent', 'Child');
       }
 
-      // Live-in servant/apprentice for Domus or larger workshops
+      // Live-in servant/apprentice for Domus or larger workshops (often foreign/substrate in classical antiquity!)
       if (homeBld.typeId === 'domus' || (!homeBld.isResidential && homeBld.workers >= 4)) {
         const isApprentice = !homeBld.isResidential;
-        const sSex = rng.chance(isApprentice ? maleChanceForBuilding(homeBld.typeId) : 0.45) ? 'M' : 'F';
-        const sGiven = rng.pick(sSex === 'M' ? maleNames : femaleNames);
-        const sSurname = rng.pick(surnames);
         const retClassId = isApprentice ? 'artisan' : 'servile';
+        const sCultureId = pickCultureForContext({ socialClassId: retClassId, building: homeBld }, metaRng);
+        const sNaming = getCultureNaming(sCultureId);
+        const sSex = rng.chance(isApprentice ? maleChanceForBuilding(homeBld.typeId) : 0.45) ? 'M' : 'F';
+        const sGiven = rng.pick(sSex === 'M' ? sNaming.maleNames : sNaming.femaleNames);
+        const sSurname = rng.pick(sNaming.surnames);
         const retainer = registerPerson({
           id: `p-${homeBld.id}-${hhIndex}-r0`,
-          name: formatFullName(sGiven, sSurname, cultureId, sSex),
+          name: formatFullName(sGiven, sSurname, sCultureId, sSex),
           surname: sSurname,
+          cultureId: sCultureId,
+          cultureName: getCultureShortName(sCultureId),
+          religion: pickReligionForPerson(sCultureId, retClassId, isApprentice ? homeBld.typeId : null, metaRng),
           sex: sSex,
           age: rng.int(16, 34),
           lifeStage: 'Adult',
@@ -724,18 +915,23 @@
         const socialClassId = inferSocialClassId(bld, bRng);
 
         for (let s = currentStaff.length; s < targetStaff; s++) {
-          const sex = bRng.chance(maleChanceForBuilding(bld.typeId)) ? 'M' : 'F';
-          const given = bRng.pick(sex === 'M' ? maleNames : femaleNames);
-          const surname = bRng.pick(surnames);
           const isLead = s === 0 && currentStaff.length === 0;
           const staffClassId = isLead ? socialClassId : socialClassId === 'patrician' ? 'equestrian' : bRng.chance(0.28) ? 'servile' : 'plebeian';
+          const wCultureId = pickCultureForContext({ socialClassId: staffClassId, building: bld, workplace: bld }, bRng);
+          const wNaming = getCultureNaming(wCultureId);
+          const sex = bRng.chance(maleChanceForBuilding(bld.typeId)) ? 'M' : 'F';
+          const given = bRng.pick(sex === 'M' ? wNaming.maleNames : wNaming.femaleNames);
+          const surname = bRng.pick(wNaming.surnames);
           const livesOnSite = bld.typeId === 'barracks' || bld.typeId === 'lighthouse';
           const homeBld = livesOnSite ? bld : pickNearbyHome(bld, staffClassId, bRng);
 
           const worker = registerPerson({
             id: `p-staff-${bld.id}-${s}`,
-            name: formatFullName(given, surname, cultureId, sex),
+            name: formatFullName(given, surname, wCultureId, sex),
             surname,
+            cultureId: wCultureId,
+            cultureName: getCultureShortName(wCultureId),
+            religion: pickReligionForPerson(wCultureId, staffClassId, bld.typeId, bRng),
             sex,
             age: bRng.int(18, 54),
             lifeStage: 'Adult',

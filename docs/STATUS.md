@@ -9,7 +9,7 @@
 - **Active Phase:** Phase 0 through Phase 5A Complete (Ready for **Phase 5B — Offline Save/Load & Export Suite**)
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 30 automated tests (including Phase 5A map theme registry & palette completeness, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, social classes, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 31 automated tests (including Cultural & Religious Pluralism across Homeland/Crossroads/Conquered Provinces, Phase 5A map theme registry & palette completeness, Phase 4.5 Factions/Guilds/Gangs, exhaustive corner-exact zero-overlap geometry audit across all 5 cultures, gender roles, social classes, eager & lazy hydration, road-water/bridge invariants, search & geography); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -30,6 +30,10 @@
 - **Phase 5A — Cartographic Polish & Map Themes:**
   - `src/ui/themes.js` — Reusable zero-DOM theme registry defining **Clean Architectural**, **Aged Parchment** (seeded paper grain, sepia ink, double-rule frame, serif typography, warm vignette), and **Architectural Blueprint** (cyanotype drafting palette, dark HUD adaptation, monospace technical labels).
   - Upgraded `src/ui/viewport.js`, `src/ui/app.js`, `index.html`, and `styles/main.css` with top-right **Clean / Parchment / Blueprint** theme switcher (persisted in `localStorage`), **8-point cartographic compass rose**, **4-segment alternating scale bar** (`0 / mid / max`), collapsible theme-synced **Map Legend**, and **Contours** / **Routes** layer toggles.
+- **Cultural & Religious Pluralism:**
+  - Extended `data/cultures/classical.js` with per-culture `religion` profiles (`stateFaith`, `folkFaith`, `militaryCult`, `syncreticPrefix`, `diasporaFaiths`, `conqueredSubstrates`) and `src/sim/demographics.js` with `HERITAGE_CATALOG` (`auto`, `homeland`, `crossroads`, `conquered`).
+  - Added `computePluralism()` in `src/sim/region.js` to compute exact population-reconciled `culturalMakeup[]` and `religiousMakeup[]` driven by era, ruling culture, size, role, heritage mode, and actual foreign regional neighbors.
+  - Upgraded `src/sim/population.js`, `src/sim/factions.js`, `src/sim/search.js`, and `src/ui/inspector.js` so every citizen carries a contextually weighted `cultureId`/`cultureName` (skewed by social class, occupation, and foreign-quarter/extramural clustering), authentic naming from their own culture's naming pack, context-aware `religion` (including garrison *Mithraic Mysteries*, urban diaspora/mystery cults, and provincial syncretism), minority enclave / conquered *Elders' Circle* factions, and full search/inspector display.
 
 ---
 
@@ -43,6 +47,7 @@
 | 2026-12-18 | **Eager (`<= 4,500`) + Order-Independent Deterministic Lazy Hydration (`> 4,500`)** | Keeps small/medium towns 100% searchable immediately while 40k+ metropolises stay snappy (<250 ms) with instant deterministic building hydration on click. |
 | 2026-12-18 | **On-Demand Multi-Story Tactical Building Floorplans scheduled in Phase 5** | Uses Phase 4 occupant counts and shares Phase 5's VTT-ready PNG/SVG export pipeline (single- & multi-story buildings with shared stairwells & 5-ft/1.5 m grid toggle). |
 | 2026-12-18 | **Phase 4.5 Factions, Guilds & Gangs built atop Phase 4 Population** | Anchoring organizations directly to real buildings, real notable leaders, real member NPCs, and real industries makes them immediately playable at the table and preserves `originEra` for Phase 6 continuity. |
+| 2026-12-18 | **Context-Aware Cultural & Religious Pluralism (`HERITAGE_CATALOG` + `region.pluralism`)** | Models realistic cultural/religious diversity driven by role, scale, regional neighbors, social class, occupation, and district clustering — supporting homogeneous homelands, cosmopolitan ports, and conquered imperial provinces with syncretic faiths and authentic per-culture citizen naming. |
 
 ---
 

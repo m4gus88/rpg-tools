@@ -95,6 +95,7 @@
     const eraSelect = document.getElementById('era-select');
     const cultureSelect = document.getElementById('culture-select');
     const ageSelect = document.getElementById('age-select');
+    const heritageSelect = document.getElementById('heritage-select');
     const popInput = document.getElementById('population-input');
     const popSlider = document.getElementById('population-slider');
     const popHint = document.getElementById('population-tier-hint');
@@ -143,6 +144,12 @@
     ageSelect.innerHTML = CityGen.sim.AGE_CATALOG
       .map((age) => `<option value="${age.id}"${age.id === 'established' ? ' selected' : ''}>${age.label}</option>`)
       .join('');
+
+    if (heritageSelect && CityGen.sim.HERITAGE_CATALOG) {
+      heritageSelect.innerHTML = CityGen.sim.HERITAGE_CATALOG
+        .map((h) => `<option value="${h.id}">${h.label}</option>`)
+        .join('');
+    }
 
     roleSelect.innerHTML = CityGen.sim.ROLE_CATALOG
       .map((role) => `<option value="${role.id}">${role.label}</option>`)
@@ -208,6 +215,9 @@
       } else if (type === 'gate') {
         const g = currentState.layout.fortifications.gates.find((x) => x.id === id);
         if (g) openSelection('gate', g, true);
+      } else if (type === 'bridge') {
+        const br = (currentState.layout.bridges || []).find((x) => x.id === id);
+        if (br) openSelection('bridge', br, true);
       } else if (type === 'street') {
         const r = currentState.layout.roads.find((x) => x.id === id);
         if (r) openSelection('road', r, true);
@@ -522,6 +532,7 @@
         eraId: eraSelect.value,
         cultureId: cultureSelect.value,
         settlementAge: ageSelect.value,
+        heritage: heritageSelect ? heritageSelect.value : 'auto',
         targetPopulation: pop,
         terrainFeatures,
         role: roleSelect.value
@@ -632,6 +643,7 @@
     });
     cultureSelect.addEventListener('change', generateAndRender);
     ageSelect.addEventListener('change', generateAndRender);
+    if (heritageSelect) heritageSelect.addEventListener('change', generateAndRender);
     roleSelect.addEventListener('change', generateAndRender);
 
     let seedClickCounter = 0;

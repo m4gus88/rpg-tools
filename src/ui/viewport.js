@@ -358,6 +358,9 @@
         } else if (item.point) {
           x = item.point.x;
           y = item.point.y;
+        } else if (item.center) {
+          x = item.center.x;
+          y = item.center.y;
         } else if (item.centroid) {
           x = item.centroid.x;
           y = item.centroid.y;
@@ -373,7 +376,7 @@
         }
         this.camera.x = x;
         this.camera.y = y;
-        if ((type === 'building' || type === 'gate') && this.camera.zoom < 1.35) {
+        if ((type === 'building' || type === 'gate' || type === 'bridge') && this.camera.zoom < 1.35) {
           this.camera.zoom = 1.6;
         }
       }
@@ -1148,6 +1151,21 @@
             color: lbl.gate,
             align,
             nudges: [0, -13, 13]
+          });
+        }
+      }
+
+      // Priority 3.5: Bridge Labels
+      if (this.layers.roads && (this.layers.gateLabels || this.layers.streetLabels) && Array.isArray(this.layout.bridges)) {
+        for (const br of this.layout.bridges) {
+          if (!br.name || !br.center) continue;
+          const sp = this.worldToScreen(br.center.x, br.center.y);
+          const isSel = this._selected && this._selected.type === 'bridge' && this._selected.item.id === br.id;
+          tryDraw(br.name, sp.x, sp.y - 12, {
+            font: `700 10px ${fontFamily}`,
+            fontSize: 10,
+            color: isSel ? lbl.districtSelected : lbl.landmarkHarbor,
+            nudges: [0, 24, -14]
           });
         }
       }

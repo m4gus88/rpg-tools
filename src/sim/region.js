@@ -350,10 +350,288 @@
       });
     }
 
+    const pluralism = computePluralism(manifest, culture, neighbors, allEraCultures);
+
     return {
       exports: trade.exports,
       imports: trade.imports,
-      neighbors
+      neighbors,
+      pluralism
+    };
+  }
+
+  /**
+   * Compute historically grounded cultural & religious composition for the city,
+   * driven by era, ruling culture, settlement size, role, heritage mode, and
+   * actual regional neighbors.
+   */
+  function computePluralism(manifest, rulingCulture, neighbors, allEraCultures) {
+    const eraId = manifest.meta.eraId;
+    const pop = manifest.summary.population;
+    const role = manifest.meta.effectiveRole;
+    const ageId = manifest.meta.settlementAge;
+    const requestedHeritage = manifest.meta.heritageId || 'auto';
+    const tSet = new Set(manifest.meta.terrainFeatures || []);
+
+    const pRng = CityGen.core
+      .createRNG(manifest.meta.seed)
+      .fork(`pluralism:${eraId}:${rulingCulture.id}:${ageId}:${requestedHeritage}`);
+
+    const otherCultures = allEraCultures.filter((c) => c.id !== rulingCulture.id);
+    const otherById = new Map(otherCultures.map((c) => [c.id, c]));
+
+    // Determine effective heritage archetype
+    let effectiveMode = requestedHeritage;
+    if (requestedHeritage === 'auto') {
+      if ((role === 'port' || role === 'trade_hub' || role === 'capital') && pop >= 2200) {
+        effectiveMode = 'crossroads';
+      } else if (role === 'fortress' && ageId === 'young' && neighbors.some((n) => n.isForeign)) {
+        effectiveMode = 'frontier_colony';
+      } else {
+        effectiveMode = 'standard';
+      }
+    }
+
+    const isConquered = effectiveMode === 'conquered';
+
+    // Select conquered native substrate culture (if applicable)
+    let substrateCulture = null;
+    if (isConquered || effectiveMode === 'frontier_colony') {
+      const preferredIds = (rulingCulture.religion && rulingCulture.religion.conqueredSubstrates) || [];
+      const foreignNeighborIds = neighbors.filter((n) => n.isForeign).map((n) => n.cultureId);
+      const matchFromNeighbor = preferredIds.find((id) => foreignNeighborIds.includes(id) && otherById.has(id));
+      const matchFromPreferred = preferredIds.find((id) => otherById.has(id));
+      substrateCulture =
+        (matchFromNeighbor && otherById.get(matchFromNeighbor)) ||
+        (matchFromPreferred && otherById.get(matchFromPreferred)) ||
+        otherCultures[0] ||
+        null;
+    }
+
+    // Gather candidate foreign trade/resident minority cultures (preferring real regional neighbors!)
+    const minorityPool = [];
+    const seenIds = new Set([rulingCulture.id]);
+    if (substrateCulture) seenIds.add(substrateCulture.id);
+
+    for (const nb of neighbors) {
+      if (nb.isForeign && otherById.has(nb.cultureId) && !seenIds.has(nb.cultureId)) {
+        minorityPool.push(otherById.get(nb.cultureId));
+        seenIds.add(nb.cultureId);
+      }
+    }
+    for (const c of pRng.shuffle(otherCultures)) {
+      if (!seenIds.has(c.id)) {
+        minorityPool.push(c);
+        seenIds.add(c.id);
+      }
+    }
+
+    // Compute raw cultural weights based on size, role, terrain, and heritage mode
+    const sizeCosmo = Math.min(1, Math.log10(Math.max(100, pop) / 100) / 2.8); // 0 at 100 pop -> ~1 at 60k
+    const roleBonus =
+      role === 'port' ? 0.11 : role === 'trade_hub' ? 0.10 : role === 'capital' ? 0.09 : role === 'fortress' ? 0.04 : role === 'agricultural' ? -0.04 : 0;
+
+    let rulingShare = 0.94;
+    let substrateShare = 0;
+    let foreignTotalShare = 0.06;
+
+    if (effectiveMode === 'homeland') {
+      foreignTotalShare = Math.max(0.02, Math.min(0.09, 0.02 + sizeCosmo * 0.05 + Math.max(0, roleBonus * 0.35)));
+      rulingShare = 1 - foreignTotalShare;
+    } else if (effectiveMode === 'conquered' && substrateCulture) {
+      // Ruling imperial/colonial minority governs a larger conquered native population
+      rulingShare = pRng.float(0.26, 0.38) + (role === 'fortress' || role === 'capital' ? 0.04 : 0);
+      foreignTotalShare = Math.min(0.18, 0.05 + sizeCosmo * 0.08 + Math.max(0, roleBonus * 0.5));
+      substrateShare = Math.max(0.42, 1 - rulingShare - foreignTotalShare);
+    } else if (effectiveMode === 'frontier_colony' && substrateCulture) {
+      rulingShare = pRng.float(0.56, 0.68);
+      foreignTotalShare = Math.min(0.12, 0.04 + sizeCosmo * 0.05);
+      substrateShare = Math.max(0.20, 1 - rulingShare - foreignTotalShare);
+    } else if (effectiveMode === 'crossroads') {
+      foreignTotalShare = Math.max(0.18, Math.min(0.42, 0.17 + sizeCosmo * 0.14 + Math.max(0, roleBonus) + pRng.float(-0.02, 0.03)));
+      rulingShare = 1 - foreignTotalShare;
+    } else {
+      // Standard town/village: small villages mostly homogeneous, larger towns moderately mixed
+      foreignTotalShare = Math.max(0.03, Math.min(0.22, 0.025 + sizeCosmo * 0.11 + roleBonus + pRng.float(-0.01, 0.02)));
+      rulingShare = 1 - foreignTotalShare;
+    }
+
+    const rawCultures = [
+      {
+        cultureId: rulingCulture.id,
+        label: rulingCulture.shortName,
+        weight: rulingShare,
+        status: isConquered ? 'ruling' : 'majority'
+      }
+    ];
+    if (substrateCulture && substrateShare > 0.01) {
+      rawCultures.push({
+        cultureId: substrateCulture.id,
+        label: substrateCulture.shortName,
+        weight: substrateShare,
+        status: 'substrate'
+      });
+    }
+
+    // Split foreignTotalShare among 1–3 minority communities
+    const desiredMinorities =
+      foreignTotalShare < 0.05 ? 1 : foreignTotalShare < 0.14 ? 2 : Math.min(3, minorityPool.length);
+    const chosenMinorities = minorityPool.slice(0, Math.max(1, Math.min(desiredMinorities, minorityPool.length)));
+    if (chosenMinorities.length > 0 && foreignTotalShare > 0.005) {
+      const decay = [1.0, 0.52, 0.28];
+      let dSum = 0;
+      for (let i = 0; i < chosenMinorities.length; i++) dSum += decay[i] || 0.2;
+      for (let i = 0; i < chosenMinorities.length; i++) {
+        const mc = chosenMinorities[i];
+        rawCultures.push({
+          cultureId: mc.id,
+          label: mc.shortName,
+          weight: foreignTotalShare * ((decay[i] || 0.2) / dSum),
+          status: 'minority'
+        });
+      }
+    }
+
+    // Reconcile cultural percentages and counts to exact population
+    const cWeightSum = rawCultures.reduce((s, c) => s + c.weight, 0) || 1;
+    let allocatedPop = 0;
+    const culturalMakeup = rawCultures
+      .map((c) => ({
+        cultureId: c.cultureId,
+        label: c.label,
+        status: c.status,
+        rawShare: c.weight / cWeightSum
+      }))
+      .sort((a, b) => b.rawShare - a.rawShare)
+      .map((c, idx, arr) => {
+        const count =
+          idx === arr.length - 1 ? Math.max(0, pop - allocatedPop) : Math.round(pop * c.rawShare);
+        allocatedPop += count;
+        return {
+          cultureId: c.cultureId,
+          label: c.label,
+          status: c.status,
+          count,
+          share: Number(((count / Math.max(1, pop)) * 100).toFixed(1))
+        };
+      });
+
+    // --- RELIGIOUS MAKEUP (driven by cultures, syncretism, garrison cults & diaspora) ---
+    const relMap = new Map(); // label -> { label, kind, weight, cultureId }
+    function addFaith(label, kind, weight, cultureId) {
+      if (!label || weight <= 0.004) return;
+      const existing = relMap.get(label);
+      if (existing) {
+        existing.weight += weight;
+      } else {
+        relMap.set(label, { label, kind, weight, cultureId: cultureId || null });
+      }
+    }
+
+    const rRel = rulingCulture.religion || {
+      stateFaith: `${rulingCulture.shortName} Civic Cult`,
+      folkFaith: 'Local Folk Rites',
+      militaryCult: 'Soldiers\' Mysteries',
+      syncreticPrefix: rulingCulture.shortName,
+      diasporaFaiths: ['Urban Mystery Cult']
+    };
+
+    const hasGarrison = manifest.security && manifest.security.garrisonCount >= 12;
+    const isCosmoUrban = pop >= 2200 && effectiveMode !== 'homeland';
+
+    for (const cm of culturalMakeup) {
+      const frac = cm.count / Math.max(1, pop);
+      const cObj = CityGen.getCulture(cm.cultureId);
+      const cRel = (cObj && cObj.religion) || rRel;
+
+      if (cm.cultureId === rulingCulture.id) {
+        let stateFrac = 0.78;
+        let folkFrac = 0.14;
+        let milFrac = hasGarrison ? (role === 'fortress' ? 0.09 : 0.04) : 0;
+        let mysteryFrac = isCosmoUrban ? (effectiveMode === 'crossroads' ? 0.09 : 0.05) : 0;
+        if (isConquered && substrateCulture) {
+          const synLabel = `${rRel.syncreticPrefix}-${substrateCulture.shortName} Syncretism`;
+          addFaith(synLabel, 'syncretic', frac * 0.14, rulingCulture.id);
+          stateFrac -= 0.14;
+        }
+        stateFrac = Math.max(0.35, stateFrac - milFrac - mysteryFrac);
+        addFaith(rRel.stateFaith, 'state', frac * stateFrac, rulingCulture.id);
+        addFaith(rRel.folkFaith, 'folk', frac * folkFrac, rulingCulture.id);
+        if (milFrac > 0) addFaith(rRel.militaryCult, 'military', frac * milFrac, rulingCulture.id);
+        if (mysteryFrac > 0 && rRel.diasporaFaiths && rRel.diasporaFaiths.length > 0) {
+          addFaith(rRel.diasporaFaiths[0], 'mystery', frac * mysteryFrac, null);
+        }
+      } else if (cm.status === 'substrate') {
+        const synLabel = `${rRel.syncreticPrefix}-${cm.label} Syncretism`;
+        addFaith(cRel.stateFaith, 'substrate', frac * 0.56, cm.cultureId);
+        addFaith(synLabel, 'syncretic', frac * 0.34, cm.cultureId);
+        addFaith(rRel.stateFaith, 'state', frac * 0.10, rulingCulture.id);
+      } else {
+        // Foreign trade/resident minority
+        const keepOwn = 0.72;
+        const adoptLocal = 0.14;
+        const diasporaShare = 0.14;
+        addFaith(cRel.stateFaith, 'foreign', frac * keepOwn, cm.cultureId);
+        addFaith(rRel.stateFaith, 'state', frac * adoptLocal, rulingCulture.id);
+        const diasporaName =
+          rRel.diasporaFaiths && rRel.diasporaFaiths.length > 1
+            ? rRel.diasporaFaiths[1]
+            : (rRel.diasporaFaiths && rRel.diasporaFaiths[0]) || cRel.folkFaith;
+        addFaith(diasporaName, 'diaspora', frac * diasporaShare, null);
+      }
+    }
+
+    const rawReligions = Array.from(relMap.values()).sort((a, b) => b.weight - a.weight);
+    // Keep top 6 religions cleanly, folding tiny tail into top folk/state
+    const keptReligions = rawReligions.slice(0, 6);
+    const relWeightSum = keptReligions.reduce((s, r) => s + r.weight, 0) || 1;
+    let allocatedRel = 0;
+    const religiousMakeup = keptReligions.map((r, idx, arr) => {
+      const count =
+        idx === arr.length - 1 ? Math.max(0, pop - allocatedRel) : Math.round((pop * r.weight) / relWeightSum);
+      allocatedRel += count;
+      return {
+        label: r.label,
+        kind: r.kind,
+        cultureId: r.cultureId,
+        count,
+        share: Number(((count / Math.max(1, pop)) * 100).toFixed(1))
+      };
+    });
+
+    const foreignQuarterZone =
+      tSet.has('seashore') || tSet.has('island') || role === 'port'
+        ? 'harbor'
+        : isConquered
+          ? 'extramural'
+          : 'artisan';
+
+    const topMinority = culturalMakeup.find((c) => c.cultureId !== rulingCulture.id);
+    let summary = '';
+    if (isConquered && substrateCulture) {
+      summary = `${rulingCulture.shortName} provincial rule over a conquered ${substrateCulture.shortName} populace: ${rulingCulture.shortName} elites and garrison hold civic authority while ${substrateCulture.shortName} traditions and ${rRel.syncreticPrefix}-${substrateCulture.shortName} syncretism thrive in the workshops and outer wards.`;
+    } else if (effectiveMode === 'crossroads' && topMinority) {
+      summary = `Cosmopolitan ${role === 'port' ? 'maritime port' : 'trade crossroads'} with sizable ${topMinority.label} and regional merchant enclaves clustered around the ${foreignQuarterZone} quarter, bringing foreign shrines and mystery cults.`;
+    } else if (effectiveMode === 'homeland') {
+      summary = `Predominantly homogeneous ${rulingCulture.shortName} heartland settlement with only a small circle of visiting merchants and foreign artisans.`;
+    } else if (topMinority && topMinority.share >= 6) {
+      summary = `Primarily ${rulingCulture.shortName} community with a visible ${topMinority.label} trading minority (${topMinority.share}%) drawn along regional routes.`;
+    } else {
+      summary = `Close-knit ${rulingCulture.shortName} settlement with modest regional contact and traditional civic and household rites.`;
+    }
+
+    return {
+      heritageId: requestedHeritage,
+      effectiveMode,
+      isConqueredProvince: isConquered,
+      rulingCultureId: rulingCulture.id,
+      rulingCultureName: rulingCulture.shortName,
+      substrateCultureId: substrateCulture ? substrateCulture.id : null,
+      substrateCultureName: substrateCulture ? substrateCulture.shortName : null,
+      foreignQuarterZone,
+      culturalMakeup,
+      religiousMakeup,
+      summary
     };
   }
 

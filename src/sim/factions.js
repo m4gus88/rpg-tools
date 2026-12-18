@@ -435,6 +435,60 @@
       }
     }
 
+    // 5.5 CULTURAL / MINORITY ENCLAVE OR CONQUERED SUBSTRATE COUNCIL
+    const pluralism = region && region.pluralism;
+    if (pluralism && Array.isArray(pluralism.culturalMakeup)) {
+      const topMinority = pluralism.culturalMakeup.find((c) => c.cultureId !== cultureId && c.share >= 10);
+      if (topMinority) {
+        const isSub = topMinority.status === 'substrate';
+        const minPeople = people.filter((p) => p.cultureId === topMinority.cultureId && p.lifeStage !== 'Child');
+        const zoneBlds = buildings.filter(
+          (b) =>
+            !b.isResidential &&
+            (b.zone === pluralism.foreignQuarterZone || ['neighborhood_shrine', 'inn', 'merchant_house', 'caravanserai'].includes(b.typeId))
+        );
+        const hq = zoneBlds[0] || buildings[0];
+        if (hq) {
+          const leader = minPeople.find((p) => p.isNotable) || minPeople[0] || null;
+          const members = leader ? [leader.id] : [];
+          for (const mp of minPeople) {
+            if (members.length >= 7) break;
+            if (!members.includes(mp.id)) members.push(mp.id);
+          }
+          const affIds = [hq.id];
+          for (const mid of members) {
+            const mp = populationData && populationData.peopleById.get(mid);
+            if (mp && mp.workplaceBuildingId) affIds.push(mp.workplaceBuildingId);
+            if (mp && mp.homeBuildingId) affIds.push(mp.homeBuildingId);
+          }
+
+          const enclaveFac = registerFaction({
+            name: isSub
+              ? `${topMinority.label} Elders' Circle`
+              : `${topMinority.label} Quarter Association`,
+            type: isSub ? 'political' : 'guild',
+            influence: topMinority.share >= 35 ? 'Strong' : 'Moderate',
+            hqBuildingId: hq.id,
+            hqBuildingName: hq.name,
+            turfDistrictId: hq.districtId,
+            turfDistrictName: hq.districtName,
+            leaderId: leader ? leader.id : null,
+            leaderName: leader ? leader.name : `${topMinority.label} Spokesperson`,
+            memberIds: members,
+            affiliatedBuildingIds: affIds.slice(0, 8),
+            agenda: isSub
+              ? `Preserve native ${topMinority.label} customs, ancestral shrines, and fair tax assessments under ${manifest.meta.cultureShortName} rule.`
+              : `Protect ${topMinority.label} resident merchants, mediate contract disputes, and maintain their quarter's shrine near ${hq.districtName}.`,
+            secret: isSub
+              ? `Quietly sheltering dissidents and funding banned traditional rites outside the walls.`
+              : `Passing early commercial intelligence on local tariff hikes back to homeland factors.`
+          });
+          enclaveFac._isEnclave = true;
+          enclaveFac._isSubstrate = isSub;
+        }
+      }
+    }
+
     // 6. WEAVE SYMMETRIC INTER-FACTION RELATIONS (Alliances, Rivalries, Hostilities)
     function linkFactions(fA, fB, stance, reason) {
       if (!fA || !fB || fA.id === fB.id) return;
@@ -443,12 +497,13 @@
       fB.relations.push({ targetId: fA.id, targetName: fA.name, stance, reason });
     }
 
-    const byType = (t) => factions.filter((f) => f.type === t);
+    const byType = (t) => factions.filter((f) => f.type === t && !f._isEnclave);
     const pols = byType('political');
     const guilds = byType('guild');
     const rels = byType('religious');
     const mils = byType('military');
     const gangs = byType('underworld');
+    const enclave = factions.find((f) => f._isEnclave);
 
     if (pols.length >= 2) {
       linkFactions(pols[0], pols[1], 'rival', 'Fierce debate over tax policy, civic offices, and trade privileges.');
@@ -478,6 +533,30 @@
         rng.chance(0.35) ? 'tense' : 'rival',
         'Frequent cargo thefts — though a few guild factors quietly hire smugglers to dodge tariffs.'
       );
+    }
+    if (enclave && pols[0]) {
+      linkFactions(
+        enclave,
+        pols[0],
+        enclave._isSubstrate ? 'tense' : 'neutral',
+        enclave._isSubstrate
+          ? 'Friction over tribute quotas, native legal autonomy, and garrison quartering.'
+          : 'Negotiates resident-alien charters, dock dues, and shrine permissions.'
+      );
+    }
+    if (enclave && guilds[0]) {
+      linkFactions(
+        enclave,
+        guilds[0],
+        enclave._isSubstrate ? 'allied' : 'rival',
+        enclave._isSubstrate
+          ? 'Shared artisan workshops and day-to-day neighborhood solidarity.'
+          : 'Compete for lucrative import monopolies and prime waterfront warehouses.'
+      );
+    }
+    if (enclave) {
+      delete enclave._isEnclave;
+      delete enclave._isSubstrate;
     }
 
     function getFactionsForPerson(personId) {

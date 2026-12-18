@@ -78,6 +78,17 @@
     }
   ];
 
+  const HERITAGE_CATALOG = [
+    { id: 'auto', label: 'Auto (Role & Scale)' },
+    { id: 'homeland', label: 'Native Homeland (Homogeneous)' },
+    { id: 'crossroads', label: 'Cosmopolitan Trade Crossroads' },
+    { id: 'conquered', label: 'Conquered Province / Colony' }
+  ];
+
+  function resolveHeritageProfile(heritageId) {
+    return HERITAGE_CATALOG.find((h) => h.id === heritageId) || HERITAGE_CATALOG[0];
+  }
+
   function resolveAgeProfile(ageId) {
     return AGE_CATALOG.find((a) => a.id === ageId) || AGE_CATALOG[1];
   }
@@ -251,6 +262,7 @@
       (requestedCulture && requestedCulture.eras.includes(era.id) ? requestedCulture : eraCultures[0]) || null;
 
     const ageProfile = resolveAgeProfile(input.settlementAge || 'established');
+    const heritageProfile = resolveHeritageProfile(input.heritage || 'auto');
     const foundingEraId =
       input.foundingEraId || (era.id === 'classical' && ageProfile.id === 'ancient' ? 'pre_classical' : era.id);
 
@@ -628,6 +640,8 @@
         layoutStyle,
         settlementAge: ageProfile.id,
         settlementAgeLabel: ageProfile.label,
+        heritageId: heritageProfile.id,
+        heritageLabel: heritageProfile.label,
         ageYears,
         ageSummary: ageProfile.summary,
         foundingEraId,
@@ -681,5 +695,6 @@
   CityGen.sim.TERRAIN_CATALOG = TERRAIN_CATALOG;
   CityGen.sim.ROLE_CATALOG = ROLE_CATALOG;
   CityGen.sim.AGE_CATALOG = AGE_CATALOG;
+  CityGen.sim.HERITAGE_CATALOG = HERITAGE_CATALOG;
   CityGen.sim.generateDemographics = generateDemographics;
 })(globalThis.CityGen = globalThis.CityGen || {});

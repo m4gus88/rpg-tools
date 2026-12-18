@@ -462,10 +462,153 @@
     return labels;
   }
 
+  /**
+   * Assign culturally grounded names and architectural details to every bridge in layout.bridges.
+   */
+  function nameBridges(layout, manifest, terrain) {
+    if (!layout || !Array.isArray(layout.bridges) || layout.bridges.length === 0) return;
+    const G = CityGen.core.geom;
+    const { seed, eraId, cultureId, settlementAge } = manifest.meta;
+    const pop = manifest.summary.population;
+    const pack = getNamingPack(eraId, cultureId);
+    const rng = CityGen.core.createRNG(seed).fork(`naming:bridges:${eraId}:${cultureId}`);
+
+    const civic = terrain.anchors.civicCenter;
+    const harbor = terrain.anchors.harborCandidate;
+    const usedNames = new Set();
+
+    const cultureBridgeTemplates = {
+      roman: {
+        prefix: 'Pons',
+        old: 'Pons Vetustus',
+        harbor: 'Pons Portus',
+        market: 'Pons Mercatorum',
+        timber: 'Pons Sublicius',
+        structure: pop >= 2000 ? 'Multi-Arch Ashlar Stone Bridge with Cutwaters' : 'Timber-Decked Masonry Pier Bridge',
+        toll: pop >= 3500 ? 'River-crossing cart toll & customs post' : 'Open civic crossing (watch patrols)'
+      },
+      greek: {
+        prefix: 'Gephyra',
+        old: 'Old Stone Bridge',
+        harbor: 'Harbor Quay Bridge',
+        market: 'Agora Crossing Bridge',
+        timber: 'Timber Plank Bridge',
+        structure: pop >= 2000 ? 'Dressed Limestone Arch & Corbel Bridge' : 'Stone Abutment & Cedar-Beam Bridge',
+        toll: pop >= 3500 ? 'Agoranomos cart & amphora toll' : 'Free civic crossing'
+      },
+      persian: {
+        prefix: 'Pol-e',
+        old: 'Old Caravan Bridge',
+        harbor: 'River Quay Bridge',
+        market: 'Bazaar Arch Bridge',
+        timber: 'Timber Caravan Crossing',
+        structure: pop >= 2000 ? 'Fired-Brick Pointed-Arch Bridge' : 'Mudbrick-Pier & Timber Bridge',
+        toll: pop >= 2500 ? 'Royal Road caravan tollhouse' : 'Local satrapal toll post'
+      },
+      egyptian: {
+        prefix: 'Bridge of',
+        old: 'Old Nile Causeway',
+        harbor: 'Quay & Barge Bridge',
+        market: 'Granary Crossing',
+        timber: 'Pontoon & Timber Crossing',
+        structure: pop >= 2000 ? 'Dressed Limestone Causeway & Timber Span' : 'Palm-Timber & Reed-Mat Pile Bridge',
+        toll: pop >= 2500 ? 'Nomarch river-barge & grain toll' : 'Medjay river-watch checkpoint'
+      },
+      celtic: {
+        prefix: 'Briva',
+        old: 'Old Oak Bridge',
+        harbor: 'Weir & Boat Bridge',
+        market: 'Ford-Market Bridge',
+        timber: 'Great Oak-Pile Bridge',
+        structure: pop >= 3500 ? 'Heavy Oak-Pile Timber Bridge with Stone Abutments' : 'Mortised Oak-Pile & Turf-Deck Bridge',
+        toll: pop >= 2000 ? 'Chieftain\'s livestock & wagon crossing toll' : 'Tribal watch crossing'
+      }
+    };
+
+    const cfg = cultureBridgeTemplates[cultureId] || cultureBridgeTemplates.roman;
+    const surnames = (pack && pack.surnames) || ['Aurelius', 'Valerius'];
+    const deities = (pack && pack.deities) || ['Neptune', 'Apollo'];
+
+    // Sort bridges by distance to civic center so the central bridge gets the primary name
+    const ordered = layout.bridges.slice().sort((a, b) => G.dist(a.center, civic) - G.dist(b.center, civic));
+
+    for (let idx = 0; idx < ordered.length; idx++) {
+      const br = ordered[idx];
+      const spanMeters = Math.max(10, Math.round(G.dist(br.a, br.b)));
+      const arches = cultureId === 'celtic' ? Math.max(2, Math.round(spanMeters / 8)) : Math.max(1, Math.min(9, Math.round(spanMeters / 11)));
+
+      // Check if a regional highway or named gate sits close to this bridge
+      let nearNeighbor = null;
+      if (Array.isArray(layout.externalRoutes)) {
+        for (const route of layout.externalRoutes) {
+          if (route.type === 'sea_lane' || !route.neighbor) continue;
+          for (const pt of route.points) {
+            if (G.dist(pt, br.center) < Math.max(35, spanMeters * 0.8)) {
+              nearNeighbor = route.neighbor.name;
+              break;
+            }
+          }
+          if (nearNeighbor) break;
+        }
+      }
+
+      const candidates = [];
+      if (harbor && G.dist(br.center, harbor.point) < 120) {
+        candidates.push(cfg.harbor);
+      }
+      if (idx === 0) {
+        if (settlementAge === 'ancient') candidates.push(cfg.old);
+        const founder = rng.pick(surnames);
+        candidates.push(
+          cultureId === 'roman' ? `Pons ${founder}` : cultureId === 'persian' ? `Pol-e ${founder}` : `${founder}'s Bridge`
+        );
+        candidates.push(cfg.market);
+      }
+      if (nearNeighbor) {
+        candidates.push(`${nearNeighbor} Road Bridge`);
+        candidates.push(cultureId === 'roman' ? `Pons ${nearNeighbor}` : `${nearNeighbor} Crossing`);
+      }
+      const deity = rng.pick(deities);
+      const sur2 = rng.pick(surnames);
+      candidates.push(
+        cultureId === 'roman'
+          ? `Pons ${deity}`
+          : cultureId === 'celtic'
+            ? `Briva of ${deity}`
+            : cultureId === 'greek'
+              ? `Gephyra of ${deity}`
+              : `Bridge of ${deity}`
+      );
+      candidates.push(
+        cultureId === 'roman' ? `Pons ${sur2}` : cultureId === 'persian' ? `Pol-e ${sur2}` : `${sur2} Bridge`
+      );
+      candidates.push(cfg.old, cfg.timber, `North River Bridge`, `South River Bridge`);
+
+      let chosen = candidates.find((c) => c && !usedNames.has(c)) || `${cfg.prefix} Crossing ${idx + 1}`;
+      usedNames.add(chosen);
+      br.name = chosen;
+
+      br.details = {
+        structure: cfg.structure,
+        spanMeters,
+        deckWidthMeters: Math.round(br.width),
+        arches: cultureId === 'celtic' ? `${arches} oak-pile bays` : `${arches} masonry ${arches === 1 ? 'arch' : 'arches'}`,
+        toll: cfg.toll,
+        condition:
+          settlementAge === 'ancient'
+            ? 'Weathered foundations with generations of stone repairs'
+            : settlementAge === 'young'
+              ? 'Newly built and solidly timbered'
+              : 'Well-maintained civic crossing'
+      };
+    }
+  }
+
   CityGen.sim = CityGen.sim || {};
   CityGen.sim.getNamingPack = getNamingPack;
   CityGen.sim.generateSettlementName = generateSettlementName;
   CityGen.sim.nameStreets = nameStreets;
+  CityGen.sim.nameBridges = nameBridges;
   CityGen.sim.nameBuilding = nameBuilding;
   CityGen.sim.generateGeographyLabels = generateGeographyLabels;
 })(globalThis.CityGen = globalThis.CityGen || {});

@@ -312,6 +312,14 @@
           </div>
           <div class="stat-list">
             <div class="stat-row">
+              <span class="stat-key">Culture / Heritage</span>
+              <span class="stat-val">${escapeHtml(item.cultureName || manifest.meta.cultureShortName)}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-key">Religion / Faith</span>
+              <span class="stat-val">${escapeHtml(item.religion || 'Civic Cult')}</span>
+            </div>
+            <div class="stat-row">
               <span class="stat-key">Social Class</span>
               <span class="stat-val">${escapeHtml(item.socialClass || 'Citizen')}</span>
             </div>
@@ -401,11 +409,15 @@
                   : p.isNotable
                     ? ' <span class="mod-pill">Notable</span>'
                     : '';
+            const culturePill =
+              p.cultureId && p.cultureId !== manifest.meta.cultureId
+                ? ` <span class="mod-pill">${escapeHtml(p.cultureName || p.cultureId)}</span>`
+                : '';
             return `
               <button type="button" class="link-row" data-nav-person="${escapeHtml(p.id)}">
                 <span>
-                  <strong>${escapeHtml(p.name)}</strong>${flag}
-                  <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')} · Age ${p.age}</span>
+                  <strong>${escapeHtml(p.name)}</strong>${flag}${culturePill}
+                  <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')} · ${escapeHtml(p.religion || '')}</span>
                 </span>
                 <span class="mono" style="font-size:10.5px;color:#64748b">${p.homeBuildingId === item.id ? 'Lives here' : 'Commutes'}</span>
               </button>
@@ -710,13 +722,17 @@
         ${linkedNeighbor ? `<section class="section-card"><h3 class="section-title">Connected Regional Partner</h3>${renderNeighbors([linkedNeighbor])}</section>` : ''}
       `;
     } else if (type === 'bridge') {
+      const bd = item.details || {};
       if (subtitleEl) subtitleEl.textContent = `${item.name} · River Crossing`;
       bodyHtml = `
         <section class="section-card">
           <h3 class="section-title">${escapeHtml(item.name)}</h3>
-          <p class="section-desc">Strategic masonry or timber river crossing carrying regional road traffic.</p>
+          <p class="section-desc"><strong>${escapeHtml(bd.structure || 'Strategic masonry or timber river crossing.')}</strong></p>
           <div class="stat-list">
-            <div class="stat-row"><span class="stat-key">Deck Width</span><span class="stat-val">${Math.round(item.width)} m</span></div>
+            ${bd.spanMeters ? `<div class="stat-row"><span class="stat-key">Span &amp; Deck Width</span><span class="stat-val">${fmt(bd.spanMeters)} m span · ${Math.round(item.width)} m wide</span></div>` : `<div class="stat-row"><span class="stat-key">Deck Width</span><span class="stat-val">${Math.round(item.width)} m</span></div>`}
+            ${bd.arches ? `<div class="stat-row"><span class="stat-key">Construction</span><span class="stat-val">${escapeHtml(bd.arches)}</span></div>` : ''}
+            ${bd.toll ? `<div class="stat-row"><span class="stat-key">Toll &amp; Watch</span><span class="stat-val">${escapeHtml(bd.toll)}</span></div>` : ''}
+            ${bd.condition ? `<div class="stat-row"><span class="stat-key">Condition</span><span class="stat-val">${escapeHtml(bd.condition)}</span></div>` : ''}
             <div class="stat-row"><span class="stat-key">Origin Era</span><span class="stat-val">${escapeHtml(item.originEra)}</span></div>
           </div>
         </section>
@@ -1118,6 +1134,50 @@
 
       ${notesHtml}
 
+      ${(() => {
+        const pl = region && region.pluralism;
+        if (!pl) return '';
+        const cBar = pl.culturalMakeup
+          .map((c, idx) => `<div class="bar-seg" style="width:${c.share}%;background:${WORKFORCE_COLORS[idx % WORKFORCE_COLORS.length]}" title="${escapeHtml(c.label)}: ${c.share}%"></div>`)
+          .join('');
+        const cRows = pl.culturalMakeup
+          .map((c, idx) => {
+            const roleTag = c.status === 'ruling' ? ' (Ruling)' : c.status === 'substrate' ? ' (Native)' : '';
+            return `
+              <div class="stat-row">
+                <span class="stat-key"><span class="legend-dot" style="background:${WORKFORCE_COLORS[idx % WORKFORCE_COLORS.length]}"></span>${escapeHtml(c.label)}${roleTag}</span>
+                <span class="stat-val">${fmt(c.count)} <span style="color:#64748b;font-weight:400">(${c.share}%)</span></span>
+              </div>
+            `;
+          })
+          .join('');
+        const rBar = pl.religiousMakeup
+          .map((r, idx) => `<div class="bar-seg" style="width:${r.share}%;background:${WORKFORCE_COLORS[(idx + 2) % WORKFORCE_COLORS.length]}" title="${escapeHtml(r.label)}: ${r.share}%"></div>`)
+          .join('');
+        const rRows = pl.religiousMakeup
+          .map(
+            (r, idx) => `
+              <div class="stat-row">
+                <span class="stat-key"><span class="legend-dot" style="background:${WORKFORCE_COLORS[(idx + 2) % WORKFORCE_COLORS.length]}"></span>${escapeHtml(r.label)}</span>
+                <span class="stat-val">${fmt(r.count)} <span style="color:#64748b;font-weight:400">(${r.share}%)</span></span>
+              </div>
+            `
+          )
+          .join('');
+        return `
+          <section class="section-card">
+            <h3 class="section-title">Cultural &amp; Religious Composition</h3>
+            <p class="section-desc">${escapeHtml(pl.summary)}</p>
+            <h4 class="trade-subheading">Cultures &amp; Peoples</h4>
+            <div class="bar-track">${cBar}</div>
+            <div class="stat-list" style="margin-bottom:10px">${cRows}</div>
+            <h4 class="trade-subheading">Religions &amp; Cults</h4>
+            <div class="bar-track">${rBar}</div>
+            <div class="stat-list">${rRows}</div>
+          </section>
+        `;
+      })()}
+
       ${factionsHtml}
 
       ${notablesHtml}
@@ -1400,6 +1460,7 @@
     if (
       searchResult.matchedLandmarks.length > 0 ||
       searchResult.matchedGates.length > 0 ||
+      (searchResult.matchedBridges && searchResult.matchedBridges.length > 0) ||
       (searchResult.matchedGeo && searchResult.matchedGeo.length > 0)
     ) {
       const lmRows = searchResult.matchedLandmarks
@@ -1422,6 +1483,16 @@
         `
         )
         .join('');
+      const brRows = (searchResult.matchedBridges || [])
+        .map(
+          (br) => `
+          <button type="button" class="link-row" data-sr-type="bridge" data-sr-id="${escapeHtml(br.id)}">
+            <span><strong>${escapeHtml(br.name)}</strong></span>
+            <span class="mono" style="font-size:10.5px;color:#64748b">bridge</span>
+          </button>
+        `
+        )
+        .join('');
       const geoRows = (searchResult.matchedGeo || [])
         .map(
           (gl) => `
@@ -1434,8 +1505,8 @@
         .join('');
       html += `
         <section class="section-card">
-          <h3 class="section-title">Landmarks, Gates &amp; Geography</h3>
-          <div class="stat-list">${lmRows}${gRows}${geoRows}</div>
+          <h3 class="section-title">Landmarks, Gates, Bridges &amp; Geography</h3>
+          <div class="stat-list">${lmRows}${gRows}${brRows}${geoRows}</div>
         </section>
       `;
     }
