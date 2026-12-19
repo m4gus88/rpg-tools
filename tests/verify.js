@@ -15,10 +15,13 @@ require('../src/core/rng.js');
 require('../src/core/geom.js');
 require('../data/eras/classical.js');
 require('../data/eras/medieval.js');
+require('../data/eras/early_modern.js');
 require('../data/cultures/classical.js');
 require('../data/cultures/medieval.js');
+require('../data/cultures/early_modern.js');
 require('../data/naming/classical.js');
 require('../data/naming/medieval.js');
+require('../data/naming/early_modern.js');
 require('../src/sim/demographics.js');
 require('../src/sim/region.js');
 require('../src/sim/terrain.js');
@@ -1750,6 +1753,125 @@ test('Floorplan Parcel & Yard: generates building-specific yard features, hit-te
     assert.strictEqual(svgInteriorOnly.includes('id="parcel-yard"'), false, 'SVG with showYard=false must omit parcel-yard');
   }
   console.log('  [PARCEL-YARD] Verified function-specific yards, exterior prop hit-testing & toggleable SVG export');
+});
+
+test('Phase 6B: Early Modern era bounds, star-forts, all 5 cultures & new building floorplans (printing, coffeehouse, gunsmith)', () => {
+  const classicEra = CityGen.getEra('classical');
+  const medEra = CityGen.getEra('medieval');
+  const emEra = CityGen.getEra('early_modern');
+  assert.ok(emEra, 'Early Modern era must be registered');
+  assert.strictEqual(emEra.order, 3);
+  assert.ok(emEra.populationBounds.max > medEra.populationBounds.max, 'Early Modern max population should scale higher than Medieval');
+  assert.ok(classicEra.populationBounds.presets.length === 5 && emEra.populationBounds.presets.length === 5, 'Every era should define 5 UI population presets');
+
+  const emCultures = CityGen.listCulturesForEra('early_modern');
+  assert.strictEqual(emCultures.length, 5, 'Should have 5 Early Modern cultures');
+
+  for (const cult of emCultures) {
+    const snap = CityGen.sim.generateCitySnapshot({
+      seed: `EM-${cult.id.toUpperCase()}-25K`,
+      eraId: 'early_modern',
+      cultureId: cult.id,
+      settlementAge: 'established',
+      heritage: 'crossroads',
+      targetPopulation: 25000,
+      terrainFeatures: ['hills', 'river', 'seashore'],
+      role: 'port'
+    });
+
+    assert.strictEqual(snap.manifest.meta.eraId, 'early_modern');
+    assert.ok(snap.buildingData.buildings.length >= 50, `${cult.id} should place >= 50 buildings`);
+    assert.ok(snap.factionData.factions.length >= 4, `${cult.id} should generate Early Modern factions/companies`);
+    assert.ok(
+      ['bastion_fort', 'star_fort', 'double_star_fort'].includes(snap.layout.fortifications.wallType),
+      `${cult.id} 25k port should have trace italienne star fortifications (got ${snap.layout.fortifications.wallType})`
+    );
+    assert.ok(snap.layout.fortifications.wallPolygon.length >= 20, 'Star-fort wall polygon should have angular bastion vertices');
+  }
+
+  // Test high-scale 250k Early Modern metropolis generation cleanly
+  const bigCap = CityGen.sim.generateCitySnapshot({
+    seed: 'LONDON-250K',
+    eraId: 'early_modern',
+    cultureId: 'renaissance_europe',
+    settlementAge: 'ancient',
+    targetPopulation: 250000,
+    terrainFeatures: ['river', 'plains', 'seashore'],
+    role: 'capital'
+  });
+  assert.ok(bigCap.manifest.summary.population >= 220000, '250k Early Modern metropolis must not be clamped to 100k');
+  assert.strictEqual(bigCap.layout.fortifications.wallType, 'double_star_fort');
+  assert.ok(bigCap.layout.fortifications.outerWallPolygon, 'Double star-fort must generate outer ravelin polygon');
+
+  // Verify Early Modern bespoke floorplans (coffeehouse, printing_house, gunsmith_foundry)
+  const coffeeFp = CityGen.sim.generateFloorplan({
+    building: { id: 'em-cof', name: 'Café Medici', typeId: 'coffeehouse', typeName: 'Coffeehouse', category: 'hospitality', shape: 'rect', width: 12, depth: 10, households: 1, workers: 5, originEra: 'early_modern', streetName: 'Corso Maggiore', districtName: 'Grand Piazza' },
+    manifest: bigCap.manifest
+  });
+  assert.strictEqual(coffeeFp.archetype, 'coffeehouse');
+  assert.strictEqual(coffeeFp.originEra, 'early_modern');
+  assert.ok(coffeeFp.floors[0].rooms.some((r) => /Coffeehouse|Debate/i.test(r.name)));
+
+  const printFp = CityGen.sim.generateFloorplan({
+    building: { id: 'em-prt', name: 'Fugger Press', typeId: 'printing_house', typeName: 'Printing Press', category: 'civic', shape: 'rect', width: 12, depth: 10, households: 1, workers: 6, originEra: 'early_modern', streetName: 'Printers Street', districtName: 'Guilds Ward' },
+    manifest: bigCap.manifest
+  });
+  assert.ok(printFp.floors[0].rooms.some((r) => /Printing Press/i.test(r.name)));
+
+  const gunFp = CityGen.sim.generateFloorplan({
+    building: { id: 'em-gun', name: 'Arsenal Foundry', typeId: 'gunsmith_foundry', typeName: 'Gunsmith & Foundry', category: 'craft', shape: 'rect', width: 14, depth: 11, households: 1, workers: 8, originEra: 'early_modern', streetName: 'Foundry Lane', districtName: 'Arsenal' },
+    manifest: bigCap.manifest
+  });
+  assert.ok(gunFp.floors[0].rooms.some((r) => /Gunsmith|Casting/i.test(r.name)));
+
+  console.log('  [EARLY-MODERN-6B] Verified all 5 cultures, star-fort bastions, 250k metropolis scaling & printing/coffeehouse/gunsmith floorplans');
+});
+
+test('Phase 6B: 3-Era Continuity (Classical -> Medieval -> Early Modern) accumulates wall rings, ruins & 4-stage building histories', () => {
+  const tl = CityGen.sim.generateEraTimeline({
+    seed: 'THREE-ERA-18K',
+    eraId: 'early_modern',
+    foundingEraId: 'classical',
+    cultureId: 'renaissance_europe',
+    settlementAge: 'ancient',
+    heritage: 'auto',
+    targetPopulation: 18000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'port'
+  });
+
+  assert.strictEqual(tl.snapshots.length, 3, 'Classical -> Medieval -> Early Modern must generate 3 snapshots');
+  assert.strictEqual(tl.activeIndex, 2);
+  const [cls, med, em] = tl.snapshots;
+
+  assert.strictEqual(cls.terrain, med.terrain);
+  assert.strictEqual(med.terrain, em.terrain, 'All 3 eras must share the exact same immutable terrain');
+  assert.deepStrictEqual(em.continuity.eraChain, ['classical', 'medieval', 'early_modern']);
+  assert.ok(em.layout.historicWallRings.length >= 2, 'Early Modern city with Classical roots must accumulate both Classical & Medieval wall rings');
+  assert.ok(em.layout.historicRuins.length >= 1, 'Must preserve historic ruins across 3 eras');
+
+  // Verify at least one building has a 4-stage multi-era history (Classical -> Transition -> Medieval -> Early Modern)!
+  const deepHist = em.buildingData.buildings.find((b) => Array.isArray(b.history) && b.history.length >= 4);
+  assert.ok(deepHist, 'Ancient surviving/repurposed building must accumulate a 4-stage chronicle across 3 eras');
+
+  // Verify stepping forward via advanceTimelineToNextEra twice (Classical -> Medieval -> Early Modern)
+  const step0 = CityGen.sim.generateEraTimeline({
+    seed: 'STEP-ADV-4K',
+    eraId: 'classical',
+    cultureId: 'greek',
+    settlementAge: 'established',
+    targetPopulation: 4000,
+    terrainFeatures: ['seashore', 'hills'],
+    role: 'port'
+  });
+  const step1 = CityGen.sim.advanceTimelineToNextEra(step0);
+  const step2 = CityGen.sim.advanceTimelineToNextEra(step1);
+  assert.strictEqual(step2.snapshots.length, 3);
+  assert.strictEqual(step2.snapshots[1].manifest.meta.cultureId, 'byzantine');
+  assert.strictEqual(step2.snapshots[2].manifest.meta.eraId, 'early_modern');
+  assert.strictEqual(step2.snapshots[2].manifest.meta.cultureId, 'ottoman_imperial', 'Byzantine city should evolve by default to Ottoman Imperial');
+
+  console.log(`  [CONTINUITY-6B] Verified 3-era chain (${cls.buildingData.settlementName} -> ${med.buildingData.settlementName} -> ${em.buildingData.settlementName}): ${em.layout.historicWallRings.length} wall rings, 4-stage history on ${deepHist.name}`);
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

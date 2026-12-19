@@ -7,21 +7,43 @@
 (function (CityGen) {
   'use strict';
 
-  const MIN_POP = 50;
-  const MAX_POP = 100000;
+  const DEFAULT_POP_BOUNDS = {
+    min: 50,
+    max: 100000,
+    defaultPop: 3500,
+    presets: [
+      { value: 300, label: '300' },
+      { value: 1500, label: '1.5k' },
+      { value: 5000, label: '5k' },
+      { value: 18000, label: '18k' },
+      { value: 50000, label: '50k' }
+    ]
+  };
 
-  function sliderToPop(sliderVal) {
-    const t = sliderVal / 1000;
-    const raw = MIN_POP * Math.pow(MAX_POP / MIN_POP, t);
+  function getEraPopBounds(eraId) {
+    const era = CityGen.getEra && CityGen.getEra(eraId);
+    return (era && era.populationBounds) || DEFAULT_POP_BOUNDS;
+  }
+
+  function sliderToPop(sliderVal, bounds) {
+    const b = bounds || DEFAULT_POP_BOUNDS;
+    const minP = b.min || 50;
+    const maxP = b.max || 100000;
+    const t = Math.max(0, Math.min(1, sliderVal / 1000));
+    const raw = minP * Math.pow(maxP / minP, t);
     if (raw < 500) return Math.round(raw / 10) * 10;
     if (raw < 5000) return Math.round(raw / 50) * 50;
     if (raw < 20000) return Math.round(raw / 250) * 250;
-    return Math.round(raw / 1000) * 1000;
+    if (raw < 100000) return Math.round(raw / 1000) * 1000;
+    return Math.round(raw / 5000) * 5000;
   }
 
-  function popToSlider(pop) {
-    const clamped = Math.max(MIN_POP, Math.min(MAX_POP, Number(pop) || 3500));
-    const t = Math.log(clamped / MIN_POP) / Math.log(MAX_POP / MIN_POP);
+  function popToSlider(pop, bounds) {
+    const b = bounds || DEFAULT_POP_BOUNDS;
+    const minP = b.min || 50;
+    const maxP = b.max || 100000;
+    const clamped = Math.max(minP, Math.min(maxP, Number(pop) || b.defaultPop || 3500));
+    const t = Math.log(clamped / minP) / Math.log(maxP / minP);
     return Math.round(t * 1000);
   }
 
@@ -102,6 +124,7 @@
     const popInput = document.getElementById('population-input');
     const popSlider = document.getElementById('population-slider');
     const popHint = document.getElementById('population-tier-hint');
+    const popPresetRow = document.getElementById('population-preset-row') || document.querySelector('.preset-row');
     const terrainGrid = document.getElementById('terrain-grid');
     const roleSelect = document.getElementById('role-select');
 
@@ -135,11 +158,57 @@
 
     function syncFoundingEraVisibility() {
       if (!foundingEraGroup || !foundingEraSelect) return;
-      const isMedieval = eraSelect.value === 'medieval';
-      foundingEraGroup.hidden = !isMedieval;
-      if (!isMedieval) {
+      const eraId = eraSelect.value;
+      const prev = foundingEraSelect.value;
+      if (eraId === 'classical') {
+        foundingEraGroup.hidden = true;
+        foundingEraSelect.innerHTML = '<option value="same" selected>Same as Current Era</option>';
         foundingEraSelect.value = 'same';
+        return;
       }
+      foundingEraGroup.hidden = false;
+      const opts = [{ value: 'same', label: 'Same as Current Era' }];
+      if (eraId === 'medieval') {
+        opts.push({ value: 'classical', label: 'Classical Antiquity (Evolve Forward)' });
+      } else if (eraId === 'early_modern') {
+        opts.push({ value: 'medieval', label: 'Medieval Era (Evolve Forward)' });
+        opts.push({ value: 'classical', label: 'Classical Antiquity (3-Era Continuity)' });
+      }
+      foundingEraSelect.innerHTML = opts.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
+      foundingEraSelect.value = opts.some((o) => o.value === prev) ? prev : 'same';
+    }
+
+    function syncPopulationControlsForEra(opts) {
+      const options = opts || {};
+      const bounds = getEraPopBounds(eraSelect.value);
+      popInput.min = String(bounds.min);
+      popInput.max = String(bounds.max);
+      popInput.step = bounds.max >= 300000 ? '100' : '50';
+
+      if (options.scaleWithSlider) {
+        const scaledPop = sliderToPop(Number(popSlider.value), bounds);
+        popInput.value = String(scaledPop);
+      } else {
+        const cur = Math.max(bounds.min, Math.min(bounds.max, Math.round(Number(popInput.value) || bounds.defaultPop)));
+        popInput.value = String(cur);
+        popSlider.value = String(popToSlider(cur, bounds));
+      }
+
+      if (popPresetRow && Array.isArray(bounds.presets)) {
+        popPresetRow.innerHTML = bounds.presets
+          .map((p) => `<button type="button" class="chip-btn" data-pop="${p.value}">${p.label}</button>`)
+          .join('');
+        popPresetRow.querySelectorAll('.chip-btn[data-pop]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const b = getEraPopBounds(eraSelect.value);
+            const pop = Number(btn.getAttribute('data-pop'));
+            popInput.value = String(pop);
+            popSlider.value = String(popToSlider(pop, b));
+            generateAndRender();
+          });
+        });
+      }
+      updatePopHint(Number(popInput.value));
     }
 
     function syncCulturesForEra() {
@@ -566,7 +635,9 @@
       const parts = [];
       snaps.forEach((snap, idx) => {
         if (idx > 0) parts.push('<span class="era-timeline-arrow" aria-hidden="true">→</span>');
-        const eraLabel = snap.manifest.meta.eraId === 'classical' ? 'Classical' : snap.manifest.meta.eraId === 'medieval' ? 'Medieval' : snap.manifest.meta.eraName;
+        const eid = snap.manifest.meta.eraId;
+        const eraObj = CityGen.getEra && CityGen.getEra(eid);
+        const eraLabel = (eraObj && eraObj.shortName) || snap.manifest.meta.eraName;
         const cLabel = snap.manifest.meta.cultureShortName || '';
         const popShort = Number(snap.manifest.summary.population).toLocaleString('en-US');
         parts.push(
@@ -575,9 +646,11 @@
       });
 
       const lastSnap = snaps[snaps.length - 1];
-      if (lastSnap && lastSnap.manifest.meta.eraId === 'classical' && CityGen.sim.advanceTimelineToNextEra) {
+      const nextEraId = lastSnap && CityGen.sim.getNextEraId ? CityGen.sim.getNextEraId(lastSnap.manifest.meta.eraId) : null;
+      const nextEraObj = nextEraId && CityGen.getEra ? CityGen.getEra(nextEraId) : null;
+      if (nextEraObj && CityGen.sim.advanceTimelineToNextEra) {
         parts.push(
-          `<button type="button" class="era-advance-btn" id="era-advance-btn" title="Evolve this Classical settlement into the Medieval Era on the same terrain">Advance to Medieval →</button>`
+          `<button type="button" class="era-advance-btn" id="era-advance-btn" title="Evolve this settlement into the ${nextEraObj.name} era on the same terrain">Advance to ${nextEraObj.shortName} →</button>`
         );
       }
 
@@ -594,12 +667,12 @@
       });
 
       const advBtn = document.getElementById('era-advance-btn');
-      if (advBtn) {
+      if (advBtn && nextEraObj) {
         advBtn.addEventListener('click', () => {
           if (!currentTimeline || !CityGen.sim.advanceTimelineToNextEra) return;
           currentTimeline = CityGen.sim.advanceTimelineToNextEra(currentTimeline);
           activateTimelineSnapshot(currentTimeline.activeIndex, false);
-          showIoStatus('Evolved settlement from Classical Antiquity into the Medieval Era!');
+          showIoStatus(`Evolved settlement into the ${nextEraObj.name} era!`);
         });
       }
     }
@@ -644,16 +717,16 @@
     }
 
     function generateAndRender() {
-      const pop = Math.max(50, Math.min(250000, Math.round(Number(popInput.value) || 3500)));
+      const eraId = eraSelect.value;
+      const bounds = getEraPopBounds(eraId);
+      const pop = Math.max(bounds.min, Math.min(bounds.max, Math.round(Number(popInput.value) || bounds.defaultPop)));
+      popInput.value = String(pop);
       updatePopHint(pop);
 
       const seed = seedInput.value.trim() || 'AURELIA-142';
       const terrainFeatures = getSelectedTerrains();
-      const eraId = eraSelect.value;
-      const foundingEraId =
-        foundingEraSelect && eraId === 'medieval' && foundingEraSelect.value === 'classical'
-          ? 'classical'
-          : eraId;
+      const fVal = foundingEraSelect ? foundingEraSelect.value : 'same';
+      const foundingEraId = fVal && fVal !== 'same' ? fVal : eraId;
 
       if (CityGen.sim.generateEraTimeline) {
         currentTimeline = CityGen.sim.generateEraTimeline({
@@ -748,30 +821,24 @@
       applySearchFilter(false);
     });
 
-    popSlider.value = String(popToSlider(popInput.value));
+    syncPopulationControlsForEra({ scaleWithSlider: false });
     popSlider.addEventListener('input', () => {
-      const pop = sliderToPop(Number(popSlider.value));
+      const bounds = getEraPopBounds(eraSelect.value);
+      const pop = sliderToPop(Number(popSlider.value), bounds);
       popInput.value = String(pop);
       updatePopHint(pop);
     });
     popSlider.addEventListener('change', generateAndRender);
 
     popInput.addEventListener('change', () => {
-      popSlider.value = String(popToSlider(popInput.value));
+      const bounds = getEraPopBounds(eraSelect.value);
+      popSlider.value = String(popToSlider(popInput.value, bounds));
       generateAndRender();
-    });
-
-    document.querySelectorAll('.chip-btn[data-pop]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const pop = Number(btn.getAttribute('data-pop'));
-        popInput.value = String(pop);
-        popSlider.value = String(popToSlider(pop));
-        generateAndRender();
-      });
     });
 
     eraSelect.addEventListener('change', () => {
       syncCulturesForEra();
+      syncPopulationControlsForEra({ scaleWithSlider: true });
       generateAndRender();
     });
     if (foundingEraSelect) foundingEraSelect.addEventListener('change', generateAndRender);
@@ -847,7 +914,8 @@
         syncCulturesForEra();
       }
       if (foundingEraSelect) {
-        foundingEraSelect.value = p.eraId === 'medieval' && p.foundingEraId === 'classical' ? 'classical' : 'same';
+        const want = p.foundingEraId && p.foundingEraId !== p.eraId ? p.foundingEraId : 'same';
+        foundingEraSelect.value = Array.from(foundingEraSelect.options).some((o) => o.value === want) ? want : 'same';
       }
       if (Array.from(cultureSelect.options).some((o) => o.value === p.cultureId)) {
         cultureSelect.value = p.cultureId;
@@ -859,7 +927,7 @@
         heritageSelect.value = p.heritage;
       }
       popInput.value = String(p.targetPopulation);
-      popSlider.value = String(popToSlider(p.targetPopulation));
+      syncPopulationControlsForEra({ scaleWithSlider: false });
 
       const featSet = new Set(p.terrainFeatures || []);
       terrainGrid.querySelectorAll('input[name="terrain"]').forEach((cb) => {

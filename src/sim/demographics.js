@@ -220,6 +220,8 @@
     const hasAcropolis =
       fortBase.wallType === 'stone_wall_citadel' ||
       fortBase.wallType === 'double_wall_citadel' ||
+      fortBase.wallType === 'star_fort' ||
+      fortBase.wallType === 'double_star_fort' ||
       (role === 'fortress' && population >= 600) ||
       ((terrainSet.has('hills') || terrainSet.has('mountains')) && population >= (ageProfile.id === 'ancient' ? 1100 : 1800));
 
@@ -267,7 +269,9 @@
       input.foundingEraId || (era.id === 'classical' && ageProfile.id === 'ancient' ? 'pre_classical' : era.id);
 
     const seed = String(input.seed || 'AURELIA-101').trim() || 'AURELIA-101';
-    const targetPop = Math.max(50, Math.min(250000, Math.round(Number(input.targetPopulation) || 3500)));
+    const popBounds = era.populationBounds || { min: 50, max: 250000, defaultPop: 3500 };
+    const maxAllowedPop = Math.max(250000, popBounds.max || 250000);
+    const targetPop = Math.max(50, Math.min(maxAllowedPop, Math.round(Number(input.targetPopulation) || popBounds.defaultPop || 3500)));
     const terrainFeatures = Array.isArray(input.terrainFeatures)
       ? Array.from(new Set(input.terrainFeatures.filter(Boolean)))
       : ['plains', 'river'];

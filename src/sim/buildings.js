@@ -18,8 +18,10 @@
     theatre: 2,
     major_temple: 3,
     monastery: 4,
+    university: 4.5,
     curia: 5,
     basilica: 6,
+    customs_bourse: 6.5,
     macellum: 7,
     public_baths: 8,
     barracks: 9,
@@ -36,15 +38,18 @@
     potter_kiln: 20,
     fuller_dyer: 21,
     inn: 22,
+    coffeehouse: 22.5,
     watch_station: 23,
     merchant_house: 24,
     moneychanger: 25,
+    printing_house: 25.5,
     school_rhetoric: 26,
     physician: 27,
     fishmonger: 28,
     bakery: 29,
     blacksmith: 30,
     armorer_fletcher: 31,
+    gunsmith_foundry: 31.5,
     carpenter_mason: 32,
     oil_wine_press: 33,
     weaver_tailor: 34,
@@ -94,7 +99,15 @@
           shape: isCeltic ? 'round' : 'rect'
         };
       case 'monastery':
+      case 'university':
         return { width: rng.float(18, 25), depth: rng.float(15, 21), shape: 'courtyard' };
+      case 'customs_bourse':
+        return { width: rng.float(18, 24), depth: rng.float(14, 19), shape: 'courtyard' };
+      case 'gunsmith_foundry':
+        return { width: rng.float(12, 16), depth: rng.float(9.5, 13), shape: 'rect' };
+      case 'printing_house':
+      case 'coffeehouse':
+        return { width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' };
       case 'armorer_fletcher':
         return { width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' };
       case 'curia':

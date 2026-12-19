@@ -33,6 +33,15 @@
       cookCounter: 'Timber Ale & Pie Counter',
       vaultDoor: 'bars',
       roofNote: 'Steep slate, thatch, or wooden shingle roof with jettied eaves'
+    },
+    early_modern: {
+      id: 'early_modern',
+      label: 'Early Modern Brick, Cut Stone & Timber',
+      storageContainers: 'Banded Casks, Tea Chests & Crates',
+      scrollOrBook: 'Printed Folio & Broadsheet Shelves',
+      cookCounter: 'Polished Oak Coffee & Tavern Bar',
+      vaultDoor: 'bars',
+      roofNote: 'Mansard slate or clay-pantile roof with brick chimneys'
     }
   };
 
@@ -60,13 +69,15 @@
     if (tid === 'cottage') return 'cottage';
     if (tid === 'thermopolium') return 'cookshop';
     if (tid === 'inn' || tid === 'caravanserai') return 'tavern';
+    if (tid === 'coffeehouse') return 'coffeehouse';
     if (tid === 'monastery') return 'monastery';
+    if (tid === 'university') return 'school';
     if (tid === 'major_temple' || tid === 'neighborhood_shrine') return 'temple';
     if (tid === 'barracks' || tid === 'watch_station') return 'military';
     if (tid === 'school_rhetoric') return 'school';
     if (tid === 'physician') return 'clinic';
     if (tid === 'moneychanger') return 'bank';
-    if (tid === 'curia' || tid === 'basilica') return 'civic_hall';
+    if (tid === 'curia' || tid === 'basilica' || tid === 'customs_bourse') return 'civic_hall';
     if (tid === 'public_baths') return 'baths';
     if (tid === 'shipwright') return 'shipyard';
     if (tid === 'quarry_mine' || tid === 'timber_yard' || tid === 'salt_works') return 'extractive_yard';
@@ -281,21 +292,47 @@
 
     if (kind === 'workshop') {
       const tid = building.typeId;
-      if (tid === 'blacksmith' || tid === 'armorer_fletcher') {
-        room.props.push(makeProp('hearth', x + 0.4, y + 0.4, 1.4, 1.0, tid === 'armorer_fletcher' ? 'Armorer\'s Coal Forge & Bellows' : 'Smithy Forge & Bellows'));
-        room.props.push(makeProp('anvil', x + w * 0.5 - 0.35, y + h * 0.5 - 0.35, 0.7, 0.7, tid === 'armorer_fletcher' ? 'Armor-Shaping Stake & Anvil' : 'Wrought-Iron Anvil'));
+      if (tid === 'blacksmith' || tid === 'armorer_fletcher' || tid === 'gunsmith_foundry') {
+        room.props.push(
+          makeProp(
+            'hearth',
+            x + 0.4,
+            y + 0.4,
+            1.4,
+            1.0,
+            tid === 'gunsmith_foundry'
+              ? 'Bronze Casting & Gunsmith Furnace'
+              : tid === 'armorer_fletcher'
+                ? 'Armorer\'s Coal Forge & Bellows'
+                : 'Smithy Forge & Bellows'
+          )
+        );
+        room.props.push(
+          makeProp(
+            'anvil',
+            x + w * 0.5 - 0.35,
+            y + h * 0.5 - 0.35,
+            0.7,
+            0.7,
+            tid === 'gunsmith_foundry' ? 'Barrel-Boring & Lock Bench' : tid === 'armorer_fletcher' ? 'Armor-Shaping Stake & Anvil' : 'Wrought-Iron Anvil'
+          )
+        );
         if (w >= 4) {
           room.props.push(
             makeProp(
-              tid === 'armorer_fletcher' ? 'weapon_rack' : 'pool',
+              tid === 'armorer_fletcher' || tid === 'gunsmith_foundry' ? 'weapon_rack' : 'pool',
               x + w - 1.3,
               y + h - 1.1,
               0.9,
               0.7,
-              tid === 'armorer_fletcher' ? 'Bowyer & Maille Rack' : 'Quenching Trough'
+              tid === 'gunsmith_foundry' ? 'Musket & Pistol Proof Rack' : tid === 'armorer_fletcher' ? 'Bowyer & Maille Rack' : 'Quenching Trough'
             )
           );
         }
+      } else if (tid === 'printing_house') {
+        room.props.push(makeProp('press', x + 0.4, y + 0.4, Math.min(2.2, w - 1), 1.1, 'Screw-Driven Wooden Printing Press'));
+        if (w >= 4) room.props.push(makeProp('desk', x + w - 1.9, y + 0.4, 1.5, 0.85, 'Lead-Type Composing Case'));
+        if (h >= 3) room.props.push(makeProp('bookshelf', x + 0.5, y + h - 1.0, Math.min(2.4, w - 1.2), 0.55, 'Drying Broadsheet & Book Racks'));
       } else if (tid === 'bakery') {
         room.props.push(makeProp('hearth', x + 0.4, y + 0.4, 1.6, 1.2, 'Domed Brick Bread Oven'));
         room.props.push(makeProp('millstone', x + w - 1.5, y + 0.4, 1.1, 1.1, 'Rotary Grain Millstone'));
@@ -1074,6 +1111,37 @@
         { x: 1, y: 0, orientation: 'h' },
         { x: cols - 2, y: rows, orientation: 'h' }
       ], false);
+    } else if (archetype === 'coffeehouse') {
+      // Early Modern Coffeehouse & Literary Salon (1F Coffee Bar, Long Reading/Debate Tables, Private Pamphleteer Booth + 2F Salon)
+      const backH = Math.max(3, Math.floor(rows * 0.36));
+      const frontH = rows - backH;
+      const kitW = Math.max(3, Math.floor((cols - stairW) * 0.44));
+      const gRooms = [
+        makeRoom('g-salon', 'Coffeehouse Reading & Debate Room', 'hall', 0, backH, cols, frontH),
+        makeRoom('g-roast', 'Coffee Roasting Hearth & Pantry', 'kitchen', 0, 0, kitW, backH),
+        makeRoom('g-booth', hasUnderworldLink ? 'Clandestine Broadsheet Backroom' : 'Private Salon & Gaming Booth', 'office', kitW, 0, cols - kitW - stairW, backH),
+        makeRoom('g-stair', 'Stairwell', 'stairwell', stairX, stairY, stairW, backH)
+      ];
+      gRooms[0].props.push(makeProp('counter', 0.5, backH + 0.4, Math.min(3.2, cols - 1.8), 0.75, 'Copper Coffee Urn & Pastry Bar'));
+      gRooms[0].props.push(makeProp('bookshelf', cols - 2.2, backH + 0.35, 1.8, 0.5, 'Gazettes & Pamphlet Rack'));
+      gRooms[3].props.push(makeProp('stairs_up', stairX + 0.2, 0.2, 1.6, 1.4, 'Up to Upper Salon'));
+      buildFloor(0, 'Ground Floor (1F)', 'Coffee Bar, Gazette Tables & Private Booth', gRooms, [
+        makeDoor(Math.floor(cols * 0.5), rows, 'h', 'main'),
+        makeDoor(1, backH, 'h', 'wood'),
+        makeDoor(kitW + 1, backH, 'h', hasUnderworldLink ? 'secret' : 'wood'),
+        makeDoor(stairX, backH, 'h', 'wood')
+      ], [{ x: 1, y: rows, orientation: 'h' }, { x: cols - 2, y: rows, orientation: 'h' }], false);
+
+      const uRooms = [
+        makeRoom('u-stair', 'Upper Landing', 'stairwell', stairX, stairY, stairW, backH),
+        makeRoom('u-club', 'Upper Literary & Merchant Clubroom', 'hall', 0, backH, cols, frontH),
+        makeRoom('u-flat', 'Proprietor\'s Quarters', 'living', 0, 0, cols - stairW, backH)
+      ];
+      uRooms[0].props.push(makeProp('stairs_down', stairX + 0.2, 0.2, 1.6, 1.4, 'Down to Coffee Room'));
+      buildFloor(1, '2nd Floor (2F)', 'Upper Salon Clubroom & Quarters', uRooms, [
+        makeDoor(stairX, backH, 'h', 'wood'),
+        makeDoor(Math.floor((cols - stairW) * 0.5), backH, 'h', 'wood')
+      ], [{ x: 1, y: rows, orientation: 'h' }], false);
     } else if (archetype === 'temple') {
       const hasCrypt = building.typeId === 'major_temple';
       const porchH = 2;
@@ -1630,6 +1698,8 @@
       const workRoomTitles = {
         blacksmith: 'Forge & Anvil Smithy Floor',
         armorer_fletcher: 'Armory Forge, Maille & Fletching Floor',
+        gunsmith_foundry: 'Bronze Casting & Gunsmith Floor',
+        printing_house: 'Printing Press & Typesetting Hall',
         bakery: 'Millstone & Brick Oven Floor',
         butcher: 'Slaughter & Salting Floor',
         oil_wine_press: 'Beam Press & Crushing Floor',
@@ -1644,6 +1714,8 @@
       };
       const shopTitles = {
         armorer_fletcher: 'Arms, Helm & Bowyer Showroom',
+        gunsmith_foundry: 'Flintlock, Pistol & Proof Showroom',
+        printing_house: 'Bookshop, Maps & Gazette Counter',
         bakery: 'Warm Bread & Pastry Counter',
         butcher: 'Hanging-Rail Meat Counter',
         oil_wine_press: 'Wine & Olive Oil Tasting Counter',
@@ -1655,6 +1727,8 @@
       const storeTitles = {
         blacksmith: 'Charcoal & Iron Ingot Store',
         armorer_fletcher: 'Steel Plate, Yew Staves & Arrow Store',
+        gunsmith_foundry: 'Stone Powder Magazine & Brass Stock',
+        printing_house: 'Rag-Paper, Ink & Lead Type Store',
         bakery: 'Flour Sack & Grain Store',
         tanner: 'Raw Hides & Lime Store',
         fuller_dyer: 'Dye Pigments & Alum Store',

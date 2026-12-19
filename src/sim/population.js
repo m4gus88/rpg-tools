@@ -26,6 +26,11 @@
     basilica: { lead: 'Senior Jurist', staff: 'Court Clerk' },
     macellum: { lead: 'Market Overseer', staff: 'Stall Factor' },
     school_rhetoric: { lead: 'Master Rhetorician', staff: 'Tutor' },
+    printing_house: { lead: 'Master Printer & Publisher', staff: 'Typesetter & Pressman' },
+    university: { lead: 'University Rector', staff: 'Professor & Fellow' },
+    customs_bourse: { lead: 'Bourse Director', staff: 'Exchange Broker & Clerk' },
+    coffeehouse: { lead: 'Coffeehouse Proprietor', staff: 'Coffee Roaster & Server' },
+    gunsmith_foundry: { lead: 'Master Gunsmith & Founder', staff: 'Armory Apprentice' },
     physician: { lead: 'Master Physician', staff: 'Apothecary Assistant' },
     major_temple: { lead: 'High Priest', staff: 'Temple Acolyte' },
     monastery: { lead: 'Abbot / Prior', staff: 'Monk / Scribe' },
@@ -111,6 +116,7 @@
     tanner: 'heavy_labor',
     blacksmith: 'craft_metal_wood',
     armorer_fletcher: 'craft_metal_wood',
+    gunsmith_foundry: 'craft_metal_wood',
     carpenter_mason: 'craft_metal_wood',
     weaver_tailor: 'craft_textile',
     fuller_dyer: 'craft_general',
@@ -122,17 +128,21 @@
     potter_kiln: 'craft_general',
     glass_jeweler: 'craft_general',
     inn: 'hospitality',
+    coffeehouse: 'hospitality',
     thermopolium: 'hospitality',
     public_baths: 'hospitality',
     theatre: 'hospitality',
     caravanserai: 'trade',
     merchant_house: 'trade',
     moneychanger: 'trade',
+    customs_bourse: 'trade',
     macellum: 'trade',
     major_temple: 'religious',
     monastery: 'religious',
     neighborhood_shrine: 'religious',
     physician: 'medical',
+    printing_house: 'craft_general',
+    university: 'civic_leader',
     school_rhetoric: 'civic_leader'
   };
 
@@ -161,7 +171,12 @@
       byzantine: { civic: 'Imperial Eparch', watch: 'Captain of the Vigla', military: 'Thematic Strategos', religious: 'Metropolitan Bishop' },
       islamic_caliphate: { civic: 'Wali / Qadi (Governor-Judge)', watch: 'Sahib al-Shurta (Watch Chief)', military: 'Qasbah Garrison Emir', religious: 'Chief Imam & Mufti' },
       norse_north: { civic: 'Jarl / Lawspeaker', watch: 'Master of the Quay-Watch', military: 'Hird Captain (Hersir)', religious: 'Bishop / Gothi' },
-      eastern_frontier: { civic: 'Posadnik (Elected Mayor)', watch: 'Tysyatsky (Watch Commander)', military: 'Voivode of the Detinets', religious: 'Archbishop / Hegumen' }
+      eastern_frontier: { civic: 'Posadnik (Elected Mayor)', watch: 'Tysyatsky (Watch Commander)', military: 'Voivode of the Detinets', religious: 'Archbishop / Hegumen' },
+      renaissance_europe: { civic: 'Lord Mayor / Podestà', watch: 'Chief Constable of the Watch', military: 'Fortress Commandant & Colonel', religious: 'Archbishop / Cathedral Dean' },
+      ottoman_imperial: { civic: 'Pasha / Chief Kadi', watch: 'Subasi (Watch Commander)', military: 'Janissary Agha', religious: 'Provincial Mufti & Shaykh' },
+      maritime_republic: { civic: 'Burgomaster (Regent)', watch: 'Schutterij Captain', military: 'Admiralty Commodore', religious: 'Senior Predikant' },
+      colonial_frontier: { civic: 'Royal Governor / Alcalde', watch: 'Provost Marshal & Alguacil', military: 'Presidio Colonel', religious: 'Colonial Dean / Rector' },
+      edo_east: { civic: 'Machi-Bugyo (City Magistrate)', watch: 'Yoriki Chief Constable', military: 'Castle Castellan (Karo)', religious: 'Head Abbot / Chief Kannushi' }
     };
     return map[cultureId] || map.roman;
   }
@@ -176,8 +191,8 @@
     if (cultureId === 'norse_north') {
       return sex === 'F' ? `${given} ${surname}dottir` : `${given} ${surname}son`;
     }
-    if (cultureId === 'islamic_caliphate') {
-      return `${given} ${surname}`;
+    if (cultureId === 'edo_east') {
+      return `${surname} ${given}`;
     }
     return `${given} ${surname}`;
   }

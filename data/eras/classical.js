@@ -14,6 +14,19 @@
     description:
       'Planned Greco-Roman civitas and polis settlements featuring orthogonal street cores, forums, temples, public baths, aqueducts, collegia workshops, and ashlar fortifications.',
 
+    populationBounds: {
+      min: 50,
+      max: 100000,
+      defaultPop: 3500,
+      presets: [
+        { value: 300, label: '300' },
+        { value: 1500, label: '1.5k' },
+        { value: 5000, label: '5k' },
+        { value: 18000, label: '18k' },
+        { value: 50000, label: '50k' }
+      ]
+    },
+
     settlementTiers: [
       { maxPop: 400, id: 'vicus', label: 'Vicus (Hamlet)', densityPerHa: 85 },
       { maxPop: 1500, id: 'oppidum', label: 'Oppidum (Market Town)', densityPerHa: 120 },

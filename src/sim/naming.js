@@ -38,8 +38,15 @@
     if (cultureId === 'egyptian') {
       return `${p}-${s}`;
     }
-    if (cultureId === 'islamic_caliphate') {
+    if (cultureId === 'islamic_caliphate' || cultureId === 'colonial_frontier') {
       return `${p} ${s}`;
+    }
+    if (cultureId === 'renaissance_europe') {
+      if (p === 'San' || p === 'Santa' || p === 'Porto' || p === 'Villa') return `${p} ${s.charAt(0).toUpperCase() + s.slice(1)}`;
+      return `${p}${s.toLowerCase()}`;
+    }
+    if (cultureId === 'maritime_republic' || cultureId === 'ottoman_imperial' || cultureId === 'edo_east') {
+      return `${p}${s.toLowerCase()}`;
     }
     if (cultureId === 'feudal_west' || cultureId === 'norse_north' || cultureId === 'eastern_frontier') {
       if (cultureId === 'feudal_west' && tSet.has('river') && rng.chance(0.35)) return `${p}ford`;
@@ -201,12 +208,19 @@
         if (manifest.meta.cultureId === 'islamic_caliphate') return `Dar ${surname}`;
         if (manifest.meta.cultureId === 'norse_north') return `${surname}'s Longhouse`;
         if (manifest.meta.cultureId === 'eastern_frontier') return `Boyar Manor of ${surname}`;
+        if (manifest.meta.cultureId === 'renaissance_europe') return `Palazzo ${surname}`;
+        if (manifest.meta.cultureId === 'ottoman_imperial') return `${surname} Konak`;
+        if (manifest.meta.cultureId === 'maritime_republic') return `Huis ${surname}`;
+        if (manifest.meta.cultureId === 'colonial_frontier') return `${surname} Manor House`;
+        if (manifest.meta.cultureId === 'edo_east') return `${surname} Yashiki`;
         return `Hall of Clan ${surname}`;
       }
       if (id === 'insula') {
         if (manifest.meta.cultureId === 'roman') return `Insula ${surname}`;
         if (manifest.meta.cultureId === 'feudal_west') return `${surname} Timber Tenement`;
         if (manifest.meta.cultureId === 'islamic_caliphate') return `${surname} Courtyard Quarters`;
+        if (manifest.meta.cultureId === 'maritime_republic') return `${surname} Canal Rowhouses`;
+        if (manifest.meta.cultureId === 'edo_east') return `${surname} Nagaya Row`;
         return `${surname} Tenement Block`;
       }
       return `${surname} Household`;
@@ -221,26 +235,54 @@
       const deity = rng.pick(pool);
       const cid = manifest.meta.cultureId;
       if (id === 'monastery') {
-        if (cid === 'islamic_caliphate') return `Sufi Ribat of ${deity}`;
+        if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Sufi Tekke of ${deity}`;
         if (cid === 'byzantine' || cid === 'eastern_frontier') return `Monastery of ${deity}`;
         if (cid === 'norse_north') return `Cloister of ${deity}`;
+        if (cid === 'edo_east') return `Zen Cloister of ${deity}`;
         return `Abbey of ${deity}`;
       }
       if (id === 'major_temple') {
         if (cid === 'persian') return `Fire Temple of ${deity}`;
         if (cid === 'celtic') return `Sacred Grove of ${deity}`;
-        if (cid === 'feudal_west') return `Cathedral of ${deity}`;
+        if (cid === 'feudal_west' || cid === 'renaissance_europe' || cid === 'colonial_frontier') return `Cathedral of ${deity}`;
+        if (cid === 'maritime_republic') return `${deity} Cathedral`;
         if (cid === 'byzantine') return `Basilica of ${deity}`;
-        if (cid === 'islamic_caliphate') return `Great Mosque of ${deity}`;
+        if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Great Mosque of ${deity}`;
         if (cid === 'norse_north') return `Great Stave Church of ${deity}`;
         if (cid === 'eastern_frontier') return `Cathedral of ${deity}`;
+        if (cid === 'edo_east') return `Grand Temple of ${deity}`;
         return `Temple of ${deity}`;
       }
-      if (cid === 'feudal_west' || cid === 'byzantine' || cid === 'eastern_frontier' || cid === 'norse_north') {
+      if (cid === 'feudal_west' || cid === 'byzantine' || cid === 'eastern_frontier' || cid === 'norse_north' || cid === 'renaissance_europe' || cid === 'maritime_republic' || cid === 'colonial_frontier') {
         return `Chapel of ${deity}`;
       }
-      if (cid === 'islamic_caliphate') return `Mosque of ${deity}`;
+      if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Mosque of ${deity}`;
+      if (cid === 'edo_east') return `Shrine of ${deity}`;
       return `Shrine of ${deity}`;
+    }
+
+    // Early Modern signature civic/trade/hospitality institutions
+    if (id === 'printing_house') {
+      return manifest.meta.cultureId === 'edo_east'
+        ? `${surname} Woodblock Print House`
+        : `${surname} Press & Bookshop`;
+    }
+    if (id === 'coffeehouse') {
+      const adj = rng.pick(pack.innAdjectives);
+      const noun = rng.pick(pack.innNouns);
+      if (manifest.meta.cultureId === 'edo_east') return `${adj} ${noun} Tea House`;
+      if (manifest.meta.cultureId === 'ottoman_imperial') return `${surname}'s Kahvehane`;
+      return `Café ${surname} (${adj} ${noun})`;
+    }
+    if (id === 'university') {
+      const deity = rng.pick(pack.deities.civic);
+      return `Collegium & University of ${deity}`;
+    }
+    if (id === 'customs_bourse') {
+      return building.typeName;
+    }
+    if (id === 'gunsmith_foundry') {
+      return `${surname} Foundry & Gunworks`;
     }
 
     // Inns, Cookshops, Caravanserais
@@ -597,6 +639,51 @@
         timber: 'Great Log-Pile Bridge',
         structure: pop >= 2500 ? 'Stone-Abutment & Heavy Timber Truss Bridge' : 'Log-Crib & Plank Timber Bridge',
         toll: pop >= 1800 ? 'Prince\'s bridge-toll & gatehouse watch' : 'Posad river crossing'
+      },
+      renaissance_europe: {
+        prefix: 'Ponte',
+        old: 'Ponte Vecchio',
+        harbor: 'Admiralty Arch Bridge',
+        market: 'Exchange Stone Bridge',
+        timber: 'Timber Truss Bridge',
+        structure: pop >= 3000 ? 'Elliptical Cut-Stone Arch Bridge with Shop Pavilions & Lamps' : 'Brick-and-Stone Multi-Arch Coaching Bridge',
+        toll: pop >= 2500 ? 'Municipal excise booth & lantern watch' : 'Open civic carriageway bridge'
+      },
+      ottoman_imperial: {
+        prefix: 'Kopru',
+        old: 'Eski Stone Bridge',
+        harbor: 'Arsenal Quay Bridge',
+        market: 'Bazaar Arch Bridge',
+        timber: 'Galley Pontoon Bridge',
+        structure: pop >= 3000 ? 'High Pointed-Arch Cut-Stone Ottoman Bridge' : 'Stone Pier & Timber Deck Bridge',
+        toll: pop >= 2500 ? 'Imperial customs & Subasi watch booth' : 'Open imperial crossing'
+      },
+      maritime_republic: {
+        prefix: 'Brug',
+        old: 'Oude Sluis Bridge',
+        harbor: 'Admiralty Drawbridge',
+        market: 'Beurs Canal Bridge',
+        timber: 'Counterweighted Timber Drawbridge',
+        structure: pop >= 2500 ? 'Brick-Arch Bridge with Central Timber Bascule Drawbridge' : 'Counterweighted White-Timber Dutch Drawbridge',
+        toll: pop >= 2000 ? 'Canal lock-keeper & harbor tollhouse' : 'Open canal bridge'
+      },
+      colonial_frontier: {
+        prefix: 'King\'s',
+        old: 'Old Post Bridge',
+        harbor: 'Customhouse Wharf Bridge',
+        market: 'Market Crossing Bridge',
+        timber: 'Great Timber Drawbridge',
+        structure: pop >= 3500 ? 'Masonry Pier & Heavy Timber Coach Bridge' : 'Timber-Pile & Plank Drawbridge',
+        toll: pop >= 2000 ? 'Governor\'s turnpike & coach tollhouse' : 'Open frontier river bridge'
+      },
+      edo_east: {
+        prefix: 'Bashi',
+        old: 'Nihonbashi Great Bridge',
+        harbor: 'Domain Quay Bridge',
+        market: 'Chonin Market Bridge',
+        timber: 'Arched Cypress Timber Bridge',
+        structure: 'Arched Keyaki & Cypress Timber Bridge with Bronze Giboshi Finials',
+        toll: pop >= 2500 ? 'Shogunal noticeboard plaza & watch post' : 'Open town bridge'
       }
     };
 

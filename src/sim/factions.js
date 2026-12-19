@@ -58,6 +58,26 @@
       eastern_frontier: [
         { name: 'Boyar Duma & Prince\'s Druzhina', agenda: 'Hold Kremlin walls, tribute fur quotas, and river-port tolls.', secret: 'Quietly negotiating with rival steppe envoys to secure border trade.' },
         { name: 'Veche Merchants\' Hundred', agenda: 'Defend popular assembly rights, wax-and-fur trade contracts, and river freedoms.', secret: 'Stockpiling grain and silver in monastery cellars ahead of a feared winter siege.' }
+      ],
+      renaissance_europe: [
+        { name: 'Court Royalists & Patrician Senate', agenda: 'Maintain ducal charters, star-fort taxes, and noble patronage over the city.', secret: 'Secretly censoring seditious coffeehouse pamphlets before they reach print.' },
+        { name: 'Bourse Financiers & Reformist Salon', agenda: 'Expand chartered trade monopolies, press freedom, and burgher council votes.', secret: 'Financing clandestine broadsheet presses operating behind a respectable bookshop.' }
+      ],
+      ottoman_imperial: [
+        { name: 'Pasha\'s Divan & Janissary Aghas', agenda: 'Enforce imperial tax farms, garrison stipends, and bazaar price edicts.', secret: 'Quietly skimming customs dues from foreign merchant galleons at the quay.' },
+        { name: 'Grand Bazaar Esnaf & Dragomans', agenda: 'Protect guild autonomy, silk-trade privileges, and Levantine diplomatic concessions.', secret: 'Passing coded commercial intelligence to rival Mediterranean maritime powers.' }
+      ],
+      maritime_republic: [
+        { name: 'Regent Oligarchs & Company Directors', agenda: 'Guard overseas spice monopolies, admiralty convoys, and sound municipal credit.', secret: 'Quietly manipulating marine-insurance rates at the Bourse before convoy arrivals.' },
+        { name: 'Orangist Militia & Independent Skippers', agenda: 'Break East-India company cartels and open colonial ports to free merchant captains.', secret: 'Funding privateer charters sailing under letters of marque.' }
+      ],
+      colonial_frontier: [
+        { name: 'Crown Governor\'s Council & Presidio', agenda: 'Enforce Navigation Acts, royal customs duties, and coastal anti-smuggling patrols.', secret: 'Turning a blind eye to a well-connected planter\'s untaxed sugar sloops.' },
+        { name: 'Free Merchants & Wharf Assembly', agenda: 'Resist crown excise stamps, expand inter-colonial trade, and elect local magistrates.', secret: 'Running a nighttime contraband cove and clandestine broadsheet press.' }
+      ],
+      edo_east: [
+        { name: 'Castle Karo & Senior Samurai Faction', agenda: 'Preserve domain stipends, strict sumptuary decrees, and castle gate inspections.', secret: 'Deeply indebted to chonin rice brokers while publicly condemning merchant luxury.' },
+        { name: 'Chonin Rice-Exchange Syndicate', agenda: 'Stabilize domain rice futures, shipping guilds, and theatre/print patronage.', secret: 'Cornering seasonal timber and rice reserves ahead of the autumn storms.' }
       ]
     };
     return map[cultureId] || map.roman;
@@ -74,7 +94,12 @@
       byzantine: 'Systema of',
       islamic_caliphate: 'Suq Guild of',
       norse_north: 'Fellowship of',
-      eastern_frontier: 'Artel of'
+      eastern_frontier: 'Artel of',
+      renaissance_europe: 'Chartered Company of',
+      ottoman_imperial: 'Esnaf Guild of',
+      maritime_republic: 'Gilde of',
+      colonial_frontier: 'Company of',
+      edo_east: 'Kabunakama Guild of'
     };
     return map[cultureId] || 'Guild of';
   }
@@ -90,7 +115,12 @@
       byzantine: ['Hesychast Hermit Circle', 'Bogomil Whisperers', 'Keepers of the Hidden Icon'],
       islamic_caliphate: ['Whirling Dervish Tariqa', 'Brethren of Purity Circle', 'Night-Watchers of the Ribat'],
       norse_north: ['Keepers of the Old Blot', 'Seidr-Weavers Circle', 'Odin\'s Raven-Kin'],
-      eastern_frontier: ['Forest Old-Faith Keepers', 'Strigolniki Dissidents', 'Silent Monks of the Catacomb']
+      eastern_frontier: ['Forest Old-Faith Keepers', 'Strigolniki Dissidents', 'Silent Monks of the Catacomb'],
+      renaissance_europe: ['Rosicrucian Philosophical Lodge', 'Hermetic Alchemists\' Circle', 'Clandestine Libertine Salon'],
+      ottoman_imperial: ['Bektashi Dervish Tekke', 'Mevlevi Whirling Circle', 'Hurufi Letter-Mystics'],
+      maritime_republic: ['Collegiant Free-Thinkers', 'Spinozist Reading Circle', 'Clandestine Anabaptist Cell'],
+      colonial_frontier: ['Sons of the Compass Lodge', 'Midnight Revivalists', 'Covenant of the Lantern'],
+      edo_east: ['Hidden Christian (Kakure) Cell', 'Yamabushi Mountain Brotherhood', 'Floating-World Poets\' Circle']
     };
     return map[cultureId] || map.roman;
   }
@@ -107,7 +137,12 @@
         byzantine: ['The Chain-Tower Smugglers', 'Harbor-Ditch Crew', 'Golden-Horn Cutpurses'],
         islamic_caliphate: ['The Arsenal Wharf-Rats', 'Night-Dhow Smugglers', 'Alleyway Ayyarun'],
         norse_north: ['The Fog-Fjord Smugglers', 'Bryggja Bilge-Rats', 'Red-Oar Raiders'],
-        eastern_frontier: ['The River-Ushkuiniki', 'Fur-Barge Smugglers', 'Wharfside Knives']
+        eastern_frontier: ['The River-Ushkuiniki', 'Fur-Barge Smugglers', 'Wharfside Knives'],
+        renaissance_europe: ['The Canal Bravoes', 'Velvet-Mask Smugglers', 'Admiralty Wharf-Rats'],
+        ottoman_imperial: ['The Galata Night-Corsairs', 'Black-Coffee Smugglers', 'Arsenal Knives'],
+        maritime_republic: ['The Polder Contraband Ring', 'Canal-Lock Cutpurses', 'East-India Pilferers'],
+        colonial_frontier: ['The Rum-Cove Smugglers', 'Brethren of the Quay', 'Press-Gang Dodgers'],
+        edo_east: ['The River-Barge Bakuto', 'Sumida Smugglers', 'Night-Lantern Ronin']
       };
       return coastal[cultureId] || coastal.roman;
     }
@@ -121,7 +156,12 @@
       byzantine: ['The Cistern-Vault Thieves', 'Mese Pickpockets', 'Old-Wall Smugglers'],
       islamic_caliphate: ['The Back-Suq Ayyarun', 'Caravan-Gate Runners', 'Saffron-Alley Thieves'],
       norse_north: ['The Timber-Yard Thieves', 'Night-Mead Crew', 'Ditch-Walkers'],
-      eastern_frontier: ['The Posad Cutpurses', 'Zarechye Night-Crew', 'Cellar-Runners']
+      eastern_frontier: ['The Posad Cutpurses', 'Zarechye Night-Crew', 'Cellar-Runners'],
+      renaissance_europe: ['The Glacis Highwaymen', 'Black-Ink Counterfeiters', 'Court-of-Miracles Crew'],
+      ottoman_imperial: ['The Back-Han Cutpurses', 'Bazaar-Roof Thieves', 'Night-Subasi Runners'],
+      maritime_republic: ['The Alley Coin-Clippers', 'Weigh-House Burglars', 'Back-Canal Pickpockets'],
+      colonial_frontier: ['The Turnpike Highwaymen', 'Excise-Evaders\' Crew', 'Dock-Alley Cutpurses'],
+      edo_east: ['The Yokocho Gamblers (Bakuto)', 'Back-Alley Tekiya', 'Midnight Kabukimono']
     };
     return inland[cultureId] || inland.roman;
   }
@@ -288,10 +328,16 @@
         secret: 'Quietly enforcing an unofficial dockworker boycott against rival foreign vessels.'
       },
       {
-        title: `${guildPrefix} Smiths, Armorers & Builders`,
-        typeIds: ['blacksmith', 'armorer_fletcher', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
-        agenda: 'Guarantee steady iron, timber, and cut stone contracts for walls and public works.',
-        secret: 'Hoarding high-grade iron ingots to drive up tool and weapon prices before winter.'
+        title: `${guildPrefix} Smiths, Armorers, Gunsmiths & Builders`,
+        typeIds: ['blacksmith', 'armorer_fletcher', 'gunsmith_foundry', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
+        agenda: 'Guarantee steady iron, bronze, timber, and cut stone contracts for walls, artillery, and public works.',
+        secret: 'Hoarding high-grade iron ingots and saltpeter to drive up arms prices before campaign season.'
+      },
+      {
+        title: `${guildPrefix} Printers, Booksellers & Scholars`,
+        typeIds: ['printing_house', 'university', 'school_rhetoric', 'coffeehouse'],
+        agenda: 'Protect printing patents, paper supplies, and lively public broadsheet debate.',
+        secret: 'Running an unlicensed midnight press printing biting political satires under a false imprint.'
       },
       {
         title: `${guildPrefix} Weavers, Fullers & Potters`,

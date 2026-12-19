@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0 through Phase 5 (5A, 5B, 5C) + **Phase 6A (Medieval Era & Classical → Medieval Continuity)** Complete! Ready for **Phase 6B — Early Modern / Renaissance Era**
+- **Active Phase:** Phase 0 through Phase 5 + **Phase 6A (Medieval)** + **Phase 6B (Early Modern / Renaissance)** Complete! Ready for **Phase 6C — Industrial / 19th Century Era**
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 36 automated tests (including toggleable Floorplan Parcel & Yard generation/hit-testing/SVG export, Phase 6A Medieval era + 5 cultures, `Classical → Medieval` deterministic continuity engine with pixel-identical immutable terrain, preserved historic wall rings, road spines, non-overlapping Classical ruins, repurposed landmarks, enduring family surnames, SVG/Markdown continuity exports, and Monastery/Armorer floorplans; plus all Phase 0–5C checks); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 38 automated tests (including Phase 6B Early Modern era + 5 cultures, era-scaled population bounds/presets up to 500k, trace italienne star-fort bastions, 3-era `Classical → Medieval → Early Modern` continuity with accumulated wall rings & 4-stage building histories, printing/coffeehouse/gunsmith floorplans, toggleable Floorplan Parcel & Yard, Phase 6A Medieval & Classical continuity, and all Phase 0–5C checks); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -47,6 +47,11 @@
   - `data/eras/medieval.js`, `data/cultures/medieval.js`, `data/naming/medieval.js` — Complete Medieval Era profile (`c. 1050 – 1450 CE`, 36 building types including `monastery` and `armorer_fletcher`), 5 culturally distinct traditions (**Western European Feudal Borough**, **Byzantine Kastron**, **Islamic Caliphate Medina**, **Norse / Northern Kaupang**, **Eastern Frontier Kremlin/Posad**), localized titles/guild prefixes/gangs/bridges/districts/religion profiles/gender roles, and full naming corpora.
   - `src/sim/continuity.js` — Headless deterministic multi-era transition engine (`generateCitySnapshot`, `evolveSettlementToEra`, `generateEraTimeline`, `advanceTimelineToNextEra`) carrying forward immutable terrain pixel-for-pixel, former Classical wall rings (`layout.historicWallRings`), inherited arterial road spines (`layout.historicRoadSpines`), Classical monument ruins (`layout.historicRuins` with zero building overlap), surviving & repurposed sites (`major_temple`, `curia`/`basilica`, `barracks`, `public_baths`, `granary`/`docks`/`lighthouse`, noble `domus`, `citadel`, `forum`, and primary `bridge` piers), evolved settlement names, enduring Classical family surnames, a city-wide **Historical Continuity Chronicle**, and individual 3-era **`history[]` chronicles** on every surviving/repurposed building, landmark, ruin, bridge, and inherited road (displayed in both the Inspector and the Tactical Floorplan sidebar).
   - Upgraded `index.html` (bumped to `?v=0.6a`), `styles/main.css`, `src/ui/viewport.js`, `src/ui/inspector.js`, `src/ui/export.js`, `src/ui/storage.js`, and `src/ui/app.js` with the **Founding Era (Continuity)** dropdown, floating **Era Timeline Switcher Bar** (`Classical ↔ Medieval` + one-click **Advance to Medieval →**), map rendering & click inspection for historic wall rings and Classical ruins, **Historical Continuity Chronicle** inspector card, and SVG/Markdown/JSON continuity persistence.
+- **Phase 6B — Early Modern / Renaissance Era & 3-Era Continuity:**
+  - `data/eras/early_modern.js`, `data/cultures/early_modern.js`, `data/naming/early_modern.js` — Complete Early Modern / Renaissance Era (`c. 1500 – 1780 CE`), 5 cultures (**Renaissance & Baroque Europe**, **Ottoman & Levantine Empire**, **Dutch & Atlantic Maritime Republic**, **Atlantic Colonial Port & Presidio**, **Edo / East Asian Castle Town**), and signature buildings (`printing_house`, `coffeehouse`, `gunsmith_foundry`, `university`, `customs_bourse`).
+  - **Era-Scaled Population Bounds & Presets:** Added `populationBounds` to every era profile (`Classical`: 50–100k, `Medieval`: 50–120k, `Early Modern`: 150–500k) so the UI input min/max, logarithmic slider, and quick-pick preset chips dynamically adjust whenever switching eras.
+  - **Trace Italienne Star-Forts:** Added angular projecting star-bastion geometry (`bastion_fort`, `star_fort`, `double_star_fort`) in `src/sim/layout.js` plus Early Modern floorplans (`coffeehouse`, `printing_house`, `gunsmith_foundry`, `university`, `customs_bourse`) in `src/sim/interior.js`.
+  - **3-Era Continuity (`Classical → Medieval → Early Modern`):** Extended `src/sim/continuity.js` and the viewport **Era Timeline Bar** to accumulate multiple historic wall rings, carry forward ruins, merge 4-stage multi-era building histories, convert Medieval Monasteries → Universities and Keeps → Star Citadels, and step forward with one-click **Advance to Early Modern →** (bumped `index.html` assets to `?v=0.6b`).
 
 ---
 
@@ -67,7 +72,8 @@
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html` and explore **Phase 6A**:
-   - Switch **Era** to **Medieval Era**, try the 5 Medieval cultures (**Feudal**, **Byzantine**, **Islamic Caliphate**, **Norse**, **Eastern Frontier**), and open a **Monastery/Abbey** or **Armorer & Fletcher** tactical floorplan.
-   - Generate a **Classical** city and click **Advance to Medieval →** on the bottom timeline bar (or pick **Era: Medieval** + **Founding Era: Classical Antiquity**) to toggle live between **Classical ↔ Medieval** on the exact same terrain, inspecting the former Classical wall ring, Classical ruins, repurposed Cathedral/Mosque/Keep foundations, and Historical Continuity Chronicle.
-2. Begin **Phase 6B — Early Modern / Renaissance Era** (`data/eras/early_modern.js`, `data/cultures/early_modern.js`, `data/naming/early_modern.js`, bastion star-forts / *trace italienne*, printing houses, coffeehouses, guild bourses, universities, and `Medieval → Early Modern` continuity chaining cleanly from Classical → Medieval → Early Modern).
+1. Have the user refresh `index.html` and explore **Phase 6B**:
+   - Switch **Era** to **Early Modern / Renaissance** — notice the population slider, max bound (500k), and preset chips (`600 / 3.5k / 15k / 60k / 250k`) scale automatically to the era!
+   - Try all 5 Early Modern cultures, inspect the **star-fort (*trace italienne*) bastions** on the map, and open floorplans for a **Coffeehouse**, **Printing Press**, or **Gunsmith & Cannon Foundry**.
+   - Pick **Founding Era: Classical Antiquity (3-Era Continuity)** (or click **Advance to Medieval →** then **Advance to Early Modern →**) to scrub across all 3 eras on the exact same terrain and trace 4-stage building histories & accumulated wall rings!
+2. Begin **Phase 6C — Industrial / 19th Century Era** (`data/eras/industrial.js`, `data/cultures/industrial.js`, `data/naming/industrial.js`, rail corridors & stations, factories, tenement blocks, police precincts, demolished medieval/star-fort ring boulevards, population bounds up to 2M, and `Early Modern → Industrial` continuity).

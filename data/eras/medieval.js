@@ -14,6 +14,19 @@
     description:
       'Walled charter towns, cathedral cities, castle keeps, winding guild streets, parish churches, watermills, craft guilds, and bustling market squares.',
 
+    populationBounds: {
+      min: 50,
+      max: 120000,
+      defaultPop: 3000,
+      presets: [
+        { value: 250, label: '250' },
+        { value: 1200, label: '1.2k' },
+        { value: 4000, label: '4k' },
+        { value: 15000, label: '15k' },
+        { value: 45000, label: '45k' }
+      ]
+    },
+
     settlementTiers: [
       { maxPop: 350, id: 'vicus', label: 'Hamlet / Thorp', densityPerHa: 75 },
       { maxPop: 1400, id: 'oppidum', label: 'Market Village / Burgh', densityPerHa: 115 },

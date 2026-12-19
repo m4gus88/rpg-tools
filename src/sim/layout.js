@@ -310,9 +310,14 @@
   /**
    * Build culturally shaped, terrain-aware fortification wall polygon.
    */
-  function buildFortificationPolygon(center, citadel, hasAcropolis, walledRadius, layoutStyle, terrain, rng) {
+  function buildFortificationPolygon(center, citadel, hasAcropolis, walledRadius, layoutStyle, terrain, rng, wallType) {
     const G = CityGen.core.geom;
     const wallShape = (layoutStyle && layoutStyle.wallShape) || 'contour_polygon';
+    const isStarFort =
+      wallType === 'bastion_fort' ||
+      wallType === 'star_fort' ||
+      wallType === 'double_star_fort' ||
+      (wallShape === 'star_bastion' && wallType !== 'none' && wallType !== 'palisade');
     const rawPts = [];
 
     // Primary orientation angle for rectilinear cities (aligns with river or coast if present)
@@ -323,7 +328,32 @@
       orientAngle = terrain.meta.seaAngle + Math.PI * 0.5;
     }
 
-    if (wallShape === 'rectilinear_chamfered' || wallShape === 'rectilinear_enclosure') {
+    if (isStarFort) {
+      // Trace Italienne Star-Fortress: projecting angular artillery bastions joined by recessed curtain walls
+      const bastions = walledRadius > 300 ? 9 : walledRadius > 160 ? 7 : 6;
+      const step = (Math.PI * 2) / bastions;
+      for (let i = 0; i < bastions; i++) {
+        const ang = i * step + orientAngle;
+        let baseR = walledRadius * rng.float(0.95, 1.04);
+        if (hasAcropolis && citadel) {
+          const toCitadel = G.sub(citadel, center);
+          const citAng = Math.atan2(toCitadel.y, toCitadel.x);
+          const diff = Math.abs(Math.atan2(Math.sin(ang - citAng), Math.cos(ang - citAng)));
+          if (diff < 0.72) {
+            const needed = G.len(toCitadel) + walledRadius * 0.22;
+            baseR = Math.max(baseR, G.lerp(baseR, needed, Math.cos((diff / 0.72) * Math.PI * 0.5)));
+          }
+        }
+        const shoulderOff = step * 0.22;
+        const leftAng = ang - shoulderOff;
+        const rightAng = ang + shoulderOff;
+        const curtainAng = ang + step * 0.5;
+        rawPts.push({ x: center.x + Math.cos(leftAng) * (baseR * 0.93), y: center.y + Math.sin(leftAng) * (baseR * 0.93) });
+        rawPts.push({ x: center.x + Math.cos(ang) * (baseR * 1.15), y: center.y + Math.sin(ang) * (baseR * 1.15) });
+        rawPts.push({ x: center.x + Math.cos(rightAng) * (baseR * 0.93), y: center.y + Math.sin(rightAng) * (baseR * 0.93) });
+        rawPts.push({ x: center.x + Math.cos(curtainAng) * (baseR * 0.90), y: center.y + Math.sin(curtainAng) * (baseR * 0.90) });
+      }
+    } else if (wallShape === 'rectilinear_chamfered' || wallShape === 'rectilinear_enclosure') {
       const rx = walledRadius * (wallShape === 'rectilinear_enclosure' ? 0.88 : 1.06);
       const ry = walledRadius * (wallShape === 'rectilinear_enclosure' ? 1.16 : 0.92);
       const ch = Math.min(rx, ry) * (wallShape === 'rectilinear_chamfered' ? 0.22 : 0.08);
@@ -467,6 +497,36 @@
         arterial: isLarge ? 'Layered Split-Log Plank Street (Mostovaya)' : 'Packed Gravel & Log-Curb Road',
         secondary: 'Plank-Laid & Packed Dirt Lane',
         lane: 'Narrow Timber-Fenced Back Lane'
+      },
+      renaissance_europe: {
+        highway: isSmall ? 'Macadam & Gravel Post Road' : 'Paved Royal Coaching Highway',
+        arterial: isLarge ? 'Cut-Granite Pavé Grand Boulevard with Sidewalks' : 'Dressed Cobblestone Corso',
+        secondary: 'Fitted Cobblestone Street with Stone Gutters',
+        lane: 'Narrow Cobble & Flagstone Alley'
+      },
+      ottoman_imperial: {
+        highway: isSmall ? 'Packed Stone & Caravan Track' : 'Paved Imperial Post Road',
+        arterial: isLarge ? 'Dressed Stone Divan Avenue' : 'Cobblestone Bazaar Street',
+        secondary: 'Stepped Cobble Mahalle Lane',
+        lane: 'Shaded Timber-Overhung Alley (Cikmaz)'
+      },
+      maritime_republic: {
+        highway: 'Brick-Paved Canal Towpath & Post Road',
+        arterial: 'Clinker-Brick Paved Quay & Canal Street',
+        secondary: 'Herringbone Clinker-Brick Street',
+        lane: 'Narrow Brick Passage & Hofje Walk'
+      },
+      colonial_frontier: {
+        highway: isSmall ? 'Rutted Wagon & Stagecoach Track' : 'Gravelled King\'s Highway',
+        arterial: isLarge ? 'Ballast-Stone & Cobble Parade Street' : 'Packed Gravel & Shell-Metalled Street',
+        secondary: 'Compacted Earth, Crushed Shell & Gravel',
+        lane: 'Narrow Planked Wharf Alley'
+      },
+      edo_east: {
+        highway: 'Gravelled Kaido Post Highway with Pine Alleys',
+        arterial: isLarge ? 'Flagstone & Compacted Gravel Main Dori' : 'Well-Kept Gravel Castle Street',
+        secondary: 'Packed Gravel Machi Street with Wooden Drains',
+        lane: 'Narrow Timber-Fenced Roji Alley'
       }
     };
 
@@ -545,6 +605,34 @@
         material: 'Sharpened oak/pine logs set atop an earthen bank behind a dry ditch (fossa)',
         heightMeters: 3.4,
         thicknessMeters: 1.5,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    if (wt === 'bastion_fort' || wt === 'star_fort' || wt === 'double_star_fort') {
+      const isDoubleStar = wt === 'double_star_fort';
+      if (cultureId === 'edo_east') {
+        return {
+          kind: isDoubleStar ? 'Concentric Stone-Base Castle Moats & Curtain Walls' : 'Battered Stone-Base Wall & White-Plaster Ramparts',
+          material: 'Curved dry-laid granite ishigaki stone bases topped with whitewashed earthen walls, loopholes, and broad water moats',
+          heightMeters: isDoubleStar ? 11.5 : 8.8,
+          thicknessMeters: 6.5,
+          hasDitch: true,
+          hasWalkway: true,
+          condition
+        };
+      }
+      return {
+        kind: isDoubleStar
+          ? 'Concentric Vauban Star-Fortress, Ravelins & Glacis'
+          : wt === 'star_fort'
+            ? 'Trace Italienne Star-Fortress & Artillery Citadel'
+            : 'Bastioned Earth-and-Brick Curtain Wall',
+        material: 'Low, massive earthen ramparts revetted in fired brick and ashlar stone with projecting pentagonal cannon bastions and flooded moat',
+        heightMeters: isDoubleStar ? 7.8 : 6.4,
+        thicknessMeters: isDoubleStar ? 14.0 : 10.5,
         hasDitch: true,
         hasWalkway: true,
         condition
@@ -637,6 +725,14 @@
         doors: 'Iron-shod oak portcullis, murder-holes, and heavy iron-bound oak leaves',
         customs: population >= 1200 ? 'Bailiff\'s tollgate (octroi) collecting market and cart dues' : 'Watchroom checking incoming merchants',
         hours: 'Open at prime bell; barred at curfew bell until dawn'
+      };
+    }
+    if (fort.wallType === 'bastion_fort' || fort.wallType === 'star_fort' || fort.wallType === 'double_star_fort') {
+      return {
+        structure: cultureId === 'edo_east' ? 'Masugata Bent-Box Stone Castle Gatehouse' : 'Vaulted Brick-and-Stone Ravelin Gatehouse & Drawbridge',
+        doors: 'Heavy iron-bolted oak gates flanked by cannon embrasures, guardrooms, and drawbridge chains',
+        customs: 'Excise & passport checkpoint inspecting coaches, cargo manifests, and papers',
+        hours: 'Open dawn to sunset drum; late carriages admitted only by governor\'s pass'
       };
     }
     if (cultureId === 'islamic_caliphate') {
@@ -749,6 +845,51 @@
         artisan: 'Blacksmiths & Furriers Sloboda',
         residential: index === 0 ? 'Inner Posad' : 'Plank-Road Quarter',
         extramural: index === 0 ? 'Outer Zarechye Suburb' : 'Monastery Woods'
+      },
+      renaissance_europe: {
+        forum: 'Grand Piazza & Bourse',
+        acropolis: 'Star Citadel',
+        harbor: 'Admiralty Quays & Dogana',
+        patrician: 'Noble Palazzi Quarter',
+        artisan: 'Printers & Guilds Ward',
+        residential: index === 0 ? 'Old Town Mansards' : 'South Parish',
+        extramural: index === 0 ? 'Outer Glacis Suburb' : 'Coaching Yards'
+      },
+      ottoman_imperial: {
+        forum: 'Grand Bazaar & Külliye',
+        acropolis: 'Hisar Citadel',
+        harbor: 'Imperial Arsenal & Quays',
+        patrician: 'Pasha Konaks Quarter',
+        artisan: 'Esnaf Bazaar & Tophane',
+        residential: index === 0 ? 'Inner Mahalle' : 'Cypress Mahalle',
+        extramural: index === 0 ? 'Caravanserai Suburb' : 'Orchard Grounds'
+      },
+      maritime_republic: {
+        forum: 'Bourse & Weigh Square',
+        acropolis: 'Admiralty Bastion',
+        harbor: 'East-India Docks & Quays',
+        patrician: 'Heerengracht Canals',
+        artisan: 'Printers & Shipwrights Ward',
+        residential: index === 0 ? 'Jordaan Rowhouses' : 'Brick Tenements',
+        extramural: index === 0 ? 'Polder Windmills' : 'Outer Timber Yards'
+      },
+      colonial_frontier: {
+        forum: 'Plaza Mayor & Customhouse',
+        acropolis: 'Presidio Star-Fort',
+        harbor: 'King\'s Wharf & Sugar Docks',
+        patrician: 'Governor\'s & Planters\' Row',
+        artisan: 'Shipwrights & Coopers Quarter',
+        residential: index === 0 ? 'Lower Port Town' : 'Sailortown',
+        extramural: index === 0 ? 'Frontier Commons' : 'Plantation Road'
+      },
+      edo_east: {
+        forum: 'Nihonbashi & Rice Market',
+        acropolis: 'Tenshu Castle Inner Ward',
+        harbor: 'Domain Wharves & Warehouses',
+        patrician: 'Samurai Yashiki Quarter',
+        artisan: 'Printers & Smiths Machi',
+        residential: index === 0 ? 'Chonin Merchant Ward' : 'Nagaya Rowhouses',
+        extramural: index === 0 ? 'Post-Road Suburb' : 'Temple Hills'
       }
     };
 
@@ -808,13 +949,14 @@
       walledRadius,
       layoutStyle,
       terrain,
-      rng
+      rng,
+      fort.wallType
     );
     const wallPolygon = wallBuild.polygon;
     const orientAngle = wallBuild.orientAngle;
 
     let outerWallPolygon = null;
-    if (fort.wallType === 'double_wall_citadel') {
+    if (fort.wallType === 'double_wall_citadel' || fort.wallType === 'double_star_fort') {
       outerWallPolygon = wallPolygon.map((p) => {
         const dir = G.normalize(G.sub(p, civic));
         const candidate = G.add(p, G.scale(dir, Math.max(18, walledRadius * 0.085)));

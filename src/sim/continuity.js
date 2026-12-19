@@ -31,17 +31,48 @@
     eastern_frontier: 'greek'
   };
 
+  const MEDIEVAL_TO_EARLY_MODERN_CULTURE = {
+    feudal_west: 'renaissance_europe',
+    byzantine: 'ottoman_imperial',
+    islamic_caliphate: 'ottoman_imperial',
+    norse_north: 'maritime_republic',
+    eastern_frontier: 'renaissance_europe'
+  };
+
+  const EARLY_MODERN_TO_MEDIEVAL_CULTURE = {
+    renaissance_europe: 'feudal_west',
+    ottoman_imperial: 'byzantine',
+    maritime_republic: 'feudal_west',
+    colonial_frontier: 'feudal_west',
+    edo_east: 'eastern_frontier'
+  };
+
+  const NEXT_ERA_MAP = {
+    classical: 'medieval',
+    medieval: 'early_modern'
+  };
+
+  function getNextEraId(eraId) {
+    return NEXT_ERA_MAP[eraId] || null;
+  }
+
   function getDefaultSuccessorCulture(fromEraId, fromCultureId, toEraId) {
     if (fromEraId === 'classical' && toEraId === 'medieval') {
       return CLASSICAL_TO_MEDIEVAL_CULTURE[fromCultureId] || 'feudal_west';
     }
+    if (fromEraId === 'medieval' && toEraId === 'early_modern') {
+      return MEDIEVAL_TO_EARLY_MODERN_CULTURE[fromCultureId] || 'renaissance_europe';
+    }
     const list = CityGen.listCulturesForEra(toEraId);
-    return (list[0] && list[0].id) || 'feudal_west';
+    return (list[0] && list[0].id) || 'renaissance_europe';
   }
 
   function getDefaultPredecessorCulture(toEraId, toCultureId, fromEraId) {
     if (fromEraId === 'classical' && toEraId === 'medieval') {
       return MEDIEVAL_TO_CLASSICAL_CULTURE[toCultureId] || 'roman';
+    }
+    if (fromEraId === 'medieval' && toEraId === 'early_modern') {
+      return EARLY_MODERN_TO_MEDIEVAL_CULTURE[toCultureId] || 'feudal_west';
     }
     const list = CityGen.listCulturesForEra(fromEraId);
     return (list[0] && list[0].id) || 'roman';
@@ -87,6 +118,20 @@
       const stripped = root.replace(/(um|ium|ia|us|is)$/i, '');
       const base = stripped.length >= 4 ? stripped : root;
       return rng.pick([`${base}grad`, `Stary ${root}`, `${base}sk`]);
+    }
+    // Early Modern cities usually preserve established Medieval names (~65% unchanged)
+    if (rng.chance(0.45)) return clean;
+    if (targetCultureId === 'renaissance_europe') {
+      return rng.pick([clean, `San ${root}`, `Castel ${root}`, `${root} Nuova`]);
+    }
+    if (targetCultureId === 'ottoman_imperial') {
+      return rng.pick([clean, `Yeni ${root}`, `${root}hisar`, `${root}kale`]);
+    }
+    if (targetCultureId === 'maritime_republic') {
+      return rng.pick([clean, `Nieuw ${root}`, `${root}dam`, `${root}haven`]);
+    }
+    if (targetCultureId === 'colonial_frontier') {
+      return rng.pick([clean, `Port ${root}`, `New ${root}`, `Fort ${root}`]);
     }
     return clean;
   }
@@ -268,27 +313,30 @@
       .createRNG(baseMeta.seed)
       .fork(`continuity:${baseMeta.eraId}:${baseMeta.cultureId}->${targetEraId}:${targetCultureId}`);
 
+    const defaultGrowthMult = targetEraId === 'early_modern' ? rng.float(1.35, 1.95) : rng.float(1.15, 1.55);
     const targetPop =
       config.targetPopulation !== undefined && config.targetPopulation !== null
         ? config.targetPopulation
-        : Math.max(250, Math.round(baseScene.manifest.summary.population * rng.float(1.15, 1.55)));
+        : Math.max(250, Math.round(baseScene.manifest.summary.population * defaultGrowthMult));
 
     const targetRole = config.targetRole || baseMeta.requestedRole || 'auto';
     const targetHeritage = config.targetHeritage || baseMeta.heritageId || 'auto';
 
-    // 1. Extract Former Classical Wall Ring
-    const historicWallRings = [];
+    // 1. Carry forward any prior historic wall rings AND append the base era's curtain wall ring
+    const historicWallRings = Array.isArray(baseScene.layout.historicWallRings)
+      ? baseScene.layout.historicWallRings.map((r) => Object.assign({}, r, { polygon: r.polygon.map((p) => ({ x: p.x, y: p.y })) }))
+      : [];
     const baseFort = baseScene.layout.fortifications;
     if (baseFort && baseFort.wallType !== 'none' && Array.isArray(baseFort.wallPolygon) && baseFort.wallPolygon.length >= 3) {
       historicWallRings.push({
         id: `hwall-${baseMeta.eraId}`,
         eraId: baseMeta.eraId,
-        eraName: baseMeta.eraName || 'Classical Antiquity',
-        label: `Former ${baseMeta.cultureShortName || 'Classical'} Wall Ring`,
+        eraName: baseMeta.eraName || 'Earlier Era',
+        label: `Former ${baseMeta.eraName ? baseMeta.eraName.split(' ')[0] : baseMeta.cultureShortName} Wall Ring`,
         wallType: baseFort.wallType,
         walledRadius: baseScene.layout.meta.walledRadius,
         polygon: baseFort.wallPolygon.map((p) => ({ x: p.x, y: p.y })),
-        fate: '' // filled after evolved layout computes its own walledRadius
+        fate: ''
       });
     }
 
@@ -318,15 +366,39 @@
       });
     }
 
-    // 3. Extract Classical Monument Ruins & Repurposed Foundation Candidates
-    const historicRuins = [];
-    const repurposeCandidates = [];
-    const baseBuildings = (baseScene.buildingData && baseScene.buildingData.buildings) || [];
-
+    // 3. Carry forward existing historic ruins & extract newly ruined/repurposed sites
     const baseEraLabel = baseMeta.eraName || 'Classical Antiquity';
     const targetEraObjPreview = CityGen.getEra(targetEraId);
     const targetEraLabel = (targetEraObjPreview && targetEraObjPreview.name) || 'Medieval Era';
     const baseCityLabel = (baseScene.buildingData && baseScene.buildingData.settlementName) || baseMeta.seed;
+    const isMedToEarlyMod = baseMeta.eraId === 'medieval' && targetEraId === 'early_modern';
+
+    const historicRuins = Array.isArray(baseScene.layout.historicRuins)
+      ? baseScene.layout.historicRuins.map((r) =>
+          Object.assign({}, r, {
+            point: { x: r.point.x, y: r.point.y },
+            history: (Array.isArray(r.history) ? r.history : []).concat([
+              {
+                era: targetEraLabel,
+                event: `Sketched by antiquarians and scholars as a romantic ruin embedded within the expanding ${targetEraLabel} city.`
+              }
+            ])
+          })
+        )
+      : [];
+    const repurposeCandidates = [];
+    const baseBuildings = (baseScene.buildingData && baseScene.buildingData.buildings) || [];
+
+    const mergePriorHistory = (priorItem, fallbackEraEvent, transitionEvent, newEraEvent) => {
+      if (priorItem && Array.isArray(priorItem.history) && priorItem.history.length > 0) {
+        return priorItem.history.concat([{ era: targetEraLabel, event: newEraEvent }]);
+      }
+      return [
+        { era: baseEraLabel, event: fallbackEraEvent },
+        { era: isMedToEarlyMod ? 'Renaissance Transformation' : 'Late Antiquity & Transition', event: transitionEvent },
+        { era: targetEraLabel, event: newEraEvent }
+      ];
+    };
 
     const ruinRules = [
       {
@@ -400,37 +472,93 @@
       }
     }
 
+    // Medieval Monastery -> Early Modern University Collegium or Ruined Cloister!
+    if (isMedToEarlyMod) {
+      const oldMonastery = baseBuildings.find((b) => b.typeId === 'monastery');
+      if (oldMonastery) {
+        repurposeCandidates.push({
+          kind: 'building',
+          targetTypeIds: ['university', 'monastery', 'school_rhetoric'],
+          originEra: oldMonastery.originEra || baseMeta.eraId,
+          status: 'repurposed',
+          originalName: oldMonastery.name,
+          note: `Cloister quad and scriptorium of the Medieval ${oldMonastery.name} converted into an Early Modern college and library.`,
+          buildHistory: (newName) =>
+            mergePriorHistory(
+              oldMonastery,
+              `Founded as ${oldMonastery.name}, a walled monastic cloister and manuscript scriptorium in ${baseCityLabel}.`,
+              `During Renaissance reforms and urban expansion, the cloister buildings were secularized and endowed for academic teaching.`,
+              `Operates today as ${newName}, with printing cabinets and lecture halls filling the old Gothic cloister arches.`
+            )
+        });
+      }
+      if (historicRuins.length < 2) {
+        const oldKeep = baseBuildings.find((b) => b.typeId === 'barracks');
+        if (oldKeep) {
+          historicRuins.push({
+            id: `ruin-${historicRuins.length}`,
+            kind: 'ruin',
+            typeId: 'barracks',
+            name: 'Ruined Medieval Keep Tower',
+            originalName: oldKeep.name,
+            originEra: oldKeep.originEra || 'medieval',
+            eraName: baseEraLabel,
+            status: 'ruin',
+            point: { x: oldKeep.x, y: oldKeep.y },
+            radius: Math.max(11, Math.min(20, Math.round(oldKeep.boundRadius * 0.78))),
+            shape: 'rect',
+            description: 'Obsolete medieval stone donjon rendered defenseless by gunpowder artillery; its lower dungeon vaults remain intact.',
+            history: [
+              { era: baseEraLabel, event: `Raised as ${oldKeep.name} to dominate the medieval town walls.` },
+              { era: 'Gunpowder & Artillery Era', event: `High vertical curtain towers proved vulnerable to bronze siege cannon; defense shifted to low outer star bastions.` },
+              { era: targetEraLabel, event: `Stands half-dismantled as a historic landmark and occasional powder-store or debtors' cell.` }
+            ]
+          });
+        }
+      }
+    }
+
     // Repurposed & Surviving sacred, civic, military, infrastructure & noble sites
     const oldTemple = baseBuildings.find((b) => b.typeId === 'major_temple');
     if (oldTemple) {
       repurposeCandidates.push({
         kind: 'building',
         targetTypeIds: ['major_temple'],
-        originEra: baseMeta.eraId,
+        originEra: oldTemple.originEra || baseMeta.eraId,
         status: 'repurposed',
         originalName: oldTemple.name,
-        note: `Raised directly atop the dressed stone podium and subterranean crypt of the Classical ${oldTemple.name}.`,
-        buildHistory: (newName) => [
-          { era: baseEraLabel, event: `Dedicated as ${oldTemple.name}, principal sanctuary of ${baseCityLabel}.` },
-          { era: 'Late Antiquity & Transition', event: `Ancient cult rites ended; the massive ashlar podium, marble columns, and vaulted cellar remained sacred ground.` },
-          { era: targetEraLabel, event: `Rebuilt and consecrated as ${newName}, reusing Classical stone columns in the interior and keeping the ancient crypt below.` }
-        ]
+        note: isMedToEarlyMod
+          ? `Baroque dome and grand facade added onto the older nave and crypt of ${oldTemple.name}.`
+          : `Raised directly atop the dressed stone podium and subterranean crypt of the Classical ${oldTemple.name}.`,
+        buildHistory: (newName) =>
+          mergePriorHistory(
+            oldTemple,
+            `Dedicated as ${oldTemple.name}, principal sanctuary of ${baseCityLabel}.`,
+            isMedToEarlyMod
+              ? `Patron guilds and princes commissioned a sweeping Renaissance facade and dome over the older stone nave.`
+              : `Ancient cult rites ended; the massive ashlar podium, marble columns, and vaulted cellar remained sacred ground.`,
+            isMedToEarlyMod
+              ? `Renovated and expanded as ${newName}, blending Renaissance marble ornament with the ancient crypt below.`
+              : `Rebuilt and consecrated as ${newName}, reusing Classical stone columns in the interior and keeping the ancient crypt below.`
+          )
       });
     }
     const oldCuria = baseBuildings.find((b) => b.typeId === 'curia' || b.typeId === 'basilica');
     if (oldCuria) {
       repurposeCandidates.push({
         kind: 'building',
-        targetTypeIds: ['curia', 'basilica'],
-        originEra: baseMeta.eraId,
+        targetTypeIds: ['curia', 'basilica', 'customs_bourse'],
+        originEra: oldCuria.originEra || baseMeta.eraId,
         status: 'repurposed',
         originalName: oldCuria.name,
-        note: `Incorporates surviving masonry arcades and foundation vaults from the Classical ${oldCuria.name}.`,
-        buildHistory: (newName) => [
-          { era: baseEraLabel, event: `Served as the ${oldCuria.name} where magistrates heard suits and registered civic decrees.` },
-          { era: 'Late Antiquity & Transition', event: `Lower stone arcades and archive vaults weathered centuries of fire and repair while upper timber halls were replaced.` },
-          { era: targetEraLabel, event: `Adapted into ${newName}, retaining the ancient stone ground arches and cellar strongroom beneath Medieval upper chambers.` }
-        ]
+        note: `Incorporates surviving masonry arcades and foundation vaults from ${oldCuria.name}.`,
+        buildHistory: (newName) =>
+          mergePriorHistory(
+            oldCuria,
+            `Served as the ${oldCuria.name} where magistrates and guild elders heard suits and registered civic charters.`,
+            `Lower stone arcades and archive vaults weathered centuries of fire and repair while upper chambers were remodeled.`,
+            `Adapted into ${newName}, retaining older stone ground arches and strongrooms beneath ${targetEraLabel} council chambers.`
+          )
       });
     }
     const oldBarracks = baseBuildings.find((b) => b.typeId === 'barracks');
@@ -586,23 +714,27 @@
       }
     );
 
-    // 7. Determine Wall Ring Fate by comparing Classical vs Medieval walled perimeters
-    let wallFate = 'No Classical curtain wall existed; Medieval fortifications are the first on this site.';
+    // 7. Determine Wall Ring Fate for the most recent historic ring
+    let wallFate = `No prior curtain wall existed; ${targetEraLabel} fortifications are the first on this site.`;
     if (historicWallRings.length > 0) {
-      const ring = historicWallRings[0];
+      const ring = historicWallRings[historicWallRings.length - 1];
       const newFort = evolvedScene.layout.fortifications;
       const newWalledR = evolvedScene.layout.meta.walledRadius;
       if (newFort.wallType === 'none') {
-        ring.fate = 'Dismantled ruins & robbed-out foundations marking the ancient Classical perimeter.';
+        ring.fate = `Dismantled ruins & robbed-out foundations marking the former ${ring.eraName} perimeter.`;
       } else if (newWalledR > ring.walledRadius * 1.12) {
-        ring.fate = 'Engulfed by Medieval growth — traces survive as an inner stone ring and street alignment inside the newer walls.';
+        ring.fate = isMedToEarlyMod
+          ? `Superseded by outer trace italienne star bastions; the old ${ring.eraName} wall circuit now forms an inner ring boulevard.`
+          : `Engulfed by ${targetEraLabel} growth — traces survive as an inner stone ring and street alignment inside the newer walls.`;
       } else {
-        ring.fate = 'Rebuilt, thickened, and crenellated atop the surviving Classical ashlar wall circuit.';
+        ring.fate = isMedToEarlyMod
+          ? `Lowered, thickened with earthen ramparts, and refaced with angled artillery bastions atop the ${ring.eraName} curtain.`
+          : `Rebuilt, thickened, and crenellated atop the surviving ${ring.eraName} ashlar wall circuit.`;
       }
       wallFate = ring.fate;
     }
 
-    // 8. Build Historical Continuity Chronicle
+    // 8. Build Accumulating Historical Continuity Chronicle
     const targetEraObj = CityGen.getEra(targetEraId);
     const targetCultureObj = CityGen.getCulture(targetCultureId);
     const popDelta = evolvedScene.manifest.summary.population - baseScene.manifest.summary.population;
@@ -613,23 +745,32 @@
           ? `contracted to ${evolvedScene.manifest.summary.population.toLocaleString()} inhabitants`
           : `endured at roughly ${evolvedScene.manifest.summary.population.toLocaleString()} inhabitants`;
 
-    const chronicle = [
-      {
-        era: baseMeta.eraName || 'Classical Antiquity',
-        event: `Founded as ${originalSettlementName}, a ${baseMeta.cultureShortName} ${(baseScene.manifest.summary.tierLabel || 'settlement').toLowerCase()} of ${baseScene.manifest.summary.population.toLocaleString()} souls.`
-      },
-      {
-        era: 'Late Antiquity & Transition',
-        event:
-          historicRuins.length > 0
-            ? `Imperial institutions waned; the ${historicRuins.map((r) => r.originalName).join(' and ')} fell into ruin while the main street axes endured.`
-            : `Civic institutions shifted across the centuries, preserving the old street axes and river crossings.`
-      },
-      {
-        era: (targetEraObj && targetEraObj.name) || 'Medieval Era',
-        event: `${evolvedSettlementName} ${popVerb} under ${(targetCultureObj && targetCultureObj.shortName) || targetCultureId} rule. ${wallFate}`
-      }
-    ];
+    const priorContinuity = baseScene.continuity || null;
+    const eraChain = priorContinuity ? priorContinuity.eraChain.concat([targetEraId]) : [baseMeta.eraId, targetEraId];
+    const foundingEraId = priorContinuity ? priorContinuity.foundingEraId : baseMeta.eraId;
+    const foundingEraName = priorContinuity ? priorContinuity.foundingEraName : baseMeta.eraName || 'Classical Antiquity';
+    const rootOriginalName = priorContinuity ? priorContinuity.originalSettlementName : originalSettlementName;
+
+    const chronicle = priorContinuity
+      ? priorContinuity.chronicle.filter((c) => c.era !== 'Enduring Foundations').slice()
+      : [
+          {
+            era: baseMeta.eraName || 'Classical Antiquity',
+            event: `Founded as ${originalSettlementName}, a ${baseMeta.cultureShortName} ${(baseScene.manifest.summary.tierLabel || 'settlement').toLowerCase()} of ${baseScene.manifest.summary.population.toLocaleString()} souls.`
+          },
+          {
+            era: isMedToEarlyMod ? 'Renaissance & Gunpowder Transition' : 'Late Antiquity & Transition',
+            event:
+              historicRuins.length > 0
+                ? `Earlier institutions shifted; ${historicRuins.map((r) => r.originalName).join(' and ')} became weathered landmarks while main street axes endured.`
+                : `Civic institutions shifted across the centuries, preserving the old street axes and river crossings.`
+          }
+        ];
+
+    chronicle.push({
+      era: (targetEraObj && targetEraObj.name) || targetEraLabel,
+      event: `${evolvedSettlementName} ${popVerb} under ${(targetCultureObj && targetCultureObj.shortName) || targetCultureId} rule. ${wallFate}`
+    });
 
     if (evolvedScene._repurposedNotes && evolvedScene._repurposedNotes.length > 0) {
       chronicle.push({
@@ -639,10 +780,10 @@
     }
 
     evolvedScene.continuity = {
-      foundingEraId: baseMeta.eraId,
-      foundingEraName: baseMeta.eraName || 'Classical Antiquity',
-      eraChain: [baseMeta.eraId, targetEraId],
-      originalSettlementName,
+      foundingEraId,
+      foundingEraName,
+      eraChain,
+      originalSettlementName: rootOriginalName,
       evolvedSettlementName,
       inheritedSurnames,
       wallFate,
@@ -659,18 +800,94 @@
 
   /**
    * Top-level Timeline Generator:
-   *  - If eraId === 'medieval' and foundingEraId === 'classical', generates the
-   *    Classical foundation first and evolves it forward to Medieval, returning both
-   *    snapshots so the user can toggle back and forth across eras!
+   *  - Supports Classical -> Medieval (2 snapshots), Medieval -> Early Modern (2 snapshots),
+   *    and full Classical -> Medieval -> Early Modern (3 snapshots!) on the exact same terrain.
    *  - Otherwise generates a single-era snapshot.
    */
   function generateEraTimeline(params) {
     const eraId = params.eraId || 'classical';
     const foundingEraId = params.foundingEraId || eraId;
+    const requestedPop = params.targetPopulation !== undefined ? params.targetPopulation : (params.population || 3500);
+
+    if (eraId === 'early_modern' && foundingEraId === 'classical') {
+      const rng = CityGen.core.createRNG(params.seed).fork(`timeline:classical->medieval->early_modern:${params.cultureId}`);
+      const medievalCultureId = getDefaultPredecessorCulture('early_modern', params.cultureId, 'medieval');
+      const classicalCultureId =
+        params.foundingCultureId || getDefaultPredecessorCulture('medieval', medievalCultureId, 'classical');
+      const medievalPop = Math.max(450, Math.min(75000, Math.round(requestedPop * rng.float(0.45, 0.72))));
+      const classicalPop = Math.max(350, Math.min(45000, Math.round(medievalPop * rng.float(0.62, 0.88))));
+
+      const classicalScene = generateCitySnapshot({
+        seed: params.seed,
+        eraId: 'classical',
+        cultureId: classicalCultureId,
+        settlementAge: 'established',
+        heritage: params.heritage || 'auto',
+        targetPopulation: classicalPop,
+        terrainFeatures: params.terrainFeatures,
+        role: params.role || 'auto'
+      });
+
+      const medievalScene = evolveSettlementToEra({
+        baseScene: classicalScene,
+        targetEraId: 'medieval',
+        targetCultureId: medievalCultureId,
+        targetPopulation: medievalPop,
+        targetHeritage: params.heritage || 'auto',
+        targetRole: params.role || 'auto'
+      });
+
+      const earlyModernScene = evolveSettlementToEra({
+        baseScene: medievalScene,
+        targetEraId: 'early_modern',
+        targetCultureId: params.cultureId,
+        targetPopulation: requestedPop,
+        targetHeritage: params.heritage || 'auto',
+        targetRole: params.role || 'auto'
+      });
+
+      return {
+        foundingEraId: 'classical',
+        activeIndex: 2,
+        snapshots: [classicalScene, medievalScene, earlyModernScene]
+      };
+    }
+
+    if (eraId === 'early_modern' && foundingEraId === 'medieval') {
+      const rng = CityGen.core.createRNG(params.seed).fork(`timeline:medieval->early_modern:${params.cultureId}`);
+      const medievalCultureId =
+        params.foundingCultureId || getDefaultPredecessorCulture('early_modern', params.cultureId, 'medieval');
+      const medievalPop = Math.max(400, Math.min(75000, Math.round(requestedPop * rng.float(0.48, 0.76))));
+
+      const medievalScene = generateCitySnapshot({
+        seed: params.seed,
+        eraId: 'medieval',
+        cultureId: medievalCultureId,
+        settlementAge: 'established',
+        heritage: params.heritage || 'auto',
+        targetPopulation: medievalPop,
+        terrainFeatures: params.terrainFeatures,
+        role: params.role || 'auto'
+      });
+
+      const earlyModernScene = evolveSettlementToEra({
+        baseScene: medievalScene,
+        targetEraId: 'early_modern',
+        targetCultureId: params.cultureId,
+        targetPopulation: requestedPop,
+        targetHeritage: params.heritage || 'auto',
+        targetRole: params.role || 'auto'
+      });
+
+      return {
+        foundingEraId: 'medieval',
+        activeIndex: 1,
+        snapshots: [medievalScene, earlyModernScene]
+      };
+    }
 
     if (eraId === 'medieval' && foundingEraId === 'classical') {
       const rng = CityGen.core.createRNG(params.seed).fork(`timeline:classical->medieval:${params.cultureId}`);
-      const requestedPop = params.targetPopulation !== undefined ? params.targetPopulation : (params.population || 2500);
       const classicalCultureId =
         params.foundingCultureId || getDefaultPredecessorCulture('medieval', params.cultureId, 'classical');
       const classicalPop = Math.max(
@@ -714,27 +931,29 @@
   }
 
   /**
-   * Advance an existing Classical timeline forward into the Medieval Era in-place.
+   * Advance an existing timeline forward into the next historical era in-place
+   * (Classical -> Medieval -> Early Modern).
    */
   function advanceTimelineToNextEra(timeline, overrides) {
     if (!timeline || !Array.isArray(timeline.snapshots) || timeline.snapshots.length === 0) {
       return timeline;
     }
     const latest = timeline.snapshots[timeline.snapshots.length - 1];
-    if (latest.manifest.meta.eraId !== 'classical') {
+    const nextEraId = getNextEraId(latest.manifest.meta.eraId);
+    if (!nextEraId || !CityGen.getEra(nextEraId)) {
       return timeline;
     }
     const ov = overrides || {};
     const nextScene = evolveSettlementToEra({
       baseScene: latest,
-      targetEraId: 'medieval',
-      targetCultureId: ov.cultureId || getDefaultSuccessorCulture('classical', latest.manifest.meta.cultureId, 'medieval'),
+      targetEraId: nextEraId,
+      targetCultureId: ov.cultureId || getDefaultSuccessorCulture(latest.manifest.meta.eraId, latest.manifest.meta.cultureId, nextEraId),
       targetPopulation: ov.population,
       targetHeritage: ov.heritage,
       targetRole: ov.role
     });
     return {
-      foundingEraId: timeline.foundingEraId || 'classical',
+      foundingEraId: timeline.foundingEraId || latest.manifest.meta.eraId,
       activeIndex: timeline.snapshots.length,
       snapshots: timeline.snapshots.concat([nextScene])
     };
@@ -743,6 +962,9 @@
   CityGen.sim = CityGen.sim || {};
   CityGen.sim.CLASSICAL_TO_MEDIEVAL_CULTURE = CLASSICAL_TO_MEDIEVAL_CULTURE;
   CityGen.sim.MEDIEVAL_TO_CLASSICAL_CULTURE = MEDIEVAL_TO_CLASSICAL_CULTURE;
+  CityGen.sim.MEDIEVAL_TO_EARLY_MODERN_CULTURE = MEDIEVAL_TO_EARLY_MODERN_CULTURE;
+  CityGen.sim.EARLY_MODERN_TO_MEDIEVAL_CULTURE = EARLY_MODERN_TO_MEDIEVAL_CULTURE;
+  CityGen.sim.getNextEraId = getNextEraId;
   CityGen.sim.getDefaultSuccessorCulture = getDefaultSuccessorCulture;
   CityGen.sim.getDefaultPredecessorCulture = getDefaultPredecessorCulture;
   CityGen.sim.generateCitySnapshot = generateCitySnapshot;

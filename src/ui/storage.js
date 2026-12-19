@@ -79,7 +79,9 @@
       return { ok: false, error: 'Missing valid "params.seed" string.' };
     }
     const eraId = typeof p.eraId === 'string' && CityGen.getEra(p.eraId) ? p.eraId : 'classical';
-    const pop = Math.max(50, Math.min(250000, Math.round(Number(p.targetPopulation) || 3500)));
+    const eraObj = CityGen.getEra(eraId);
+    const maxPop = Math.max(500000, (eraObj && eraObj.populationBounds && eraObj.populationBounds.max) || 500000);
+    const pop = Math.max(50, Math.min(maxPop, Math.round(Number(p.targetPopulation) || 3500)));
     const terrainFeatures = Array.isArray(p.terrainFeatures)
       ? p.terrainFeatures.filter((t) => typeof t === 'string')
       : ['hills', 'river'];
