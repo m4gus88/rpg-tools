@@ -287,6 +287,19 @@
       out.push(`</g>`);
     }
 
+    // 3.5 Railway Corridors (Industrial+)
+    if (layers.roads && Array.isArray(layout.railways) && layout.railways.length > 0) {
+      const railCol = theme.id === 'blueprint' ? '#fde047' : theme.id === 'parchment' ? '#3b2819' : '#1e293b';
+      out.push(`<g id="railways" fill="none">`);
+      for (const rail of layout.railways) {
+        if (!rail.points || rail.points.length < 2) continue;
+        const pStr = ptsStr(rail.points);
+        out.push(`<polyline points="${pStr}" stroke="${railCol}" stroke-width="2.6"/>`);
+        out.push(`<polyline points="${pStr}" stroke="${railCol}" stroke-width="7.5" stroke-dasharray="2,9"/>`);
+      }
+      out.push(`</g>`);
+    }
+
     // 4. Landmark Grounds
     if (layers.landmarks && layout.landmarks.length > 0) {
       const lmc = theme.landmarks;
@@ -363,6 +376,10 @@
       }
       if (f.wallType === 'none') {
         out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="${escXml(wc.pomerium)}" stroke-width="1.8" stroke-dasharray="7,6"/>`);
+      } else if (f.wallType === 'ring_boulevard') {
+        out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#475569" stroke-width="7"/>`);
+        out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#f1efe8" stroke-width="4.4"/>`);
+        out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#65a30d" stroke-width="1.8" stroke-dasharray="8,4"/>`);
       } else {
         const wCol = f.wallType === 'palisade' ? wc.palisade : isCeltic ? wc.celtic : wc.stone;
         out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="${escXml(wCol)}" stroke-width="${f.wallType === 'double_wall_citadel' ? 4.8 : 4}"/>`);

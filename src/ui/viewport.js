@@ -1494,6 +1494,21 @@
         ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (f.wallType === 'ring_boulevard') {
+        // Tree-lined 19th-century Ring Boulevard replacing demolished ramparts!
+        const outerCol = theme.id === 'blueprint' ? '#38bdf8' : theme.id === 'parchment' ? '#6e5237' : '#475569';
+        const medianCol = theme.id === 'blueprint' ? '#0ea5e9' : theme.id === 'parchment' ? '#8c9b6e' : '#65a30d';
+        ctx.strokeStyle = outerCol;
+        ctx.lineWidth = 7.2 / this.camera.zoom;
+        ctx.stroke();
+        ctx.strokeStyle = theme.id === 'blueprint' ? '#133155' : '#f1efe8';
+        ctx.lineWidth = 4.8 / this.camera.zoom;
+        ctx.stroke();
+        ctx.strokeStyle = medianCol;
+        ctx.lineWidth = 1.8 / this.camera.zoom;
+        ctx.setLineDash([7 / this.camera.zoom, 4 / this.camera.zoom]);
+        ctx.stroke();
+        ctx.setLineDash([]);
       } else if (f.wallType === 'palisade') {
         ctx.strokeStyle = wallSelected || wallHovered ? wc.highlight : wc.palisade;
         ctx.lineWidth = (wallSelected ? 4.4 : 3.2) / this.camera.zoom;
@@ -1718,6 +1733,68 @@
       ctx.restore();
     }
 
+    _drawRailwaysWorld(ctx) {
+      if (!this.layout || !this.layers.roads || !Array.isArray(this.layout.railways) || this.layout.railways.length === 0) {
+        return;
+      }
+      const theme = this.getTheme();
+      const railCol = theme.id === 'blueprint' ? '#fde047' : theme.id === 'parchment' ? '#3b2819' : '#1e293b';
+      const tieCol = theme.id === 'blueprint' ? 'rgba(253, 224, 71, 0.72)' : theme.id === 'parchment' ? '#593d27' : '#334155';
+      const G = CityGen.core.geom;
+
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'round';
+      for (const rail of this.layout.railways) {
+        const pts = rail.points;
+        if (!pts || pts.length < 2) continue;
+
+        // Track ballast & steel rail spine
+        ctx.beginPath();
+        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.strokeStyle = railCol;
+        ctx.lineWidth = Math.max(2.2, 3.0 / this.camera.zoom);
+        ctx.stroke();
+
+        // Crisp perpendicular railroad sleepers (cross-ties)
+        const tieSpacing = Math.max(8, 11 / this.camera.zoom);
+        const tieHalf = Math.max(3.8, 5.2 / this.camera.zoom);
+        ctx.strokeStyle = tieCol;
+        ctx.lineWidth = Math.max(1.2, 1.5 / this.camera.zoom);
+        ctx.beginPath();
+        let carry = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const segLen = G.dist(a, b);
+          if (segLen < 0.5) continue;
+          const dir = G.scale(G.sub(b, a), 1 / segLen);
+          const perp = G.perp(dir);
+          for (let d = carry; d < segLen; d += tieSpacing) {
+            const px = a.x + dir.x * d;
+            const py = a.y + dir.y * d;
+            ctx.moveTo(px - perp.x * tieHalf, py - perp.y * tieHalf);
+            ctx.lineTo(px + perp.x * tieHalf, py + perp.y * tieHalf);
+          }
+          carry = tieSpacing - ((segLen - carry) % tieSpacing);
+        }
+        ctx.stroke();
+
+        // Terminus turnaround marker
+        if (rail.stationPoint) {
+          const r = Math.max(5.5, 7.5 / this.camera.zoom);
+          ctx.beginPath();
+          ctx.arc(rail.stationPoint.x, rail.stationPoint.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = theme.id === 'blueprint' ? '#0d223b' : '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = railCol;
+          ctx.lineWidth = 2.2 / this.camera.zoom;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     _drawHistoricWallRingsWorld(ctx) {
       if (!this.layout || !this.layers.walls || !Array.isArray(this.layout.historicWallRings) || this.layout.historicWallRings.length === 0) {
         return;
@@ -1907,6 +1984,7 @@
       this._drawDistrictsWorld(ctx);
       this._drawHistoricWallRingsWorld(ctx);
       this._drawRoadsWorld(ctx);
+      this._drawRailwaysWorld(ctx);
       this._drawLandmarkGroundsWorld(ctx);
       this._drawHistoricRuinsWorld(ctx);
       this._drawBuildingsWorld(ctx);

@@ -35,7 +35,8 @@
     if (raw < 5000) return Math.round(raw / 50) * 50;
     if (raw < 20000) return Math.round(raw / 250) * 250;
     if (raw < 100000) return Math.round(raw / 1000) * 1000;
-    return Math.round(raw / 5000) * 5000;
+    if (raw < 500000) return Math.round(raw / 5000) * 5000;
+    return Math.round(raw / 25000) * 25000;
   }
 
   function popToSlider(pop, bounds) {
@@ -173,6 +174,10 @@
       } else if (eraId === 'early_modern') {
         opts.push({ value: 'medieval', label: 'Medieval Era (Evolve Forward)' });
         opts.push({ value: 'classical', label: 'Classical Antiquity (3-Era Continuity)' });
+      } else if (eraId === 'industrial') {
+        opts.push({ value: 'early_modern', label: 'Early Modern Era (Evolve Forward)' });
+        opts.push({ value: 'medieval', label: 'Medieval Era (3-Era Continuity)' });
+        opts.push({ value: 'classical', label: 'Classical Antiquity (4-Era Continuity)' });
       }
       foundingEraSelect.innerHTML = opts.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
       foundingEraSelect.value = opts.some((o) => o.value === prev) ? prev : 'same';

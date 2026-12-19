@@ -78,6 +78,26 @@
       edo_east: [
         { name: 'Castle Karo & Senior Samurai Faction', agenda: 'Preserve domain stipends, strict sumptuary decrees, and castle gate inspections.', secret: 'Deeply indebted to chonin rice brokers while publicly condemning merchant luxury.' },
         { name: 'Chonin Rice-Exchange Syndicate', agenda: 'Stabilize domain rice futures, shipping guilds, and theatre/print patronage.', secret: 'Cornering seasonal timber and rice reserves ahead of the autumn storms.' }
+      ],
+      victorian_british: [
+        { name: 'Mill Owners & Conservative Chamber', agenda: 'Expand rail freight franchises, oppose factory-hour limits, and protect industrial tariffs.', secret: 'Quietly bribing municipal inspectors to overlook unsafe steam boilers.' },
+        { name: 'Amalgamated Trade Union & Reformers', agenda: 'Win a ten-hour workday, safer mill conditions, and expanded municipal voting rights.', secret: 'Coordinating a city-wide railway and dockworkers\' sympathy strike.' }
+      ],
+      continental_belle_epoque: [
+        { name: 'Boulevard Financiers & Ministerial Party', agenda: 'Fund grand Ringstraße developments, railway bonds, and imperial exhibitions.', secret: 'Using insider boulevard-demolition maps to buy up tenement blocks cheap.' },
+        { name: 'Radical Journalists & Workers\' Syndicate', agenda: 'Abolish press censorship, expand public schools, and organize factory cooperatives.', secret: 'Printing clandestine revolutionary broadsheets in a back-street basement.' }
+      ],
+      american_gilded: [
+        { name: 'City Hall Political Machine', agenda: 'Control municipal streetcar franchises, dock patronage, and precinct ward bosses.', secret: 'Skimming millions from inflated municipal bridge and gasworks contracts.' },
+        { name: 'Reform League & Labor Knights', agenda: 'Break railroad rate monopolies, clean up ward graft, and unionize steel mills.', secret: 'Leaking stolen city-ledger copies to a crusading daily newspaper editor.' }
+      ],
+      imperial_eastern: [
+        { name: 'Imperial Governor\'s Bureaucracy', agenda: 'Maintain garrison discipline, railway logistics, and loyalist civic order.', secret: 'Running undercover police informants inside university reading circles.' },
+        { name: 'Rail Industrialists & Zemstvo Reformers', agenda: 'Modernize municipal hospitals, gas lighting, and provincial trade assemblies.', secret: 'Quietly shielding banned reformist pamphlets inside railway freight cars.' }
+      ],
+      meiji_modernizing: [
+        { name: 'Zaibatsu & Ministry Modernizers', agenda: 'Accelerate rail lines, brick silk filatures, telegraph links, and treaty-port exports.', secret: 'Quietly buying out traditional merchant houses to consolidate steam shipping.' },
+        { name: 'Freedom & People\'s Rights Movement', agenda: 'Demand constitutional assemblies, fair mill wages, and local press freedoms.', secret: 'Holding secret political debates upstairs in a popular Ginza milk hall.' }
       ]
     };
     return map[cultureId] || map.roman;
@@ -99,7 +119,12 @@
       ottoman_imperial: 'Esnaf Guild of',
       maritime_republic: 'Gilde of',
       colonial_frontier: 'Company of',
-      edo_east: 'Kabunakama Guild of'
+      edo_east: 'Kabunakama Guild of',
+      victorian_british: 'Amalgamated Union of',
+      continental_belle_epoque: 'Syndicat of',
+      american_gilded: 'Brotherhood of',
+      imperial_eastern: 'Society of',
+      meiji_modernizing: 'Association of'
     };
     return map[cultureId] || 'Guild of';
   }
@@ -120,7 +145,12 @@
       ottoman_imperial: ['Bektashi Dervish Tekke', 'Mevlevi Whirling Circle', 'Hurufi Letter-Mystics'],
       maritime_republic: ['Collegiant Free-Thinkers', 'Spinozist Reading Circle', 'Clandestine Anabaptist Cell'],
       colonial_frontier: ['Sons of the Compass Lodge', 'Midnight Revivalists', 'Covenant of the Lantern'],
-      edo_east: ['Hidden Christian (Kakure) Cell', 'Yamabushi Mountain Brotherhood', 'Floating-World Poets\' Circle']
+      edo_east: ['Hidden Christian (Kakure) Cell', 'Yamabushi Mountain Brotherhood', 'Floating-World Poets\' Circle'],
+      victorian_british: ['Hermetic Order of the Gaslight Dawn', 'Spiritualist Séance Circle', 'Theosophical Salon'],
+      continental_belle_epoque: ['Occult Martinist Lodge', 'Bohemian Absinthe Circle', 'Symbolist Esoteric Society'],
+      american_gilded: ['Spiritualist Mediums\' Parlor', 'Secret Fraternal Order of the Rail', 'Midnight Revivalist Circle'],
+      imperial_eastern: ['Mystic Salon of the White Dove', 'Underground Narodnik Circle', 'Esoteric Hermetic Club'],
+      meiji_modernizing: ['Secret Kokkuri Spiritualists', 'Modernist Literary Circle', 'Shugendo Mountain Society']
     };
     return map[cultureId] || map.roman;
   }
@@ -142,7 +172,12 @@
         ottoman_imperial: ['The Galata Night-Corsairs', 'Black-Coffee Smugglers', 'Arsenal Knives'],
         maritime_republic: ['The Polder Contraband Ring', 'Canal-Lock Cutpurses', 'East-India Pilferers'],
         colonial_frontier: ['The Rum-Cove Smugglers', 'Brethren of the Quay', 'Press-Gang Dodgers'],
-        edo_east: ['The River-Barge Bakuto', 'Sumida Smugglers', 'Night-Lantern Ronin']
+        edo_east: ['The River-Barge Bakuto', 'Sumida Smugglers', 'Night-Lantern Ronin'],
+        victorian_british: ['The Thames River-Pirates', 'Fog-Dock Scuttlers', 'East-End Razor Boys'],
+        continental_belle_epoque: ['Les Apaches du Quai', 'Canal-Lock Burglars', 'Red-Lantern Smugglers'],
+        american_gilded: ['The Waterfront Plug-Uglies', 'Pier-Side Syndicate', 'River-Barge Runners'],
+        imperial_eastern: ['The Odessa Port-Wolves', 'Pristan Smugglers', 'Fog-Quay Crew'],
+        meiji_modernizing: ['The Treaty-Port Smugglers', 'Hatoba Yakuza', 'Steam-Dock Gamblers']
       };
       return coastal[cultureId] || coastal.roman;
     }
@@ -161,7 +196,12 @@
       ottoman_imperial: ['The Back-Han Cutpurses', 'Bazaar-Roof Thieves', 'Night-Subasi Runners'],
       maritime_republic: ['The Alley Coin-Clippers', 'Weigh-House Burglars', 'Back-Canal Pickpockets'],
       colonial_frontier: ['The Turnpike Highwaymen', 'Excise-Evaders\' Crew', 'Dock-Alley Cutpurses'],
-      edo_east: ['The Yokocho Gamblers (Bakuto)', 'Back-Alley Tekiya', 'Midnight Kabukimono']
+      edo_east: ['The Yokocho Gamblers (Bakuto)', 'Back-Alley Tekiya', 'Midnight Kabukimono'],
+      victorian_british: ['The Soot-Lane Peaky Boys', 'Rail-Yard Burglars', 'Gaslight Pickpockets'],
+      continental_belle_epoque: ['Les Apaches des Faubourgs', 'Boulevard Safe-Crackers', 'Black-Cap Crew'],
+      american_gilded: ['The Five-Points Gang', 'Railroad Boxcar Crew', 'Saloon-Alley Syndicate'],
+      imperial_eastern: ['The Vokzal Pickpockets', 'Khitovka Night-Crew', 'Coal-Yard Thieves'],
+      meiji_modernizing: ['The Shitamachi Bakuto', 'Rail-Yard Tekiya', 'Back-Roji Syndicate']
     };
     return inland[cultureId] || inland.roman;
   }
@@ -328,16 +368,16 @@
         secret: 'Quietly enforcing an unofficial dockworker boycott against rival foreign vessels.'
       },
       {
-        title: `${guildPrefix} Smiths, Armorers, Gunsmiths & Builders`,
-        typeIds: ['blacksmith', 'armorer_fletcher', 'gunsmith_foundry', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
-        agenda: 'Guarantee steady iron, bronze, timber, and cut stone contracts for walls, artillery, and public works.',
-        secret: 'Hoarding high-grade iron ingots and saltpeter to drive up arms prices before campaign season.'
+        title: `${guildPrefix} Smiths, Machinists, Mill Hands & Builders`,
+        typeIds: ['blacksmith', 'armorer_fletcher', 'gunsmith_foundry', 'steam_factory', 'gasworks_power', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
+        agenda: 'Guarantee steady iron, coal, steam-mill wages, and public-works contracts.',
+        secret: 'Hoarding high-grade steel and coal stocks ahead of a threatened winter rail strike.'
       },
       {
-        title: `${guildPrefix} Printers, Booksellers & Scholars`,
-        typeIds: ['printing_house', 'university', 'school_rhetoric', 'coffeehouse'],
-        agenda: 'Protect printing patents, paper supplies, and lively public broadsheet debate.',
-        secret: 'Running an unlicensed midnight press printing biting political satires under a false imprint.'
+        title: `${guildPrefix} Railwaymen, Printers & Telegraph Clerks`,
+        typeIds: ['rail_station', 'printing_house', 'telegraph_post', 'university', 'school_rhetoric', 'coffeehouse'],
+        agenda: 'Protect press freedom, rail timetables, telegraph reliability, and municipal reform.',
+        secret: 'Using overnight mail trains and coded telegraph wires to distribute banned pamphlets.'
       },
       {
         title: `${guildPrefix} Weavers, Fullers & Potters`,

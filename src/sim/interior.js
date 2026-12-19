@@ -42,6 +42,15 @@
       cookCounter: 'Polished Oak Coffee & Tavern Bar',
       vaultDoor: 'bars',
       roofNote: 'Mansard slate or clay-pantile roof with brick chimneys'
+    },
+    industrial: {
+      id: 'industrial',
+      label: 'Industrial Red-Brick, Cast-Iron & Slate',
+      storageContainers: 'Iron-Hoop Barrels, Bales & Rail Crates',
+      scrollOrBook: 'Oak Ledger Cabinets & Filing Racks',
+      cookCounter: 'Mahogany & Brass Bar Counter',
+      vaultDoor: 'bars',
+      roofNote: 'Cast-iron trussed slate or glass skylight roof'
     }
   };
 
@@ -59,11 +68,16 @@
     if (shape === 'oval' || tid === 'amphitheatre' || tid === 'theatre') return 'oval_arena';
     if (shape === 'round') {
       if (tid === 'lighthouse') return 'round_lighthouse';
-      if (tid === 'aqueduct_cistern' || tid === 'public_fountain') return 'round_cistern';
+      if (tid === 'aqueduct_cistern' || tid === 'public_fountain' || tid === 'gasworks_power') return 'round_cistern';
       if (tid === 'major_temple' || tid === 'neighborhood_shrine') return 'round_sanctuary';
       if (tid === 'domus') return 'round_hall';
       return 'roundhouse';
     }
+    if (tid === 'rail_station') return 'rail_station';
+    if (tid === 'steam_factory') return 'steam_factory';
+    if (tid === 'hospital') return 'hospital';
+    if (tid === 'telegraph_post') return 'bank';
+    if (tid === 'department_arcade') return 'civic_hall';
     if (tid === 'domus') return 'domus';
     if (tid === 'insula') return 'insula';
     if (tid === 'cottage') return 'cottage';
@@ -1142,6 +1156,105 @@
         makeDoor(stairX, backH, 'h', 'wood'),
         makeDoor(Math.floor((cols - stairW) * 0.5), backH, 'h', 'wood')
       ], [{ x: 1, y: rows, orientation: 'h' }], false);
+    } else if (archetype === 'rail_station') {
+      // Industrial Railway Terminus: Iron-and-Glass Train Shed Platform, Ticket Concourse, Telegraph & Parcel Office + 2F Stationmaster
+      const platH = Math.max(3, Math.floor(rows * 0.44));
+      const concH = rows - platH;
+      const sideW = Math.max(3, Math.floor((cols - stairW) * 0.34));
+      const gRooms = [
+        makeRoom('g-plat', 'Covered Iron-and-Glass Train Platform & Tracks', 'courtyard', 0, 0, cols, platH, { isOpenAir: true }),
+        makeRoom('g-conc', 'Grand Ticket Concourse & Waiting Hall', 'hall', sideW, platH, cols - sideW - stairW, concH),
+        makeRoom('g-tele', 'Telegraph, Ticket & Parcel Office', 'office', 0, platH, sideW, concH),
+        makeRoom('g-stair', 'Stairwell', 'stairwell', stairX, platH, stairW, concH)
+      ];
+      gRooms[0].props.push(makeProp('bench', 1.2, platH - 1.1, Math.min(3.4, cols * 0.3), 0.7, 'Platform Waiting Benches'));
+      gRooms[0].props.push(makeProp('crates', cols - 3.0, 0.6, 2.2, 1.2, 'Luggage & Mail Trolley'));
+      gRooms[1].props.push(makeProp('counter', sideW + 0.5, platH + 0.5, Math.min(3.0, cols - sideW - stairW - 1), 0.75, 'Brass Ticket Windows'));
+      gRooms[3].props.push(makeProp('stairs_up', stairX + 0.2, platH + 0.2, 1.6, 1.4, 'Up to Stationmaster'));
+      buildFloor(0, 'Platform & Concourse (1F)', 'Train Platform, Ticket Concourse & Telegraph Bureau', gRooms, [
+        makeDoor(sideW + Math.floor((cols - sideW - stairW) * 0.5), rows, 'h', 'main'),
+        makeDoor(sideW + Math.floor((cols - sideW - stairW) * 0.5), platH, 'h', 'arch'),
+        makeDoor(sideW, platH + 1, 'v', 'wood'),
+        makeDoor(stairX, platH + 1, 'v', 'wood')
+      ], [{ x: 1, y: rows, orientation: 'h' }, { x: cols - 3, y: rows, orientation: 'h' }], false);
+
+      const uRooms = [
+        makeRoom('u-stair', 'Upper Landing', 'stairwell', stairX, platH, stairW, concH),
+        makeRoom('u-sm', 'Stationmaster\'s Office & Timetable Room', 'office', 0, platH, sideW, concH),
+        makeRoom('u-sig', 'Signal & Dispatch Gallery (Overlooking Tracks)', 'hall', sideW, platH, cols - sideW - stairW, concH)
+      ];
+      uRooms[0].props.push(makeProp('stairs_down', stairX + 0.2, platH + 0.2, 1.6, 1.4, 'Down to Concourse'));
+      buildFloor(1, '2nd Floor (2F)', 'Stationmaster Offices & Signal Gallery', uRooms, [
+        makeDoor(stairX, platH + 1, 'v', 'wood'),
+        makeDoor(sideW, platH + 1, 'v', 'wood')
+      ], [], false);
+    } else if (archetype === 'steam_factory') {
+      // Industrial Steam Mill / Ironworks: Boiler House, Cast-Iron Machinery Floor, Foreman Office, Loading Bay + 2F Loft
+      const boilerW = Math.max(3, Math.floor(cols * 0.28));
+      const topH = Math.max(3, Math.floor(rows * 0.34));
+      const gRooms = [
+        makeRoom('g-boiler', 'Coal Steam Boiler & Engine Room', 'kitchen', 0, 0, boilerW, rows),
+        makeRoom('g-floor', 'Main Cast-Iron Machinery & Loom Hall', 'workshop', boilerW, topH, cols - boilerW, rows - topH),
+        makeRoom('g-fore', 'Foreman\'s Glass-Walled Office & Payroll Safe', 'office', boilerW, 0, cols - boilerW - stairW, topH),
+        makeRoom('g-stair', 'Iron Factory Stair', 'stairwell', stairX, stairY, stairW, topH)
+      ];
+      gRooms[0].props.push(makeProp('hearth', 0.4, 0.6, Math.min(2.2, boilerW - 0.8), 1.6, 'High-Pressure Steam Boiler Furnace'));
+      gRooms[1].props.push(makeProp('loom', boilerW + 0.8, topH + 0.6, Math.min(3.0, cols - boilerW - 2), 1.0, 'Belt-Driven Power Machinery Line'));
+      if (rows - topH >= 5) {
+        gRooms[1].props.push(makeProp('loom', boilerW + 0.8, rows - 2.0, Math.min(3.0, cols - boilerW - 2), 1.0, 'Secondary Steam Mill / Lathe Line'));
+      }
+      gRooms[2].props.push(makeProp('chest', boilerW + 0.5, 0.5, 1.2, 0.9, 'Iron Payroll Strongbox'));
+      gRooms[3].props.push(makeProp('stairs_up', stairX + 0.2, 0.2, 1.6, 1.4, 'Up to Packing Floor'));
+      buildFloor(0, 'Factory Floor (1F)', 'Steam Boiler, Main Machinery Hall & Foreman Office', gRooms, [
+        makeDoor(boilerW + Math.floor((cols - boilerW) * 0.5), rows, 'h', 'main'),
+        makeDoor(boilerW, topH + 1, 'v', 'bars'),
+        makeDoor(boilerW + 1, topH, 'h', 'wood'),
+        makeDoor(stairX, topH, 'h', 'wood')
+      ], [{ x: boilerW + 2, y: rows, orientation: 'h' }], false);
+
+      const uRooms = [
+        makeRoom('u-stair', 'Upper Landing', 'stairwell', stairX, stairY, stairW, topH),
+        makeRoom('u-pack', 'Upper Spinning, Finishing & Packing Floor', 'storage', 0, topH, cols, rows - topH),
+        makeRoom('u-draft', 'Engineers\' Drafting & Pattern Loft', 'office', 0, 0, cols - stairW, topH)
+      ];
+      uRooms[0].props.push(makeProp('stairs_down', stairX + 0.2, 0.2, 1.6, 1.4, 'Down to Factory Floor'));
+      buildFloor(1, '2nd Floor (2F)', 'Finishing Loft & Engineering Drafting Room', uRooms, [
+        makeDoor(stairX, topH, 'h', 'wood'),
+        makeDoor(Math.floor((cols - stairW) * 0.5), topH, 'h', 'wood')
+      ], [], false);
+    } else if (archetype === 'hospital') {
+      // 19th-Century Municipal Hospital: Admissions, Open Sick Ward, Operating Theatre, Courtyard + 2F Private Wards
+      const leftW = Math.max(3, Math.floor(cols * 0.30));
+      const topH = Math.max(3, Math.floor(rows * 0.35));
+      const gRooms = [
+        makeRoom('g-ward', 'Main Charity Sick Ward', 'bedroom', leftW, topH, cols - leftW, rows - topH),
+        makeRoom('g-triage', 'Admissions Hall & Dispensary', 'shop', 0, topH, leftW, rows - topH),
+        makeRoom('g-surg', 'Surgical Operating Theatre', 'office', 0, 0, leftW, topH),
+        makeRoom('g-court', 'Fresh-Air Recovery Courtyard', 'courtyard', leftW, 0, cols - leftW - stairW, topH, { isOpenAir: true }),
+        makeRoom('g-stair', 'Hospital Stair', 'stairwell', stairX, stairY, stairW, topH)
+      ];
+      gRooms[2].props.push(makeProp('exam_table', 0.6, 0.7, Math.min(2.0, leftW - 1), 0.9, 'Surgical Operating Table'));
+      gRooms[4].props.push(makeProp('stairs_up', stairX + 0.2, 0.2, 1.6, 1.4, 'Up to Upper Wards'));
+      buildFloor(0, 'Ground Floor (1F)', 'Admissions, Charity Sick Ward & Operating Theatre', gRooms, [
+        makeDoor(Math.floor(leftW * 0.5), rows, 'h', 'main'),
+        makeDoor(leftW, topH + 1, 'v', 'arch'),
+        makeDoor(1, topH, 'h', 'wood'),
+        makeDoor(leftW + 1, topH, 'h', 'wood'),
+        makeDoor(stairX, topH, 'h', 'wood')
+      ], [], false);
+
+      const uRooms = [
+        makeRoom('u-stair', 'Upper Landing', 'stairwell', stairX, stairY, stairW, topH),
+        makeRoom('u-pward', 'Upper Convalescent Ward', 'bedroom', leftW, topH, cols - leftW, rows - topH),
+        makeRoom('u-matron', 'Chief Surgeon & Matron\'s Suite', 'living', 0, 0, leftW, rows),
+        makeRoom('u-lab', 'Pathology & Apothecary Archive', 'office', leftW, 0, cols - leftW - stairW, topH)
+      ];
+      uRooms[0].props.push(makeProp('stairs_down', stairX + 0.2, 0.2, 1.6, 1.4, 'Down to 1F'));
+      buildFloor(1, '2nd Floor (2F)', 'Convalescent Ward, Matron Suite & Pathology Lab', uRooms, [
+        makeDoor(stairX, topH, 'h', 'wood'),
+        makeDoor(leftW, topH + 1, 'v', 'wood'),
+        makeDoor(leftW + 1, topH, 'h', 'wood')
+      ], [], false);
     } else if (archetype === 'temple') {
       const hasCrypt = building.typeId === 'major_temple';
       const porchH = 2;

@@ -31,6 +31,12 @@
     customs_bourse: { lead: 'Bourse Director', staff: 'Exchange Broker & Clerk' },
     coffeehouse: { lead: 'Coffeehouse Proprietor', staff: 'Coffee Roaster & Server' },
     gunsmith_foundry: { lead: 'Master Gunsmith & Founder', staff: 'Armory Apprentice' },
+    rail_station: { lead: 'Stationmaster', staff: 'Signalman & Porter' },
+    steam_factory: { lead: 'Mill Owner & Foreman', staff: 'Factory Operative' },
+    gasworks_power: { lead: 'Chief Gas Engineer', staff: 'Stoker & Lampman' },
+    telegraph_post: { lead: 'Postmaster', staff: 'Telegraph Operator & Clerk' },
+    hospital: { lead: 'Chief Surgeon', staff: 'Nurse & Orderly' },
+    department_arcade: { lead: 'Emporium Manager', staff: 'Shop Clerk & Draper' },
     physician: { lead: 'Master Physician', staff: 'Apothecary Assistant' },
     major_temple: { lead: 'High Priest', staff: 'Temple Acolyte' },
     monastery: { lead: 'Abbot / Prior', staff: 'Monk / Scribe' },
@@ -117,6 +123,9 @@
     blacksmith: 'craft_metal_wood',
     armorer_fletcher: 'craft_metal_wood',
     gunsmith_foundry: 'craft_metal_wood',
+    steam_factory: 'craft_textile',
+    gasworks_power: 'heavy_labor',
+    rail_station: 'heavy_labor',
     carpenter_mason: 'craft_metal_wood',
     weaver_tailor: 'craft_textile',
     fuller_dyer: 'craft_general',
@@ -136,11 +145,14 @@
     merchant_house: 'trade',
     moneychanger: 'trade',
     customs_bourse: 'trade',
+    department_arcade: 'trade',
     macellum: 'trade',
     major_temple: 'religious',
     monastery: 'religious',
     neighborhood_shrine: 'religious',
     physician: 'medical',
+    hospital: 'medical',
+    telegraph_post: 'trade',
     printing_house: 'craft_general',
     university: 'civic_leader',
     school_rhetoric: 'civic_leader'
@@ -176,7 +188,12 @@
       ottoman_imperial: { civic: 'Pasha / Chief Kadi', watch: 'Subasi (Watch Commander)', military: 'Janissary Agha', religious: 'Provincial Mufti & Shaykh' },
       maritime_republic: { civic: 'Burgomaster (Regent)', watch: 'Schutterij Captain', military: 'Admiralty Commodore', religious: 'Senior Predikant' },
       colonial_frontier: { civic: 'Royal Governor / Alcalde', watch: 'Provost Marshal & Alguacil', military: 'Presidio Colonel', religious: 'Colonial Dean / Rector' },
-      edo_east: { civic: 'Machi-Bugyo (City Magistrate)', watch: 'Yoriki Chief Constable', military: 'Castle Castellan (Karo)', religious: 'Head Abbot / Chief Kannushi' }
+      edo_east: { civic: 'Machi-Bugyo (City Magistrate)', watch: 'Yoriki Chief Constable', military: 'Castle Castellan (Karo)', religious: 'Head Abbot / Chief Kannushi' },
+      victorian_british: { civic: 'Lord Mayor & Alderman', watch: 'Chief Inspector of Police', military: 'Brigadier Commandant', religious: 'Cathedral Dean / Bishop' },
+      continental_belle_epoque: { civic: 'Monsieur le Maire / Oberbürgermeister', watch: 'Prefect of Police', military: 'Garrison General', religious: 'Archbishop / Senior Pastor' },
+      american_gilded: { civic: 'City Mayor & Boss', watch: 'Chief of Police', military: 'National Guard Colonel', religious: 'Senior Reverend / Bishop' },
+      imperial_eastern: { civic: 'Imperial Governor-General', watch: 'Police Chief (Politsmeyster)', military: 'Garrison General', religious: 'Metropolitan / Archbishop' },
+      meiji_modernizing: { civic: 'Prefectural Governor', watch: 'Metropolitan Police Superintendent', military: 'Imperial Division Commander', religious: 'Chief Priest / Abbot' }
     };
     return map[cultureId] || map.roman;
   }
@@ -191,7 +208,7 @@
     if (cultureId === 'norse_north') {
       return sex === 'F' ? `${given} ${surname}dottir` : `${given} ${surname}son`;
     }
-    if (cultureId === 'edo_east') {
+    if (cultureId === 'edo_east' || cultureId === 'meiji_modernizing') {
       return `${surname} ${given}`;
     }
     return `${given} ${surname}`;

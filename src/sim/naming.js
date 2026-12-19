@@ -45,7 +45,8 @@
       if (p === 'San' || p === 'Santa' || p === 'Porto' || p === 'Villa') return `${p} ${s.charAt(0).toUpperCase() + s.slice(1)}`;
       return `${p}${s.toLowerCase()}`;
     }
-    if (cultureId === 'maritime_republic' || cultureId === 'ottoman_imperial' || cultureId === 'edo_east') {
+    if (cultureId === 'maritime_republic' || cultureId === 'ottoman_imperial' || cultureId === 'edo_east' || cultureId === 'victorian_british' || cultureId === 'continental_belle_epoque' || cultureId === 'american_gilded' || cultureId === 'imperial_eastern' || cultureId === 'meiji_modernizing') {
+      if (p.endsWith('-') || p.endsWith('\'')) return `${p}${s}`;
       return `${p}${s.toLowerCase()}`;
     }
     if (cultureId === 'feudal_west' || cultureId === 'norse_north' || cultureId === 'eastern_frontier') {
@@ -213,6 +214,11 @@
         if (manifest.meta.cultureId === 'maritime_republic') return `Huis ${surname}`;
         if (manifest.meta.cultureId === 'colonial_frontier') return `${surname} Manor House`;
         if (manifest.meta.cultureId === 'edo_east') return `${surname} Yashiki`;
+        if (manifest.meta.cultureId === 'victorian_british') return `${surname} House`;
+        if (manifest.meta.cultureId === 'continental_belle_epoque') return `Hôtel ${surname}`;
+        if (manifest.meta.cultureId === 'american_gilded') return `${surname} Brownstone`;
+        if (manifest.meta.cultureId === 'imperial_eastern') return `${surname} Mansion`;
+        if (manifest.meta.cultureId === 'meiji_modernizing') return `${surname} Brick Villa`;
         return `Hall of Clan ${surname}`;
       }
       if (id === 'insula') {
@@ -220,7 +226,10 @@
         if (manifest.meta.cultureId === 'feudal_west') return `${surname} Timber Tenement`;
         if (manifest.meta.cultureId === 'islamic_caliphate') return `${surname} Courtyard Quarters`;
         if (manifest.meta.cultureId === 'maritime_republic') return `${surname} Canal Rowhouses`;
-        if (manifest.meta.cultureId === 'edo_east') return `${surname} Nagaya Row`;
+        if (manifest.meta.cultureId === 'edo_east' || manifest.meta.cultureId === 'meiji_modernizing') return `${surname} Nagaya Row`;
+        if (manifest.meta.cultureId === 'continental_belle_epoque') return `Immeuble ${surname}`;
+        if (manifest.meta.cultureId === 'victorian_british') return `${surname} Terrace Row`;
+        if (manifest.meta.cultureId === 'american_gilded') return `${surname} Tenements`;
         return `${surname} Tenement Block`;
       }
       return `${surname} Household`;
@@ -244,20 +253,42 @@
       if (id === 'major_temple') {
         if (cid === 'persian') return `Fire Temple of ${deity}`;
         if (cid === 'celtic') return `Sacred Grove of ${deity}`;
-        if (cid === 'feudal_west' || cid === 'renaissance_europe' || cid === 'colonial_frontier') return `Cathedral of ${deity}`;
+        if (
+          cid === 'feudal_west' ||
+          cid === 'renaissance_europe' ||
+          cid === 'colonial_frontier' ||
+          cid === 'victorian_british' ||
+          cid === 'continental_belle_epoque' ||
+          cid === 'american_gilded' ||
+          cid === 'imperial_eastern'
+        ) {
+          return `Cathedral of ${deity}`;
+        }
         if (cid === 'maritime_republic') return `${deity} Cathedral`;
         if (cid === 'byzantine') return `Basilica of ${deity}`;
         if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Great Mosque of ${deity}`;
         if (cid === 'norse_north') return `Great Stave Church of ${deity}`;
         if (cid === 'eastern_frontier') return `Cathedral of ${deity}`;
-        if (cid === 'edo_east') return `Grand Temple of ${deity}`;
+        if (cid === 'edo_east' || cid === 'meiji_modernizing') return `Grand Temple of ${deity}`;
         return `Temple of ${deity}`;
       }
-      if (cid === 'feudal_west' || cid === 'byzantine' || cid === 'eastern_frontier' || cid === 'norse_north' || cid === 'renaissance_europe' || cid === 'maritime_republic' || cid === 'colonial_frontier') {
+      if (
+        cid === 'feudal_west' ||
+        cid === 'byzantine' ||
+        cid === 'eastern_frontier' ||
+        cid === 'norse_north' ||
+        cid === 'renaissance_europe' ||
+        cid === 'maritime_republic' ||
+        cid === 'colonial_frontier' ||
+        cid === 'victorian_british' ||
+        cid === 'continental_belle_epoque' ||
+        cid === 'american_gilded' ||
+        cid === 'imperial_eastern'
+      ) {
         return `Chapel of ${deity}`;
       }
       if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Mosque of ${deity}`;
-      if (cid === 'edo_east') return `Shrine of ${deity}`;
+      if (cid === 'edo_east' || cid === 'meiji_modernizing') return `Shrine of ${deity}`;
       return `Shrine of ${deity}`;
     }
 
@@ -282,7 +313,33 @@
       return building.typeName;
     }
     if (id === 'gunsmith_foundry') {
-      return `${surname} Foundry & Gunworks`;
+      return `${surname} Foundry & Machine Works`;
+    }
+    if (id === 'rail_station') {
+      const cid = manifest.meta.cultureId;
+      if (cid === 'continental_belle_epoque') return `Gare ${surname}`;
+      if (cid === 'imperial_eastern') return `${surname}sky Vokzal`;
+      if (cid === 'meiji_modernizing') return `${surname} Station`;
+      if (cid === 'american_gilded') return `Union Station (${surname} Line)`;
+      return `${surname} Central Station`;
+    }
+    if (id === 'steam_factory') {
+      return `${surname} & Sons Steam Mill`;
+    }
+    if (id === 'gasworks_power') {
+      return `Municipal Gasworks (${districtZone.charAt(0).toUpperCase() + districtZone.slice(1)})`;
+    }
+    if (id === 'telegraph_post') {
+      return `General Post & Telegraph (${districtZone.charAt(0).toUpperCase() + districtZone.slice(1)})`;
+    }
+    if (id === 'hospital') {
+      const deity = rng.pick(pack.deities.civic);
+      return `${deity} Charity Hospital`;
+    }
+    if (id === 'department_arcade') {
+      return manifest.meta.cultureId === 'continental_belle_epoque'
+        ? `Galeries ${surname}`
+        : `${surname}'s Grand Emporium`;
     }
 
     // Inns, Cookshops, Caravanserais
@@ -684,6 +741,51 @@
         timber: 'Arched Cypress Timber Bridge',
         structure: 'Arched Keyaki & Cypress Timber Bridge with Bronze Giboshi Finials',
         toll: pop >= 2500 ? 'Shogunal noticeboard plaza & watch post' : 'Open town bridge'
+      },
+      victorian_british: {
+        prefix: 'Iron',
+        old: 'Old Victoria Bridge',
+        harbor: 'Docklands Iron Bridge',
+        market: 'Exchange Cast-Iron Bridge',
+        timber: 'Iron-Truss Railway & Road Bridge',
+        structure: 'Riveted Cast-Iron & Granite-Pier Arch Bridge with Gaslamps',
+        toll: 'Open municipal carriageway with tramway rails'
+      },
+      continental_belle_epoque: {
+        prefix: 'Pont',
+        old: 'Pont Neuf',
+        harbor: 'Pont du Port',
+        market: 'Pont de la Bourse',
+        timber: 'Pont Métallique',
+        structure: 'Ornamental Cast-Iron & Cut-Stone Arch Bridge with Bronze Streetlamps',
+        toll: 'Open boulevard carriageway & pedestrian promenade'
+      },
+      american_gilded: {
+        prefix: 'Steel',
+        old: 'Union Truss Bridge',
+        harbor: 'Harbor Suspension Bridge',
+        market: 'Broadway Steel Bridge',
+        timber: 'Iron Pratt-Truss Bridge',
+        structure: 'Riveted Steel Pratt-Truss / Suspension Bridge with Masonry Towers',
+        toll: pop >= 25000 ? 'Streetcar & carriage toll kiosk' : 'Free municipal steel bridge'
+      },
+      imperial_eastern: {
+        prefix: 'Most',
+        old: 'Nikolayevsky Iron Bridge',
+        harbor: 'Pristan Steel Bridge',
+        market: 'Prospekt Stone Bridge',
+        timber: 'Riveted Steel Truss Bridge',
+        structure: 'Granite-Pier & Riveted Steel Arch Bridge with Imperial Lanterns',
+        toll: 'Open imperial carriageway & police post'
+      },
+      meiji_modernizing: {
+        prefix: 'Bashi',
+        old: 'Shin-Bashi Iron Bridge',
+        harbor: 'Minato Steel Bridge',
+        market: 'Ginza Stone Bridge',
+        timber: 'Iron-Truss Bridge',
+        structure: 'Western-Engineered Iron Truss & Brick-Abutment Bridge',
+        toll: 'Open rickshaw, tram & pedestrian crossing'
       }
     };
 

@@ -6,10 +6,10 @@
 
 ## Current State
 
-- **Active Phase:** Phase 0 through Phase 5 + **Phase 6A (Medieval)** + **Phase 6B (Early Modern / Renaissance)** Complete! Ready for **Phase 6C — Industrial / 19th Century Era**
+- **Active Phase:** Phase 0 through Phase 5 + **Phase 6A (Medieval)** + **Phase 6B (Early Modern)** + **Phase 6C (Industrial / 19th Century)** Complete! Ready for **Phase 6D — Modern Era**
 - **Workspace Root:** `rpg-tools/`
 - **Git Status:** Initialized (user manages Git sync)
-- **Verification:** `node tests/verify.js` passes all 38 automated tests (including Phase 6B Early Modern era + 5 cultures, era-scaled population bounds/presets up to 500k, trace italienne star-fort bastions, 3-era `Classical → Medieval → Early Modern` continuity with accumulated wall rings & 4-stage building histories, printing/coffeehouse/gunsmith floorplans, toggleable Floorplan Parcel & Yard, Phase 6A Medieval & Classical continuity, and all Phase 0–5C checks); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
+- **Verification:** `node tests/verify.js` passes all 40 automated tests (including Phase 6C Industrial era + 5 cultures, population scaling up to 2M, rail corridors & cross-tied track rendering/SVG, tree-lined Ring Boulevards replacing demolished walls, station/factory/hospital floorplans, 4-era `Classical → Medieval → Early Modern → Industrial` continuity with 3 accumulated wall rings & 5-stage building histories, plus all Phase 0–6B checks); all JS files pass `node --check`. Runs directly via `file://` by double-clicking `index.html` with zero server.
 
 ### Completed
 - **Phase 0 — Project Scaffolding & Core Foundations:** `namespace.js`, `rng.js`, `geom.js`, 3-pane offline cartographic app shell.
@@ -51,7 +51,11 @@
   - `data/eras/early_modern.js`, `data/cultures/early_modern.js`, `data/naming/early_modern.js` — Complete Early Modern / Renaissance Era (`c. 1500 – 1780 CE`), 5 cultures (**Renaissance & Baroque Europe**, **Ottoman & Levantine Empire**, **Dutch & Atlantic Maritime Republic**, **Atlantic Colonial Port & Presidio**, **Edo / East Asian Castle Town**), and signature buildings (`printing_house`, `coffeehouse`, `gunsmith_foundry`, `university`, `customs_bourse`).
   - **Era-Scaled Population Bounds & Presets:** Added `populationBounds` to every era profile (`Classical`: 50–100k, `Medieval`: 50–120k, `Early Modern`: 150–500k) so the UI input min/max, logarithmic slider, and quick-pick preset chips dynamically adjust whenever switching eras.
   - **Trace Italienne Star-Forts:** Added angular projecting star-bastion geometry (`bastion_fort`, `star_fort`, `double_star_fort`) in `src/sim/layout.js` plus Early Modern floorplans (`coffeehouse`, `printing_house`, `gunsmith_foundry`, `university`, `customs_bourse`) in `src/sim/interior.js`.
-  - **3-Era Continuity (`Classical → Medieval → Early Modern`):** Extended `src/sim/continuity.js` and the viewport **Era Timeline Bar** to accumulate multiple historic wall rings, carry forward ruins, merge 4-stage multi-era building histories, convert Medieval Monasteries → Universities and Keeps → Star Citadels, and step forward with one-click **Advance to Early Modern →** (bumped `index.html` assets to `?v=0.6b`).
+  - **3-Era Continuity (`Classical → Medieval → Early Modern`):** Extended `src/sim/continuity.js` and the viewport **Era Timeline Bar** to accumulate multiple historic wall rings, carry forward ruins, merge 4-stage multi-era building histories, convert Medieval Monasteries → Universities and Keeps → Star Citadels, and step forward with one-click **Advance to Early Modern →**.
+- **Phase 6C — Industrial / 19th Century Era & 4-Era Continuity:**
+  - `data/eras/industrial.js`, `data/cultures/industrial.js`, `data/naming/industrial.js` — Complete 19th-century era (`c. 1815 – 1914 CE`, population bounds `500 – 2,000,000`, presets `2.5k / 15k / 65k / 250k / 1M`), 5 distinct cultures (**Victorian British**, **Continental Belle Époque / Ringstraße**, **North American Gilded Age**, **Eastern Imperial**, **Meiji / Modernizing East Asia**), and 6 signature buildings (`rail_station`, `steam_factory`, `gasworks_power`, `telegraph_post`, `hospital`, `department_arcade`).
+  - **Rail Corridors & Ring Boulevards:** Added gentle-grade railway corridors (`layout.railways`) rendered with steel rails, perpendicular sleepers, and station turntables in `src/ui/viewport.js` & `src/ui/export.js`, plus tree-lined **Ring Boulevards** (`wallType: 'ring_boulevard'`) and **Outer Detached Forts** (`detached_forts`) replacing obsolete inner walls, alongside bespoke floorplans for **Railway Termini**, **Steam Factories**, and **Charity Hospitals** in `src/sim/interior.js`.
+  - **4-Era Continuity (`Classical → Medieval → Early Modern → Industrial`):** Generalized `generateEraTimeline()` across `ERA_SEQUENCE`, adding Early Modern → Industrial foundry/press/wall-to-boulevard conversions, 5-stage building histories, 3 accumulated historic wall rings, and one-click **Advance to Industrial →** (bumped `index.html` assets to `?v=0.6c`).
 
 ---
 
@@ -72,8 +76,7 @@
 
 ## Next Recommended Steps
 
-1. Have the user refresh `index.html` and explore **Phase 6B**:
-   - Switch **Era** to **Early Modern / Renaissance** — notice the population slider, max bound (500k), and preset chips (`600 / 3.5k / 15k / 60k / 250k`) scale automatically to the era!
-   - Try all 5 Early Modern cultures, inspect the **star-fort (*trace italienne*) bastions** on the map, and open floorplans for a **Coffeehouse**, **Printing Press**, or **Gunsmith & Cannon Foundry**.
-   - Pick **Founding Era: Classical Antiquity (3-Era Continuity)** (or click **Advance to Medieval →** then **Advance to Early Modern →**) to scrub across all 3 eras on the exact same terrain and trace 4-stage building histories & accumulated wall rings!
-2. Begin **Phase 6C — Industrial / 19th Century Era** (`data/eras/industrial.js`, `data/cultures/industrial.js`, `data/naming/industrial.js`, rail corridors & stations, factories, tenement blocks, police precincts, demolished medieval/star-fort ring boulevards, population bounds up to 2M, and `Early Modern → Industrial` continuity).
+1. Have the user refresh `index.html` and explore **Phase 6C**:
+   - Switch **Era** to **Industrial / 19th Century** — population range jumps to `500 – 2,000,000` (`2.5k` to `1M` presets), railway tracks & termini appear cleanly on the map, and major cities feature tree-lined **Ring Boulevards**.
+   - Try all 5 Industrial cultures, open floorplans for a **Railway Terminus**, **Steam Mill / Factory**, or **Hospital**, and try **Founding Era: Classical Antiquity (4-Era Continuity)** (or step forward from Classical → Medieval → Early Modern → Industrial) to inspect 3 accumulated historic wall rings and 5-stage building histories!
+2. Begin **Phase 6D — Modern Era** (`data/eras/modern.js`, `data/cultures/modern.js`, `data/naming/modern.js`, expressways/highways, commercial downtown towers, airports/transit hubs, modern hospitals & universities, historic preserved Old Town core & ruins, population bounds up to 10M, and complete 5-era `Classical → Medieval → Early Modern → Industrial → Modern` progression).

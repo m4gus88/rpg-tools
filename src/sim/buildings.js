@@ -17,12 +17,17 @@
     amphitheatre: 1,
     theatre: 2,
     major_temple: 3,
+    rail_station: 3.5,
     monastery: 4,
     university: 4.5,
+    hospital: 4.8,
     curia: 5,
     basilica: 6,
     customs_bourse: 6.5,
+    department_arcade: 6.8,
     macellum: 7,
+    steam_factory: 7.5,
+    gasworks_power: 8.5,
     public_baths: 8,
     barracks: 9,
     aqueduct_cistern: 10,
@@ -40,6 +45,7 @@
     inn: 22,
     coffeehouse: 22.5,
     watch_station: 23,
+    telegraph_post: 23.5,
     merchant_house: 24,
     moneychanger: 25,
     printing_house: 25.5,
@@ -98,6 +104,19 @@
           depth: rng.float(12, 17),
           shape: isCeltic ? 'round' : 'rect'
         };
+      case 'rail_station':
+        return { width: rng.float(22, 30), depth: rng.float(13, 17), shape: 'rect' };
+      case 'steam_factory':
+        return { width: rng.float(18, 26), depth: rng.float(11, 15), shape: 'rect' };
+      case 'hospital':
+      case 'department_arcade':
+        return { width: rng.float(18, 25), depth: rng.float(14, 19), shape: 'courtyard' };
+      case 'gasworks_power': {
+        const d = rng.float(13, 17);
+        return { width: d, depth: d, shape: 'round' };
+      }
+      case 'telegraph_post':
+        return { width: rng.float(11, 15), depth: rng.float(9, 12), shape: 'rect' };
       case 'monastery':
       case 'university':
         return { width: rng.float(18, 25), depth: rng.float(15, 21), shape: 'courtyard' };
@@ -775,6 +794,19 @@
           const minR = (ruin.radius || 16) + 3.5;
           for (let p = 0; p < testPts.length; p++) {
             if (G.dist(testPts[p], ruin.point) < minR) return null;
+          }
+        }
+      }
+      // 2.5 Exact clearance against active Railway Corridors (stations may sit close alongside!)
+      if (Array.isArray(layout.railways) && layout.railways.length > 0 && data.typeId !== 'rail_station') {
+        const G = CityGen.core.geom;
+        for (const rail of layout.railways) {
+          for (let s = 0; s < rail.points.length - 1; s++) {
+            for (let p = 0; p < testPts.length; p++) {
+              if (G.pointToSegmentDist(testPts[p], rail.points[s], rail.points[s + 1]) < 6.5) {
+                return null;
+              }
+            }
           }
         }
       }

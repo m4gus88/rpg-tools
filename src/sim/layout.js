@@ -527,6 +527,36 @@
         arterial: isLarge ? 'Flagstone & Compacted Gravel Main Dori' : 'Well-Kept Gravel Castle Street',
         secondary: 'Packed Gravel Machi Street with Wooden Drains',
         lane: 'Narrow Timber-Fenced Roji Alley'
+      },
+      victorian_british: {
+        highway: 'Macadamized Turnpike & Coaching Highway',
+        arterial: isLarge ? 'Granite-Sett Boulevard with Gaslamps & Tramway' : 'Cobbled High Street with Kerb Pavements',
+        secondary: 'Granite-Sett & Macadam Terraced Street',
+        lane: 'Narrow Brick-Walled Mews & Back Alley'
+      },
+      continental_belle_epoque: {
+        highway: 'Tree-Lined Imperial Route Nationale',
+        arterial: isLarge ? 'Wide Haussmann Tree-Lined Boulevard with Gaslamps' : 'Paved Grand Avenue with Sidewalks',
+        secondary: 'Stone-Paved Boulevard & Quarter Street',
+        lane: 'Narrow Paved Passage & Courtyard Lane'
+      },
+      american_gilded: {
+        highway: 'Graded Macadam & Planked Turnpike',
+        arterial: isLarge ? 'Granite-Block Avenue with Streetcar Tracks & Gaslamps' : 'Brick-Paved Main Street with Boardwalks',
+        secondary: 'Macadam & Brick-Paved Grid Street',
+        lane: 'Narrow Service Alley & Freight Slip'
+      },
+      imperial_eastern: {
+        highway: 'Imperial Post Highway & Cobble Road',
+        arterial: isLarge ? 'Wide Granite-Block Prospekt with Gaslamps' : 'Cobbled Main Prospekt',
+        secondary: 'Cobblestone Urban Street',
+        lane: 'Courtyard Archway & Side Pereulok'
+      },
+      meiji_modernizing: {
+        highway: 'Macadamized National Highway',
+        arterial: isLarge ? 'Gaslit Brick-and-Macadam Ginza Avenue' : 'Graded Gravel & Stone Curb Dori',
+        secondary: 'Compacted Gravel Machi Street',
+        lane: 'Narrow Wooden-Eaves Roji Alley'
       }
     };
 
@@ -605,6 +635,30 @@
         material: 'Sharpened oak/pine logs set atop an earthen bank behind a dry ditch (fossa)',
         heightMeters: 3.4,
         thicknessMeters: 1.5,
+        hasDitch: true,
+        hasWalkway: true,
+        condition
+      };
+    }
+
+    if (wt === 'ring_boulevard') {
+      return {
+        kind: 'Grand Ring Boulevard & Municipal Promenade (Former Wall Line)',
+        material: 'Wide tree-lined macadam & granite-sett circular boulevard laid directly over demolished historic ramparts, lined with parks and gaslamps',
+        heightMeters: 0,
+        thicknessMeters: 28,
+        hasDitch: false,
+        hasWalkway: true,
+        condition: 'Gaslit municipal ring avenue replacing obsolete masonry fortifications'
+      };
+    }
+
+    if (wt === 'detached_forts') {
+      return {
+        kind: 'Ring Boulevard & Outer Detached Masonry Forts',
+        material: 'Inner ring boulevard backed by a defensive perimeter of polygonal brick-and-concrete casemated forts, earthworks, and military rail links',
+        heightMeters: 6.5,
+        thicknessMeters: 16.0,
         hasDitch: true,
         hasWalkway: true,
         condition
@@ -725,6 +779,22 @@
         doors: 'Iron-shod oak portcullis, murder-holes, and heavy iron-bound oak leaves',
         customs: population >= 1200 ? 'Bailiff\'s tollgate (octroi) collecting market and cart dues' : 'Watchroom checking incoming merchants',
         hours: 'Open at prime bell; barred at curfew bell until dawn'
+      };
+    }
+    if (fort.wallType === 'ring_boulevard') {
+      return {
+        structure: 'Cast-Iron Excise Toll Barrier & Octroi Pavilion',
+        doors: 'Wrought-iron carriageway gates & customs inspection booths along the Ring Boulevard',
+        customs: 'Municipal octroi clerks levying duties on incoming carts, wine, coal, and livestock',
+        hours: 'Open continuously; gaslit and watched by police constables through the night'
+      };
+    }
+    if (fort.wallType === 'detached_forts') {
+      return {
+        structure: 'Brick-and-Iron Garrison Barrier & Casemate Gate',
+        doors: 'Armored iron-grate barrier flanked by loopholed guardhouses and telegraph post',
+        customs: 'Military police & municipal customs checkpoint inspecting freight and papers',
+        hours: 'Open dawn to midnight; guarded around the clock by regimental sentries'
       };
     }
     if (fort.wallType === 'bastion_fort' || fort.wallType === 'star_fort' || fort.wallType === 'double_star_fort') {
@@ -890,6 +960,51 @@
         artisan: 'Printers & Smiths Machi',
         residential: index === 0 ? 'Chonin Merchant Ward' : 'Nagaya Rowhouses',
         extramural: index === 0 ? 'Post-Road Suburb' : 'Temple Hills'
+      },
+      victorian_british: {
+        forum: 'Victoria Square & Exchange',
+        acropolis: 'Garrison Heights',
+        harbor: 'Steamship Docks & Wharves',
+        patrician: 'West End Terraces',
+        artisan: 'Mill & Foundry Quarter',
+        residential: index === 0 ? 'East End Tenements' : 'Railway Terraces',
+        extramural: index === 0 ? 'Gasworks & Rail Sidings' : 'Suburban Villas'
+      },
+      continental_belle_epoque: {
+        forum: 'Place de la Bourse & Opéra',
+        acropolis: 'Citadel Gardens',
+        harbor: 'Bassins & Entrepôt Quays',
+        patrician: 'Grand Boulevard Mansards',
+        artisan: 'Usines & Ateliers Quarter',
+        residential: index === 0 ? 'Old Faubourg Apartments' : 'Quartier des Ouvriers',
+        extramural: index === 0 ? 'Outer Rail Yards' : 'Banlieue Suburbs'
+      },
+      american_gilded: {
+        forum: 'Union Square & Financial Row',
+        acropolis: 'Armory Hill',
+        harbor: 'Freight Piers & Elevators',
+        patrician: 'Millionaires\' Row',
+        artisan: 'Foundry & Mill District',
+        residential: index === 0 ? 'Lower Tenement Ward' : 'Railroad Flats',
+        extramural: index === 0 ? 'Stockyards & Rail Depot' : 'Streetcar Suburbs'
+      },
+      imperial_eastern: {
+        forum: 'Imperial Prospekt & Bourse',
+        acropolis: 'Fortress Citadel',
+        harbor: 'Steamship Pristan & Silos',
+        patrician: 'Noble Prospekt Palaces',
+        artisan: 'Zavod Factory Quarter',
+        residential: index === 0 ? 'Courtyard Tenements' : 'Vokzal District',
+        extramural: index === 0 ? 'Outer Rail Yards' : 'Dacha Suburbs'
+      },
+      meiji_modernizing: {
+        forum: 'Ginza Brick Quarter',
+        acropolis: 'Imperial Garrison Hill',
+        harbor: 'Treaty Port Steam Docks',
+        patrician: 'Yamanote Brick Villas',
+        artisan: 'Silk Filature & Ironworks',
+        residential: index === 0 ? 'Shitamachi Machiya Ward' : 'Station Quarter',
+        extramural: index === 0 ? 'Rail Yards & Coal Depots' : 'Outer Temple Hills'
       }
     };
 
@@ -956,10 +1071,11 @@
     const orientAngle = wallBuild.orientAngle;
 
     let outerWallPolygon = null;
-    if (fort.wallType === 'double_wall_citadel' || fort.wallType === 'double_star_fort') {
+    if (fort.wallType === 'double_wall_citadel' || fort.wallType === 'double_star_fort' || fort.wallType === 'detached_forts') {
+      const outScale = fort.wallType === 'detached_forts' ? Math.max(38, walledRadius * 0.16) : Math.max(18, walledRadius * 0.085);
       outerWallPolygon = wallPolygon.map((p) => {
         const dir = G.normalize(G.sub(p, civic));
-        const candidate = G.add(p, G.scale(dir, Math.max(18, walledRadius * 0.085)));
+        const candidate = G.add(p, G.scale(dir, outScale));
         return pullToDryLand(candidate, civic, terrain, 1.4);
       });
     }
@@ -1693,6 +1809,48 @@
       }
     }
 
+    // 7. Rail Corridors & Termini (Industrial Era+, pop >= 1,500)
+    const railways = [];
+    if ((eraId === 'industrial' || eraId === 'modern') && manifest.summary.population >= 1500) {
+      const wr = terrain.meta.worldRadius;
+      const railLinesWanted = manifest.summary.population >= 45000 ? 2 : 1;
+      const baseLandRoutes = externalRoutes.filter((r) => r.type !== 'sea_lane' && r.points.length >= 2);
+      for (let rIdx = 0; rIdx < railLinesWanted; rIdx++) {
+        // Pick a dry corridor angle offset from the sea/citadel so the terminus sits neatly at the urban rim
+        const routeRef = baseLandRoutes[rIdx];
+        let railAng = routeRef
+          ? Math.atan2(routeRef.points[routeRef.points.length - 1].y - civic.y, routeRef.points[routeRef.points.length - 1].x - civic.x) + (rIdx === 0 ? 0.24 : -0.28)
+          : orientAngle + Math.PI * (0.25 + rIdx * 0.9);
+
+        const edgePt = pullToDryLand(
+          { x: civic.x + Math.cos(railAng) * wr * 0.96, y: civic.y + Math.sin(railAng) * wr * 0.96 },
+          civic,
+          terrain,
+          1.2
+        );
+        const stationDist = Math.max(65, Math.min(walledRadius * 0.78, urbanRadius * 0.68));
+        const stationPt = pullToDryLand(
+          { x: civic.x + Math.cos(railAng) * stationDist, y: civic.y + Math.sin(railAng) * stationDist },
+          civic,
+          terrain,
+          1.4
+        );
+        if (G.dist(edgePt, stationPt) > 60) {
+          // Gentle-curve rail alignment (low wobble — steam trains need broad curves!)
+          const pts = traceTerrainRoad(edgePt, stationPt, terrain, rng, 0.03);
+          const neighborName = (routeRef && routeRef.neighbor && routeRef.neighbor.name) || (rIdx === 0 ? 'Main Trunk' : 'Branch');
+          railways.push({
+            id: `rail-${rIdx}`,
+            name: rIdx === 0 ? `${neighborName} Main Railway Line` : `${neighborName} Branch Line`,
+            points: pts,
+            stationPoint: pts[pts.length - 1],
+            originEra: eraId,
+            status: 'active'
+          });
+        }
+      }
+    }
+
     return {
       meta: {
         eraId,
@@ -1713,6 +1871,7 @@
       bridges,
       externalRoutes,
       roads,
+      railways,
       districts,
       landmarks,
       historicWallRings,

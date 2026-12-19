@@ -16,12 +16,15 @@ require('../src/core/geom.js');
 require('../data/eras/classical.js');
 require('../data/eras/medieval.js');
 require('../data/eras/early_modern.js');
+require('../data/eras/industrial.js');
 require('../data/cultures/classical.js');
 require('../data/cultures/medieval.js');
 require('../data/cultures/early_modern.js');
+require('../data/cultures/industrial.js');
 require('../data/naming/classical.js');
 require('../data/naming/medieval.js');
 require('../data/naming/early_modern.js');
+require('../data/naming/industrial.js');
 require('../src/sim/demographics.js');
 require('../src/sim/region.js');
 require('../src/sim/terrain.js');
@@ -1872,6 +1875,120 @@ test('Phase 6B: 3-Era Continuity (Classical -> Medieval -> Early Modern) accumul
   assert.strictEqual(step2.snapshots[2].manifest.meta.cultureId, 'ottoman_imperial', 'Byzantine city should evolve by default to Ottoman Imperial');
 
   console.log(`  [CONTINUITY-6B] Verified 3-era chain (${cls.buildingData.settlementName} -> ${med.buildingData.settlementName} -> ${em.buildingData.settlementName}): ${em.layout.historicWallRings.length} wall rings, 4-stage history on ${deepHist.name}`);
+});
+
+test('Phase 6C: Industrial era bounds (up to 2M), all 5 cultures, rail corridors, ring boulevards & factory/station/hospital floorplans', () => {
+  const emEra = CityGen.getEra('early_modern');
+  const indEra = CityGen.getEra('industrial');
+  assert.ok(indEra, 'Industrial era must be registered');
+  assert.strictEqual(indEra.order, 4);
+  assert.ok(indEra.populationBounds.max > emEra.populationBounds.max, 'Industrial max population must scale higher than Early Modern');
+
+  const indCultures = CityGen.listCulturesForEra('industrial');
+  assert.strictEqual(indCultures.length, 5, 'Should have 5 Industrial cultures');
+
+  for (const cult of indCultures) {
+    const snap = CityGen.sim.generateCitySnapshot({
+      seed: `IND-${cult.id.toUpperCase()}-65K`,
+      eraId: 'industrial',
+      cultureId: cult.id,
+      settlementAge: 'established',
+      heritage: 'crossroads',
+      targetPopulation: 65000,
+      terrainFeatures: ['hills', 'river', 'seashore'],
+      role: 'trade_hub'
+    });
+
+    assert.strictEqual(snap.manifest.meta.eraId, 'industrial');
+    assert.ok(snap.layout.railways && snap.layout.railways.length >= 1, `${cult.id} 65k city must generate railway corridor(s)`);
+    assert.strictEqual(snap.layout.fortifications.wallType, 'ring_boulevard', `${cult.id} 65k trade hub should feature a Ring Boulevard`);
+    assert.ok(snap.buildingData.buildings.length >= 50, `${cult.id} should place >= 50 buildings`);
+    assert.ok(snap.factionData.factions.length >= 4, `${cult.id} should generate 19th-century unions/machines/gangs`);
+  }
+
+  // Test 1,000,000-pop Industrial Metropolis scaling + SVG railways layer
+  const megacity = CityGen.sim.generateCitySnapshot({
+    seed: 'MANCHESTER-1M',
+    eraId: 'industrial',
+    cultureId: 'victorian_british',
+    settlementAge: 'ancient',
+    targetPopulation: 1000000,
+    terrainFeatures: ['river', 'plains', 'seashore'],
+    role: 'capital'
+  });
+  assert.ok(megacity.manifest.summary.population >= 900000, '1M Industrial metropolis must not be clamped below 900k');
+  assert.ok(megacity.layout.railways.length >= 2, '1M metropolis should have 2 rail corridors');
+  const svg = CityGen.exporter.generateMapSVG(megacity, { themeId: 'blueprint' });
+  assert.ok(svg.includes('id="railways"'), 'SVG export must include railways layer for Industrial cities');
+
+  // Verify bespoke Industrial floorplans (rail_station, steam_factory, hospital)
+  const stFp = CityGen.sim.generateFloorplan({
+    building: { id: 'ind-st', name: 'Victoria Central Station', typeId: 'rail_station', typeName: 'Railway Station', category: 'civic', shape: 'rect', width: 26, depth: 15, households: 0, workers: 30, originEra: 'industrial', streetName: 'Station Road', districtName: 'Victoria Square' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(stFp.archetype, 'rail_station');
+  assert.strictEqual(stFp.originEra, 'industrial');
+  assert.ok(stFp.floors[0].rooms.some((r) => /Train Platform|Ticket Concourse/i.test(r.name)));
+
+  const facFp = CityGen.sim.generateFloorplan({
+    building: { id: 'ind-fac', name: 'Ashworth Steam Mill', typeId: 'steam_factory', typeName: 'Steam Mill', category: 'craft', shape: 'rect', width: 22, depth: 14, households: 0, workers: 45, originEra: 'industrial', streetName: 'Mill Street', districtName: 'Foundry Quarter' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(facFp.archetype, 'steam_factory');
+  assert.ok(facFp.floors[0].rooms.some((r) => /Steam Boiler|Machinery/i.test(r.name)));
+
+  const hospFp = CityGen.sim.generateFloorplan({
+    building: { id: 'ind-hosp', name: 'St. Jude Infirmary', typeId: 'hospital', typeName: 'Hospital', category: 'civic', shape: 'courtyard', width: 22, depth: 16, households: 0, workers: 24, originEra: 'industrial', streetName: 'Infirmary Road', districtName: 'West End' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(hospFp.archetype, 'hospital');
+  assert.ok(hospFp.floors[0].rooms.some((r) => /Operating Theatre|Sick Ward/i.test(r.name)));
+
+  console.log('  [INDUSTRIAL-6C] Verified all 5 cultures, 1M scaling, railways, ring boulevards & station/factory/hospital floorplans');
+});
+
+test('Phase 6C: Full 4-Era Continuity (Classical -> Medieval -> Early Modern -> Industrial) preserves terrain, 3 wall rings & 5-stage histories', () => {
+  const tl = CityGen.sim.generateEraTimeline({
+    seed: 'FOUR-ERA-80K',
+    eraId: 'industrial',
+    foundingEraId: 'classical',
+    cultureId: 'continental_belle_epoque',
+    settlementAge: 'ancient',
+    heritage: 'auto',
+    targetPopulation: 80000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'port'
+  });
+
+  assert.strictEqual(tl.snapshots.length, 4, 'Classical -> Industrial must produce 4 era snapshots');
+  assert.strictEqual(tl.activeIndex, 3);
+  const [cls, med, em, ind] = tl.snapshots;
+
+  assert.strictEqual(cls.terrain, ind.terrain, 'All 4 eras must share the exact same immutable terrain');
+  assert.deepStrictEqual(ind.continuity.eraChain, ['classical', 'medieval', 'early_modern', 'industrial']);
+  assert.ok(ind.layout.historicWallRings.length >= 3, '4-era city must preserve Classical, Medieval & Early Modern wall rings');
+  assert.ok(ind.layout.railways.length >= 1, 'Industrial snapshot must add rail corridors');
+
+  const ancientBld = ind.buildingData.buildings.find((b) => Array.isArray(b.history) && b.history.length >= 5);
+  assert.ok(ancientBld, 'Enduring landmark building must accumulate a 5-stage chronicle across 4 eras');
+
+  // Verify stepping forward 3 times via advanceTimelineToNextEra
+  let chain = CityGen.sim.generateEraTimeline({
+    seed: 'STEP-4ERA-3K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 3500,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> medieval
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> early_modern
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> industrial
+  assert.strictEqual(chain.snapshots.length, 4);
+  assert.strictEqual(chain.snapshots[3].manifest.meta.eraId, 'industrial');
+
+  console.log(`  [CONTINUITY-6C] Verified 4-era chain (${cls.buildingData.settlementName} -> ${ind.buildingData.settlementName}): ${ind.layout.historicWallRings.length} wall rings, 5-stage history on ${ancientBld.name}`);
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

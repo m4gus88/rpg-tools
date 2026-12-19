@@ -134,7 +134,7 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 - [x] Add `early_modern` era profile, cultures, naming, bastion star-forts (*trace italienne*), printing houses, coffeehouses, guild bourses, universities, era-scaled UI population bounds/presets, and `Medieval → Early Modern` (and full 3-era `Classical → Medieval → Early Modern`) continuity.
 
 ### Phase 6C — Industrial / 19th Century Era
-- [ ] Add `industrial` era profile, cultures, naming, rail corridors & stations, factories, tenement blocks, police precincts, demolished medieval wall ring boulevards, and `Early Modern → Industrial` continuity.
+- [x] Add `industrial` era profile, cultures, naming, rail corridors & stations, factories, tenement blocks, police precincts, demolished medieval/star-fort wall ring boulevards, population bounds up to 2M, and `Early Modern → Industrial` (up to 4-era `Classical → Industrial`) continuity.
 
 ### Phase 6D — Modern Era
 - [ ] Add `modern` era profile, cultures, naming, highways/arterials, commercial downtown, hospitals, civic districts, historic preserved old-town core & ruins, and full `Classical → Medieval → Early Modern → Industrial → Modern` progression.
