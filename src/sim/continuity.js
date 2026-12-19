@@ -63,12 +63,29 @@
     meiji_modernizing: 'edo_east'
   };
 
-  const ERA_SEQUENCE = ['classical', 'medieval', 'early_modern', 'industrial'];
+  const INDUSTRIAL_TO_MODERN_CULTURE = {
+    victorian_british: 'european_historic',
+    continental_belle_epoque: 'european_historic',
+    american_gilded: 'north_american_metro',
+    imperial_eastern: 'european_historic',
+    meiji_modernizing: 'east_asian_megacity'
+  };
+
+  const MODERN_TO_INDUSTRIAL_CULTURE = {
+    european_historic: 'continental_belle_epoque',
+    north_american_metro: 'american_gilded',
+    east_asian_megacity: 'meiji_modernizing',
+    middle_eastern_gulf: 'imperial_eastern',
+    latin_american_metro: 'american_gilded'
+  };
+
+  const ERA_SEQUENCE = ['classical', 'medieval', 'early_modern', 'industrial', 'modern'];
 
   const NEXT_ERA_MAP = {
     classical: 'medieval',
     medieval: 'early_modern',
-    early_modern: 'industrial'
+    early_modern: 'industrial',
+    industrial: 'modern'
   };
 
   function getNextEraId(eraId) {
@@ -85,8 +102,11 @@
     if (fromEraId === 'early_modern' && toEraId === 'industrial') {
       return EARLY_MODERN_TO_INDUSTRIAL_CULTURE[fromCultureId] || 'continental_belle_epoque';
     }
+    if (fromEraId === 'industrial' && toEraId === 'modern') {
+      return INDUSTRIAL_TO_MODERN_CULTURE[fromCultureId] || 'european_historic';
+    }
     const list = CityGen.listCulturesForEra(toEraId);
-    return (list[0] && list[0].id) || 'continental_belle_epoque';
+    return (list[0] && list[0].id) || 'european_historic';
   }
 
   function getDefaultPredecessorCulture(toEraId, toCultureId, fromEraId) {
@@ -98,6 +118,9 @@
     }
     if (fromEraId === 'early_modern' && toEraId === 'industrial') {
       return INDUSTRIAL_TO_EARLY_MODERN_CULTURE[toCultureId] || 'renaissance_europe';
+    }
+    if (fromEraId === 'industrial' && toEraId === 'modern') {
+      return MODERN_TO_INDUSTRIAL_CULTURE[toCultureId] || 'continental_belle_epoque';
     }
     const list = CityGen.listCulturesForEra(fromEraId);
     return (list[0] && list[0].id) || 'roman';
@@ -339,11 +362,13 @@
       .fork(`continuity:${baseMeta.eraId}:${baseMeta.cultureId}->${targetEraId}:${targetCultureId}`);
 
     const defaultGrowthMult =
-      targetEraId === 'industrial'
-        ? rng.float(1.75, 2.8)
-        : targetEraId === 'early_modern'
-          ? rng.float(1.35, 1.95)
-          : rng.float(1.15, 1.55);
+      targetEraId === 'modern'
+        ? rng.float(2.0, 3.6)
+        : targetEraId === 'industrial'
+          ? rng.float(1.75, 2.8)
+          : targetEraId === 'early_modern'
+            ? rng.float(1.35, 1.95)
+            : rng.float(1.15, 1.55);
     const targetPop =
       config.targetPopulation !== undefined && config.targetPopulation !== null
         ? config.targetPopulation
@@ -403,6 +428,7 @@
     const baseCityLabel = (baseScene.buildingData && baseScene.buildingData.settlementName) || baseMeta.seed;
     const isMedToEarlyMod = baseMeta.eraId === 'medieval' && targetEraId === 'early_modern';
     const isEarlyModToInd = baseMeta.eraId === 'early_modern' && targetEraId === 'industrial';
+    const isIndToMod = baseMeta.eraId === 'industrial' && targetEraId === 'modern';
 
     const historicRuins = Array.isArray(baseScene.layout.historicRuins)
       ? baseScene.layout.historicRuins.map((r) =>
@@ -584,6 +610,46 @@
               `Founded as ${oldPress.name}, printing broadsheets, maps, and books on hand-pulled wooden presses.`,
               `Installed iron steam-rotary presses and telegraph wire feeds during the 19th-century media boom.`,
               `Publishes daily morning and evening editions as ${newName}.`
+            )
+        });
+      }
+    }
+
+    // Industrial -> Modern adaptive-reuse & transit modernization conversions!
+    if (isIndToMod) {
+      const oldStation = baseBuildings.find((b) => b.typeId === 'rail_station');
+      if (oldStation) {
+        repurposeCandidates.push({
+          kind: 'building',
+          targetTypeIds: ['rail_station'],
+          originEra: oldStation.originEra || baseMeta.eraId,
+          status: 'surviving',
+          originalName: oldStation.name,
+          note: `Victorian iron-and-glass train shed of ${oldStation.name} restored and integrated with modern high-speed rail and metro platforms.`,
+          buildHistory: (newName) =>
+            mergePriorHistory(
+              oldStation,
+              `Opened as ${oldStation.name}, linking the 19th-century city to the national steam rail network.`,
+              `Electrified in the mid-20th century with underground metro connections excavated beneath its historic concourse.`,
+              `Operates today as ${newName}, a landmark transit hub pairing steel-and-glass concourses with restored 19th-century arches.`
+            )
+        });
+      }
+      const oldMill = baseBuildings.find((b) => b.typeId === 'steam_factory');
+      if (oldMill) {
+        repurposeCandidates.push({
+          kind: 'building',
+          targetTypeIds: ['museum_library', 'department_arcade', 'office_tower'],
+          originEra: oldMill.originEra || baseMeta.eraId,
+          status: 'repurposed',
+          originalName: oldMill.name,
+          note: `Adaptive-reuse heritage brick landmark converted from the 19th-century ${oldMill.name}.`,
+          buildHistory: (newName) =>
+            mergePriorHistory(
+              oldMill,
+              `Built as ${oldMill.name}, a red-brick steam factory driving the city's industrial boom.`,
+              `Heavy manufacturing moved to outer logistics parks in the late 20th century, leaving the cavernous brick halls vacant before preservationists stepped in.`,
+              `Reopened as ${newName}, showcasing exposed 19th-century brick walls, iron columns, and skylights.`
             )
         });
       }
@@ -792,9 +858,11 @@
       const newFort = evolvedScene.layout.fortifications;
       const newWalledR = evolvedScene.layout.meta.walledRadius;
       if (newFort.wallType === 'none') {
-        ring.fate = isEarlyModToInd
-          ? `Leveled during 19th-century modernization to open land for railway approaches and expanding suburbs.`
+        ring.fate = isEarlyModToInd || isIndToMod
+          ? `Absorbed into the modern street grid and municipal greenbelt parks as the metro expanded.`
           : `Dismantled ruins & robbed-out foundations marking the former ${ring.eraName} perimeter.`;
+      } else if (newFort.wallType === 'metro_beltway') {
+        ring.fate = `Encircled by the new orbital metro beltway while the historic ${ring.eraName} ring survives as an inner heritage boulevard.`;
       } else if (newFort.wallType === 'ring_boulevard' || newFort.wallType === 'detached_forts') {
         ring.fate = `Demolished in the 19th century and transformed into a grand tree-lined Ring Boulevard and public parks encircling the historic core.`;
       } else if (newWalledR > ring.walledRadius * 1.12) {
@@ -901,7 +969,14 @@
           i === 0 && params.foundingCultureId
             ? params.foundingCultureId
             : getDefaultPredecessorCulture(chain[i + 1], cultures[i + 1], chain[i]);
-        const shrink = chain[i + 1] === 'industrial' ? rng.float(0.28, 0.52) : chain[i + 1] === 'early_modern' ? rng.float(0.45, 0.72) : rng.float(0.58, 0.86);
+        const shrink =
+          chain[i + 1] === 'modern'
+            ? rng.float(0.24, 0.48)
+            : chain[i + 1] === 'industrial'
+              ? rng.float(0.28, 0.52)
+              : chain[i + 1] === 'early_modern'
+                ? rng.float(0.45, 0.72)
+                : rng.float(0.58, 0.86);
         const eraObj = CityGen.getEra(chain[i]);
         const maxEraPop = (eraObj && eraObj.populationBounds && eraObj.populationBounds.max) || 100000;
         pops[i] = Math.max(350, Math.min(Math.round(maxEraPop * 0.65), Math.round(pops[i + 1] * shrink)));

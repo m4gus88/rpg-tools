@@ -98,6 +98,26 @@
       meiji_modernizing: [
         { name: 'Zaibatsu & Ministry Modernizers', agenda: 'Accelerate rail lines, brick silk filatures, telegraph links, and treaty-port exports.', secret: 'Quietly buying out traditional merchant houses to consolidate steam shipping.' },
         { name: 'Freedom & People\'s Rights Movement', agenda: 'Demand constitutional assemblies, fair mill wages, and local press freedoms.', secret: 'Holding secret political debates upstairs in a popular Ginza milk hall.' }
+      ],
+      european_historic: [
+        { name: 'Municipal Heritage & Transit Coalition', agenda: 'Expand pedestrian Old Town zones, greenbelt rail, and cultural museum funding.', secret: 'Quietly locked in a fierce rezoning fight over an ancient archaeological dig beneath a new metro stop.' },
+        { name: 'Chamber of Commerce & Developers', agenda: 'Fast-track commercial towers, outer tech parks, and airport expansion.', secret: 'Lobbying behind closed doors to waive historic sightline height restrictions.' }
+      ],
+      north_american_metro: [
+        { name: 'City Hall Pro-Growth Coalition', agenda: 'Attract corporate headquarters, stadium subsidies, and beltway expressway expansion.', secret: 'Concealing a major municipal pension shortfall while pitching a new downtown tower.' },
+        { name: 'Neighborhood & Transit Advocates', agenda: 'Defend affordable housing, expand metro rail, and audit police & zoning boards.', secret: 'Coordinating investigative leaks with reporters at the city newsroom.' }
+      ],
+      east_asian_megacity: [
+        { name: 'Metropolitan Development Consortium', agenda: 'Link bullet-rail super-hubs, high-rise residential towers, and robotics campuses.', secret: 'Quietly negotiating underground land swaps beneath an old neighborhood shrine.' },
+        { name: 'Civic Preservation & Labor Union', agenda: 'Protect neighborhood machiya alleys, worker hours, and seismic safety inspections.', secret: 'Whistleblowing falsified concrete-stress reports on a waterfront tower.' }
+      ],
+      middle_eastern_gulf: [
+        { name: 'Vision Development Authority', agenda: 'Build iconic skyline towers, free-trade port zones, and global aviation links.', secret: 'Racing to cover a liquidity crunch on an ambitious coastal reclamation project.' },
+        { name: 'Old Souq & Heritage Council', agenda: 'Preserve traditional markets, local merchant leases, and maritime heritage.', secret: 'Holding quiet negotiations with rival regional shipping funds.' }
+      ],
+      latin_american_metro: [
+        { name: 'Metropolitan Modernization Bloc', agenda: 'Expand metro transit, airport logistics, and international investment zones.', secret: 'Quietly steering highway construction bids toward connected family conglomerates.' },
+        { name: 'University & Neighborhood Assembly', agenda: 'Champion public hospitals, university funding, and Centro Histórico preservation.', secret: 'Organizing a massive city-wide civic march ahead of municipal elections.' }
       ]
     };
     return map[cultureId] || map.roman;
@@ -124,7 +144,12 @@
       continental_belle_epoque: 'Syndicat of',
       american_gilded: 'Brotherhood of',
       imperial_eastern: 'Society of',
-      meiji_modernizing: 'Association of'
+      meiji_modernizing: 'Association of',
+      european_historic: 'Federation of',
+      north_american_metro: 'Metro Union of',
+      east_asian_megacity: 'Association of',
+      middle_eastern_gulf: 'Chamber of',
+      latin_american_metro: 'Sindicato of'
     };
     return map[cultureId] || 'Guild of';
   }
@@ -150,7 +175,12 @@
       continental_belle_epoque: ['Occult Martinist Lodge', 'Bohemian Absinthe Circle', 'Symbolist Esoteric Society'],
       american_gilded: ['Spiritualist Mediums\' Parlor', 'Secret Fraternal Order of the Rail', 'Midnight Revivalist Circle'],
       imperial_eastern: ['Mystic Salon of the White Dove', 'Underground Narodnik Circle', 'Esoteric Hermetic Club'],
-      meiji_modernizing: ['Secret Kokkuri Spiritualists', 'Modernist Literary Circle', 'Shugendo Mountain Society']
+      meiji_modernizing: ['Secret Kokkuri Spiritualists', 'Modernist Literary Circle', 'Shugendo Mountain Society'],
+      european_historic: ['Old-Town Urban Explorers & Catacomb Society', 'Esoteric Heritage Lodge', 'Underground Hackerspace Collective'],
+      north_american_metro: ['New-Age Esoteric Fellowship', 'Underground Hacker Collective', 'Midnight Urban-Exploration Crew'],
+      east_asian_megacity: ['Hidden Shrine Preservation Society', 'Back-Alley Cyber Collective', 'Occult Urban-Legend Circle'],
+      middle_eastern_gulf: ['Heritage Antiquities Circle', 'Private Desert-Star Society', 'Underground Tech Collective'],
+      latin_american_metro: ['Centro Histórico Mystery Circle', 'Underground Radio Collective', 'Esoteric Folk-Saint Society']
     };
     return map[cultureId] || map.roman;
   }
@@ -177,7 +207,12 @@
         continental_belle_epoque: ['Les Apaches du Quai', 'Canal-Lock Burglars', 'Red-Lantern Smugglers'],
         american_gilded: ['The Waterfront Plug-Uglies', 'Pier-Side Syndicate', 'River-Barge Runners'],
         imperial_eastern: ['The Odessa Port-Wolves', 'Pristan Smugglers', 'Fog-Quay Crew'],
-        meiji_modernizing: ['The Treaty-Port Smugglers', 'Hatoba Yakuza', 'Steam-Dock Gamblers']
+        meiji_modernizing: ['The Treaty-Port Smugglers', 'Hatoba Yakuza', 'Steam-Dock Gamblers'],
+        european_historic: ['The Container-Port Syndicate', 'Marina Smuggling Ring', 'Old-Dock Crew'],
+        north_american_metro: ['The Pier-14 Syndicate', 'Waterfront Boosters', 'Bayfront Contraband Crew'],
+        east_asian_megacity: ['The Bayshore Syndicate', 'Container-Yard Yakuza', 'Neon-Harbor Crew'],
+        middle_eastern_gulf: ['The Free-Zone Smugglers', 'Marina Shadow Syndicate', 'Port-Gate Brokers'],
+        latin_american_metro: ['The Malecón Cartel', 'Container-Dock Syndicate', 'Bay-Shadow Crew']
       };
       return coastal[cultureId] || coastal.roman;
     }
@@ -201,7 +236,12 @@
       continental_belle_epoque: ['Les Apaches des Faubourgs', 'Boulevard Safe-Crackers', 'Black-Cap Crew'],
       american_gilded: ['The Five-Points Gang', 'Railroad Boxcar Crew', 'Saloon-Alley Syndicate'],
       imperial_eastern: ['The Vokzal Pickpockets', 'Khitovka Night-Crew', 'Coal-Yard Thieves'],
-      meiji_modernizing: ['The Shitamachi Bakuto', 'Rail-Yard Tekiya', 'Back-Roji Syndicate']
+      meiji_modernizing: ['The Shitamachi Bakuto', 'Rail-Yard Tekiya', 'Back-Roji Syndicate'],
+      european_historic: ['The Ring-Road Crew', 'Metro Heist Syndicate', 'Night-Club Fixers'],
+      north_american_metro: ['The Beltway Chop-Shop Ring', 'Downtown Cyber-Fixers', 'Eastside Syndicate'],
+      east_asian_megacity: ['The Shinjuku Shadow-Syndicate', 'Back-Arcade Crew', 'Neon-District Fixers'],
+      middle_eastern_gulf: ['The Highway Contraband Ring', 'Back-Souq Brokers', 'Night-Logistics Crew'],
+      latin_american_metro: ['The Autopista Syndicate', 'Barrio Alto Crew', 'Downtown Fixers']
     };
     return inland[cultureId] || inland.roman;
   }
@@ -368,16 +408,16 @@
         secret: 'Quietly enforcing an unofficial dockworker boycott against rival foreign vessels.'
       },
       {
-        title: `${guildPrefix} Smiths, Machinists, Mill Hands & Builders`,
-        typeIds: ['blacksmith', 'armorer_fletcher', 'gunsmith_foundry', 'steam_factory', 'gasworks_power', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
-        agenda: 'Guarantee steady iron, coal, steam-mill wages, and public-works contracts.',
-        secret: 'Hoarding high-grade steel and coal stocks ahead of a threatened winter rail strike.'
+        title: `${guildPrefix} Engineers, Tech Workers & Manufacturers`,
+        typeIds: ['blacksmith', 'armorer_fletcher', 'gunsmith_foundry', 'steam_factory', 'tech_industrial_park', 'gasworks_power', 'carpenter_mason', 'quarry_mine', 'timber_yard'],
+        agenda: 'Guarantee steady infrastructure, power grid, industrial wages, and public-works contracts.',
+        secret: 'Withholding critical supply-chain components ahead of a heated municipal contract vote.'
       },
       {
-        title: `${guildPrefix} Railwaymen, Printers & Telegraph Clerks`,
-        typeIds: ['rail_station', 'printing_house', 'telegraph_post', 'university', 'school_rhetoric', 'coffeehouse'],
-        agenda: 'Protect press freedom, rail timetables, telegraph reliability, and municipal reform.',
-        secret: 'Using overnight mail trains and coded telegraph wires to distribute banned pamphlets.'
+        title: `${guildPrefix} Transit, Media, Telecom & Civic Workers`,
+        typeIds: ['rail_station', 'airport_heliport', 'printing_house', 'telegraph_post', 'museum_library', 'university', 'school_rhetoric', 'coffeehouse'],
+        agenda: 'Protect press independence, transit schedules, public institutions, and urban reform.',
+        secret: 'Leaking sensitive municipal transit and redevelopment documents to investigative journalists.'
       },
       {
         title: `${guildPrefix} Weavers, Fullers & Potters`,

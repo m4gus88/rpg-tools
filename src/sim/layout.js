@@ -557,6 +557,36 @@
         arterial: isLarge ? 'Gaslit Brick-and-Macadam Ginza Avenue' : 'Graded Gravel & Stone Curb Dori',
         secondary: 'Compacted Gravel Machi Street',
         lane: 'Narrow Wooden-Eaves Roji Alley'
+      },
+      european_historic: {
+        highway: 'Divided Multi-Lane Motorway / Autobahn',
+        arterial: isLarge ? 'Tree-Lined Asphalt Boulevard with Tram & Bike Lanes' : 'Paved Urban Avenue with Sidewalks',
+        secondary: 'Paved Mixed-Use Street (Cobblestone in Old Town)',
+        lane: 'Pedestrianized Cobble Alley & Passage'
+      },
+      north_american_metro: {
+        highway: 'Divided Interstate Expressway (4–6 Lanes)',
+        arterial: isLarge ? 'Multi-Lane Asphalt Arterial Avenue with Traffic Signals' : 'Four-Lane Paved Boulevard',
+        secondary: 'Two-Lane Curbed Asphalt Street with Street Parking',
+        lane: 'Paved Rear Service Alley'
+      },
+      east_asian_megacity: {
+        highway: 'Elevated Urban Expressway & Tollway',
+        arterial: isLarge ? 'Wide Asphalt Dori with Subway Exits & Neon Signage' : 'Curbed Asphalt Avenue with Crosswalks',
+        secondary: 'Compact Paved Commercial Street',
+        lane: 'Narrow Lantern-Lit Pedestrian Yokocho'
+      },
+      middle_eastern_gulf: {
+        highway: 'Multi-Lane Divided Desert & Coastal Highway',
+        arterial: isLarge ? 'Palm-Lined Multi-Lane Corniche Boulevard' : 'Wide Asphalt Urban Avenue',
+        secondary: 'Paved Residential & Commercial Street',
+        lane: 'Shaded Pedestrian Souq Walk'
+      },
+      latin_american_metro: {
+        highway: 'Divided Autopista & Ring Highway',
+        arterial: isLarge ? 'Wide Tree-Lined Avenida with Bus Rapid Transit Lane' : 'Paved Urban Avenida',
+        secondary: 'Curbed Asphalt & Cobble Neighborhood Calle',
+        lane: 'Stepped Hillside Pasaje & Walk'
       }
     };
 
@@ -638,6 +668,18 @@
         hasDitch: true,
         hasWalkway: true,
         condition
+      };
+    }
+
+    if (wt === 'metro_beltway') {
+      return {
+        kind: 'Divided Orbital Expressway & Metro Beltway',
+        material: 'Grade-separated multi-lane reinforced concrete & asphalt ring highway with median barriers, noise walls, and interchange ramps',
+        heightMeters: 0,
+        thicknessMeters: 36,
+        hasDitch: false,
+        hasWalkway: false,
+        condition: 'High-speed 24/7 metropolitan orbital highway encircling the urban core'
       };
     }
 
@@ -779,6 +821,14 @@
         doors: 'Iron-shod oak portcullis, murder-holes, and heavy iron-bound oak leaves',
         customs: population >= 1200 ? 'Bailiff\'s tollgate (octroi) collecting market and cart dues' : 'Watchroom checking incoming merchants',
         hours: 'Open at prime bell; barred at curfew bell until dawn'
+      };
+    }
+    if (fort.wallType === 'metro_beltway') {
+      return {
+        structure: 'Grade-Separated Highway Interchange & Overpass',
+        doors: 'Multi-lane concrete on-ramps, electronic toll gantries, and LED overhead signage',
+        customs: 'Automated license-plate tolling & municipal highway patrol cameras',
+        hours: 'Open 24/7 with rush-hour congestion morning and evening'
       };
     }
     if (fort.wallType === 'ring_boulevard') {
@@ -1005,6 +1055,51 @@
         artisan: 'Silk Filature & Ironworks',
         residential: index === 0 ? 'Shitamachi Machiya Ward' : 'Station Quarter',
         extramural: index === 0 ? 'Rail Yards & Coal Depots' : 'Outer Temple Hills'
+      },
+      european_historic: {
+        forum: 'Historic Old Town (Altstadt)',
+        acropolis: 'Heritage Castle Park',
+        harbor: 'Waterfront & Container Docks',
+        patrician: 'Embassy & Park Villas',
+        artisan: 'Tech & Creative District',
+        residential: index === 0 ? 'Inner Ring Apartments' : 'North Quarter',
+        extramural: index === 0 ? 'Outer Tech & Transit Suburbs' : 'Greenbelt Park'
+      },
+      north_american_metro: {
+        forum: 'Downtown Financial Core',
+        acropolis: 'Civic Overlook Heights',
+        harbor: 'Port Terminal & Waterfront',
+        patrician: 'Uptown & Estate Hills',
+        artisan: 'Industrial & Logistics District',
+        residential: index === 0 ? 'Midtown Apartments' : 'Eastside Suburbs',
+        extramural: index === 0 ? 'Airport & Beltway Corridor' : 'Suburban Commons'
+      },
+      east_asian_megacity: {
+        forum: 'Central Station & Business Core',
+        acropolis: 'Heritage Castle Park',
+        harbor: 'Bayfront Container Port',
+        patrician: 'Yamanote Skyline Towers',
+        artisan: 'Electronics & Logistics Ward',
+        residential: index === 0 ? 'High-Rise Residential Ward' : 'Neon Shopping Ward',
+        extramural: index === 0 ? 'Airport & Tech Corridor' : 'Commuter Suburbs'
+      },
+      middle_eastern_gulf: {
+        forum: 'Financial Towers & Old Souq',
+        acropolis: 'Heritage Fort District',
+        harbor: 'Deepwater Container Marina',
+        patrician: 'Corniche & Marina Villas',
+        artisan: 'Logistics & Energy Park',
+        residential: index === 0 ? 'Central High-Rises' : 'Garden Townhouses',
+        extramural: index === 0 ? 'Airport & Free-Trade Zone' : 'Desert Beltway'
+      },
+      latin_american_metro: {
+        forum: 'Centro Histórico & Plaza',
+        acropolis: 'Mirador Park',
+        harbor: 'Malecón & Port Terminal',
+        patrician: 'Zona Alta & Condos',
+        artisan: 'Zona Industrial & Markets',
+        residential: index === 0 ? 'Barrio Central' : 'Hillside Neighborhoods',
+        extramural: index === 0 ? 'Airport & Ring Corridor' : 'Outer Barrios'
       }
     };
 
@@ -1363,9 +1458,10 @@
     const clipBounds = fort.wallType === 'none' ? null : wallPolygon;
     const gridBasisX = { x: Math.cos(orientAngle), y: Math.sin(orientAngle) };
     const gridBasisY = { x: -gridBasisX.y, y: gridBasisX.x };
+    const isMetroLayout = walledRadius > 620;
 
     if (roadPattern === 'roman_castrum_grid') {
-      // Roman: Crisp Cardo & Decumanus + tight rectilinear insulae grid inside walls
+      // Roman / Modern Grid: Cardo & Decumanus + rectilinear insulae/avenue grid spanning full envelope
       const reach = walledRadius * 1.12;
       const cardoChunks = clipSegmentToDryPolygon(
         G.add(civic, G.scale(gridBasisY, -reach)),
@@ -1385,10 +1481,25 @@
       );
       decuChunks.forEach((c) => addRoad(c, 'arterial', 'Decumanus Maximus'));
 
-      const blockStep = G.clamp(walledRadius / 4.2, 34, 64);
-      for (let k = -6; k <= 6; k++) {
+      const halfGrid = isMetroLayout
+        ? Math.min(12, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 2.0)))
+        : 6;
+      const blockStep = isMetroLayout
+        ? Math.max(64, (walledRadius * 0.96) / halfGrid)
+        : G.clamp(walledRadius / 4.2, 34, 64);
+
+      for (let k = -halfGrid; k <= halfGrid; k++) {
         if (k === 0) continue;
         const off = k * blockStep;
+        const tier = isMetroLayout
+          ? Math.abs(k) % 4 === 0
+            ? 'arterial'
+            : Math.abs(k) % 2 === 0
+              ? 'secondary'
+              : 'lane'
+          : Math.abs(k) % 2 === 0
+            ? 'secondary'
+            : 'lane';
         const vChunks = clipSegmentToDryPolygon(
           G.add(G.add(civic, G.scale(gridBasisX, off)), G.scale(gridBasisY, -reach)),
           G.add(G.add(civic, G.scale(gridBasisX, off)), G.scale(gridBasisY, reach)),
@@ -1396,7 +1507,7 @@
           terrain,
           false
         );
-        vChunks.forEach((c) => addRoad(c, Math.abs(k) % 2 === 0 ? 'secondary' : 'lane'));
+        vChunks.forEach((c) => addRoad(c, tier));
 
         const hChunks = clipSegmentToDryPolygon(
           G.add(G.add(civic, G.scale(gridBasisY, off)), G.scale(gridBasisX, -reach)),
@@ -1405,13 +1516,23 @@
           terrain,
           false
         );
-        hChunks.forEach((c) => addRoad(c, Math.abs(k) % 2 === 0 ? 'secondary' : 'lane'));
+        hChunks.forEach((c) => addRoad(c, tier));
       }
     } else if (roadPattern === 'hippodamian_grid') {
-      // Greek: Elongated Hippodamian rectangular blocks (1 : 1.6) + winding Sacred Way to Acropolis
+      // Greek / East Asian / Latin Metro: Elongated rectangular blocks spanning full city envelope
       const reach = walledRadius * 1.15;
-      const stepX = G.clamp(walledRadius / 4.8, 30, 56);
-      const stepY = stepX * 1.55;
+      const halfX = isMetroLayout
+        ? Math.min(12, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 2.0)))
+        : 6;
+      const halfY = isMetroLayout
+        ? Math.min(9, Math.max(6, Math.round(halfX * 0.72)))
+        : 5;
+      const stepX = isMetroLayout
+        ? Math.max(56, (walledRadius * 0.96) / halfX)
+        : G.clamp(walledRadius / 4.8, 30, 56);
+      const stepY = isMetroLayout
+        ? Math.max(86, (walledRadius * 0.96) / halfY)
+        : stepX * 1.55;
 
       const mainAve = clipSegmentToDryPolygon(
         G.add(civic, G.scale(gridBasisX, -reach)),
@@ -1422,7 +1543,7 @@
       );
       mainAve.forEach((c) => addRoad(c, 'arterial', 'Agora Avenue'));
 
-      for (let kx = -6; kx <= 6; kx++) {
+      for (let kx = -halfX; kx <= halfX; kx++) {
         const offX = kx * stepX;
         const chunks = clipSegmentToDryPolygon(
           G.add(G.add(civic, G.scale(gridBasisX, offX)), G.scale(gridBasisY, -reach)),
@@ -1431,9 +1552,10 @@
           terrain,
           false
         );
-        chunks.forEach((c) => addRoad(c, kx === 0 ? 'arterial' : 'secondary'));
+        const xTier = kx === 0 || (isMetroLayout && Math.abs(kx) % 4 === 0) ? 'arterial' : 'secondary';
+        chunks.forEach((c) => addRoad(c, xTier));
       }
-      for (let ky = -5; ky <= 5; ky++) {
+      for (let ky = -halfY; ky <= halfY; ky++) {
         if (ky === 0) continue;
         const offY = ky * stepY;
         const chunks = clipSegmentToDryPolygon(
@@ -1443,18 +1565,23 @@
           terrain,
           false
         );
-        chunks.forEach((c) => addRoad(c, 'lane'));
+        const yTier = isMetroLayout && Math.abs(ky) % 3 === 0 ? 'secondary' : 'lane';
+        chunks.forEach((c) => addRoad(c, yTier));
       }
 
       if (citadel) {
         addRoad(routeRoadWithBridges(civic, citadel, 0.1).points, 'arterial', 'Sacred Way', true);
       }
     } else if (roadPattern === 'citadel_bazaar_radial') {
-      // Persian: Covered Bazaar spine + concentric ring streets + radial neighborhood spokes
-      const ringCount = walledRadius > 260 ? 3 : 2;
+      // Persian / European Haussmann / Gulf Radial: Concentric ring avenues + radial boulevards
+      const ringCount = isMetroLayout
+        ? Math.min(7, Math.max(4, Math.round(3 + Math.log2(walledRadius / 480) * 1.4)))
+        : walledRadius > 260
+          ? 3
+          : 2;
+      const segs = isMetroLayout ? Math.min(44, Math.max(28, ringCount * 6)) : 24;
       for (let rIdx = 1; rIdx <= ringCount; rIdx++) {
-        const r = (walledRadius * rIdx) / (ringCount + 0.85);
-        const segs = 24;
+        const r = (walledRadius * rIdx) / (ringCount + (isMetroLayout ? 0.65 : 0.85));
         let ringPts = [];
         for (let s = 0; s <= segs; s++) {
           const ang = (s / segs) * Math.PI * 2;
@@ -1467,14 +1594,20 @@
           if (dry && inside) {
             ringPts.push(pt);
           } else {
-            if (ringPts.length >= 2) addRoad(smoothPolyline(ringPts, 1), rIdx === 1 ? 'secondary' : 'lane');
+            if (ringPts.length >= 2) {
+              addRoad(smoothPolyline(ringPts, 1), rIdx === 1 || (isMetroLayout && rIdx % 2 === 1) ? 'secondary' : 'lane');
+            }
             ringPts = [];
           }
         }
-        if (ringPts.length >= 2) addRoad(smoothPolyline(ringPts, 1), rIdx === 1 ? 'secondary' : 'lane');
+        if (ringPts.length >= 2) {
+          addRoad(smoothPolyline(ringPts, 1), rIdx === 1 || (isMetroLayout && rIdx % 2 === 1) ? 'secondary' : 'lane');
+        }
       }
 
-      const spokeCount = 7;
+      const spokeCount = isMetroLayout
+        ? Math.min(14, Math.max(9, Math.round(7 + Math.log2(walledRadius / 480) * 2.2)))
+        : 7;
       for (let s = 0; s < spokeCount; s++) {
         const ang = (s / spokeCount) * Math.PI * 2 + orientAngle;
         const tip = pullToDryLand(
@@ -1489,7 +1622,7 @@
         addRoad(routeRoadWithBridges(civic, citadel, 0.05).points, 'arterial', 'Royal Citadel Road', true);
       }
     } else if (roadPattern === 'river_processional_axis') {
-      // Egyptian: Broad Processional Way from Harbor/River to Temple Precinct + river-parallel avenues
+      // Egyptian / Waterfront Axial: Processional spine + river-parallel avenues spanning full envelope
       const reach = walledRadius * 1.12;
       if (harbor) {
         addRoad(routeRoadWithBridges(harbor.point, civic, 0.02).points, 'arterial', 'Processional Way (Dromos)', true);
@@ -1497,9 +1630,19 @@
       if (citadel) {
         addRoad(routeRoadWithBridges(civic, citadel, 0.03).points, 'arterial', 'Nomarch Avenue', true);
       }
-      const stepLong = G.clamp(walledRadius / 4.2, 34, 62);
-      const stepCross = stepLong * 0.82;
-      for (let k = -5; k <= 5; k++) {
+      const halfLong = isMetroLayout
+        ? Math.min(10, Math.max(6, Math.round(5 + Math.log2(walledRadius / 500) * 1.8)))
+        : 5;
+      const halfCross = isMetroLayout
+        ? Math.min(11, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 1.8)))
+        : 6;
+      const stepLong = isMetroLayout
+        ? Math.max(62, (walledRadius * 0.96) / halfLong)
+        : G.clamp(walledRadius / 4.2, 34, 62);
+      const stepCross = isMetroLayout
+        ? Math.max(52, (walledRadius * 0.96) / halfCross)
+        : stepLong * 0.82;
+      for (let k = -halfLong; k <= halfLong; k++) {
         const off = k * stepLong;
         const longChunks = clipSegmentToDryPolygon(
           G.add(G.add(civic, G.scale(gridBasisY, off)), G.scale(gridBasisX, -reach)),
@@ -1508,9 +1651,9 @@
           terrain,
           false
         );
-        longChunks.forEach((c) => addRoad(c, k === 0 ? 'arterial' : 'secondary'));
+        longChunks.forEach((c) => addRoad(c, k === 0 || (isMetroLayout && Math.abs(k) % 4 === 0) ? 'arterial' : 'secondary'));
       }
-      for (let k = -6; k <= 6; k++) {
+      for (let k = -halfCross; k <= halfCross; k++) {
         const off = k * stepCross;
         const crossChunks = clipSegmentToDryPolygon(
           G.add(G.add(civic, G.scale(gridBasisX, off)), G.scale(gridBasisY, -reach)),
@@ -1519,33 +1662,38 @@
           terrain,
           false
         );
-        crossChunks.forEach((c) => addRoad(c, 'lane'));
+        crossChunks.forEach((c) => addRoad(c, isMetroLayout && Math.abs(k) % 3 === 0 ? 'secondary' : 'lane'));
       }
     } else {
-      // Celtic Oppidum: Organic winding tracks from gates to Assembly & Dun + loose contour loops
-      const ringR = walledRadius * 0.56;
-      const segs = 20;
-      let loop = [];
-      for (let s = 0; s <= segs; s++) {
-        const ang = (s / segs) * Math.PI * 2;
-        const r = ringR * rng.float(0.84, 1.16);
-        const pt = { x: civic.x + Math.cos(ang) * r, y: civic.y + Math.sin(ang) * r };
-        const dry = terrain.sampleElevation(pt.x, pt.y) >= 1.0 && !terrain.isInRiver(pt.x, pt.y);
-        const inside = !clipBounds || G.pointInPolygon(pt, clipBounds);
-        if (dry && inside) {
-          loop.push(pt);
-        } else {
-          if (loop.length >= 2) addRoad(smoothPolyline(loop, 1), 'secondary');
-          loop = [];
+      // Celtic Oppidum / Organic: Winding tracks from gates to Assembly & Dun + loose contour loops
+      const loopRatios = isMetroLayout ? [0.42, 0.72] : [0.56];
+      const segs = isMetroLayout ? 28 : 20;
+      for (let lr = 0; lr < loopRatios.length; lr++) {
+        const ringR = walledRadius * loopRatios[lr];
+        let loop = [];
+        for (let s = 0; s <= segs; s++) {
+          const ang = (s / segs) * Math.PI * 2;
+          const r = ringR * rng.float(0.84, 1.16);
+          const pt = { x: civic.x + Math.cos(ang) * r, y: civic.y + Math.sin(ang) * r };
+          const dry = terrain.sampleElevation(pt.x, pt.y) >= 1.0 && !terrain.isInRiver(pt.x, pt.y);
+          const inside = !clipBounds || G.pointInPolygon(pt, clipBounds);
+          if (dry && inside) {
+            loop.push(pt);
+          } else {
+            if (loop.length >= 2) addRoad(smoothPolyline(loop, 1), 'secondary');
+            loop = [];
+          }
         }
+        if (loop.length >= 2) addRoad(smoothPolyline(loop, 1), 'secondary');
       }
-      if (loop.length >= 2) addRoad(smoothPolyline(loop, 1), 'secondary');
 
       // Organic curving lanes connecting gates & interior compounds
       for (const gate of gates) {
         addRoad(traceTerrainRoad(gate.point, civic, terrain, rng, 0.14), 'arterial');
       }
-      const laneCount = Math.min(8, Math.max(4, Math.round(walledRadius / 55)));
+      const laneCount = isMetroLayout
+        ? Math.min(14, Math.max(8, Math.round(walledRadius / 120)))
+        : Math.min(8, Math.max(4, Math.round(walledRadius / 55)));
       for (let i = 0; i < laneCount; i++) {
         const a1 = (i / laneCount) * Math.PI * 2 + rng.float(-0.2, 0.2);
         const a2 = a1 + rng.float(0.8, 1.4);

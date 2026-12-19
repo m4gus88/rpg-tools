@@ -1494,6 +1494,22 @@
         ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (f.wallType === 'metro_beltway') {
+        // Divided Orbital Expressway / Metro Beltway (asphalt casing + yellow highway divider)
+        const casing = theme.id === 'blueprint' ? '#38bdf8' : '#334155';
+        const roadFill = theme.id === 'blueprint' ? '#133155' : '#64748b';
+        const divider = theme.id === 'blueprint' ? '#fde047' : '#f59e0b';
+        ctx.strokeStyle = casing;
+        ctx.lineWidth = 8.4 / this.camera.zoom;
+        ctx.stroke();
+        ctx.strokeStyle = roadFill;
+        ctx.lineWidth = 6.0 / this.camera.zoom;
+        ctx.stroke();
+        ctx.strokeStyle = divider;
+        ctx.lineWidth = 1.4 / this.camera.zoom;
+        ctx.setLineDash([8 / this.camera.zoom, 5 / this.camera.zoom]);
+        ctx.stroke();
+        ctx.setLineDash([]);
       } else if (f.wallType === 'ring_boulevard') {
         // Tree-lined 19th-century Ring Boulevard replacing demolished ramparts!
         const outerCol = theme.id === 'blueprint' ? '#38bdf8' : theme.id === 'parchment' ? '#6e5237' : '#475569';

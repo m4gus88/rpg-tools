@@ -37,6 +37,12 @@
     telegraph_post: { lead: 'Postmaster', staff: 'Telegraph Operator & Clerk' },
     hospital: { lead: 'Chief Surgeon', staff: 'Nurse & Orderly' },
     department_arcade: { lead: 'Emporium Manager', staff: 'Shop Clerk & Draper' },
+    office_tower: { lead: 'Corporate Director', staff: 'Analyst & Office Staff' },
+    police_fire_hq: { lead: 'Fire Chief', staff: 'Firefighter & Paramedic' },
+    airport_heliport: { lead: 'Terminal Director', staff: 'Air-Traffic Controller & Crew' },
+    museum_library: { lead: 'Chief Curator & Librarian', staff: 'Archivist & Docent' },
+    stadium_arena: { lead: 'Arena Operations Director', staff: 'Event & Security Staff' },
+    tech_industrial_park: { lead: 'Operations Engineer', staff: 'Lab Technician & Logistics' },
     physician: { lead: 'Master Physician', staff: 'Apothecary Assistant' },
     major_temple: { lead: 'High Priest', staff: 'Temple Acolyte' },
     monastery: { lead: 'Abbot / Prior', staff: 'Monk / Scribe' },
@@ -109,9 +115,15 @@
     barracks: 'military',
     amphitheatre: 'military',
     watch_station: 'watch',
+    police_fire_hq: 'watch',
     curia: 'civic_leader',
+    museum_library: 'civic_leader',
     basilica: 'civic_leader',
     docks_wharf: 'heavy_labor',
+    airport_heliport: 'trade',
+    stadium_arena: 'hospitality',
+    office_tower: 'trade',
+    tech_industrial_park: 'craft_general',
     shipwright: 'heavy_labor',
     lighthouse: 'heavy_labor',
     quarry_mine: 'heavy_labor',
@@ -193,7 +205,12 @@
       continental_belle_epoque: { civic: 'Monsieur le Maire / Oberbürgermeister', watch: 'Prefect of Police', military: 'Garrison General', religious: 'Archbishop / Senior Pastor' },
       american_gilded: { civic: 'City Mayor & Boss', watch: 'Chief of Police', military: 'National Guard Colonel', religious: 'Senior Reverend / Bishop' },
       imperial_eastern: { civic: 'Imperial Governor-General', watch: 'Police Chief (Politsmeyster)', military: 'Garrison General', religious: 'Metropolitan / Archbishop' },
-      meiji_modernizing: { civic: 'Prefectural Governor', watch: 'Metropolitan Police Superintendent', military: 'Imperial Division Commander', religious: 'Chief Priest / Abbot' }
+      meiji_modernizing: { civic: 'Prefectural Governor', watch: 'Metropolitan Police Superintendent', military: 'Imperial Division Commander', religious: 'Chief Priest / Abbot' },
+      european_historic: { civic: 'City Mayor', watch: 'Police Commissioner', military: 'Regional Defense Commander', religious: 'Cathedral Dean / Interfaith Chair' },
+      north_american_metro: { civic: 'City Mayor', watch: 'Chief of Police', military: 'National Guard Commander', religious: 'Senior Pastor / Civic Chaplain' },
+      east_asian_megacity: { civic: 'Metropolitan Governor / Mayor', watch: 'Police Superintendent General', military: 'Regional Defense Chief', religious: 'Head Priest / Shrine Director' },
+      middle_eastern_gulf: { civic: 'Municipal Governor / Mayor', watch: 'Police Directorate Chief', military: 'Regional Defense Commander', religious: 'Grand Mosque Imam' },
+      latin_american_metro: { civic: 'Alcalde / City Mayor', watch: 'Metropolitan Police Commissioner', military: 'Regional Garrison Commander', religious: 'Archbishop / Cathedral Dean' }
     };
     return map[cultureId] || map.roman;
   }
@@ -208,7 +225,7 @@
     if (cultureId === 'norse_north') {
       return sex === 'F' ? `${given} ${surname}dottir` : `${given} ${surname}son`;
     }
-    if (cultureId === 'edo_east' || cultureId === 'meiji_modernizing') {
+    if (cultureId === 'edo_east' || cultureId === 'meiji_modernizing' || cultureId === 'east_asian_megacity') {
       return `${surname} ${given}`;
     }
     return `${given} ${surname}`;

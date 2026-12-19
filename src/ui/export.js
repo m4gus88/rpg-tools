@@ -376,6 +376,10 @@
       }
       if (f.wallType === 'none') {
         out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="${escXml(wc.pomerium)}" stroke-width="1.8" stroke-dasharray="7,6"/>`);
+      } else if (f.wallType === 'metro_beltway') {
+        out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#334155" stroke-width="8.4"/>`);
+        out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#64748b" stroke-width="6"/>`);
+        out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="8,5"/>`);
       } else if (f.wallType === 'ring_boulevard') {
         out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#475569" stroke-width="7"/>`);
         out.push(`<polygon points="${ptsStr(f.wallPolygon)}" fill="none" stroke="#f1efe8" stroke-width="4.4"/>`);

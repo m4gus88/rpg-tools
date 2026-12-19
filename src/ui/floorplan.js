@@ -44,8 +44,13 @@
         yardCobble: '#143356',
         yardFlagstone: '#16385e',
         yardSand: '#122d4c',
+        yardAsphalt: '#0b1e34',
+        yardConcrete: '#173a62',
+        yardLawn: '#11344d',
         streetFill: '#0b1e34',
+        streetAsphalt: '#09182b',
         streetStroke: '#60a5fa',
+        streetLine: '#fde047',
         treeFill: 'rgba(52, 211, 153, 0.28)',
         treeStroke: '#6ee7b7',
         gardenFill: 'rgba(52, 211, 153, 0.20)',
@@ -81,8 +86,13 @@
         yardCobble: '#d4c6a8',
         yardFlagstone: '#ddd1b5',
         yardSand: '#decba3',
+        yardAsphalt: '#b8a88d',
+        yardConcrete: '#dfd4bb',
+        yardLawn: '#c5c79c',
         streetFill: '#c4b18e',
+        streetAsphalt: '#a9977c',
         streetStroke: '#6e5237',
+        streetLine: '#f5e7c1',
         treeFill: '#9cae83',
         treeStroke: '#4c5c38',
         gardenFill: '#b5bf94',
@@ -117,8 +127,13 @@
       yardCobble: '#e2e0da',
       yardFlagstone: '#eae8e2',
       yardSand: '#ece2cb',
+      yardAsphalt: '#c5cbd3',
+      yardConcrete: '#e2e5ea',
+      yardLawn: '#d2e5c7',
       streetFill: '#cfd3d8',
+      streetAsphalt: '#64748b',
       streetStroke: '#64748b',
+      streetLine: '#fbbf24',
       treeFill: '#9ec496',
       treeStroke: '#3f6212',
       gardenFill: '#bdd8ad',
@@ -168,8 +183,20 @@
     crane: { kind: 'Heavy Winch · Cover & Mechanism', note: 'Swiveling timber loading crane and rope capstan capable of hoisting heavy cargo or crates.' },
     bulkhead: { kind: 'Exterior Cellar Entry · Locked?', note: 'Sloped double oak cellar doors opening directly into the subterranean level (-1); often padlocked.' },
     coop_pen: { kind: 'Enclosure · Noisy Obstacle', note: 'Wattle pen holding chickens, geese, or pigs—disturbing it raises an immediate racket!' },
-    sentry_box: { kind: 'Guard Shelter · 3/4 Cover', note: 'Narrow timber watchman booth overlooking the main street entrance.' },
-    laundry_line: { kind: 'Hanging Cloth · Obscures Vision', note: 'Criss-crossing ropes of drying linens that block clear line of sight across the yard.' }
+    sentry_box: { kind: 'Guard Shelter · 3/4 Cover', note: 'Narrow watchman or automated security booth overlooking the main street entrance.' },
+    laundry_line: { kind: 'Hanging Cloth · Obscures Vision', note: 'Criss-crossing ropes of drying linens that block clear line of sight across the yard.' },
+    elevator: { kind: 'Vertical Lift · Keycard?', note: 'High-speed elevator shaft linking basement, lobby, upper levels, and roof. Power cut traps occupants inside.' },
+    server_rack: { kind: 'Network Hardware · 3/4 Cover', note: 'Heavy steel server cabinet humming with cooling fans; holds corporate files, CCTV backups, or financial records.' },
+    cubicle: { kind: 'Office Workstations · Half Cover', note: 'Cluster of partitioned desks, monitors, and rolling chairs providing waist-high cover across an open floor.' },
+    car: { kind: 'Motor Vehicle · 3/4 Cover', note: 'Parked sedan, SUV, or patrol cruiser; engine block provides solid cover, windows shatter easily.' },
+    truck: { kind: 'Heavy Vehicle · Full Cover', note: 'Delivery box truck, ambulance, or fire apparatus offering full cover and climbable roof height.' },
+    dumpster: { kind: 'Steel Container · 3/4 Cover', note: 'Heavy hinged steel commercial dumpster in the service alley — classic hiding spot or improvised step-up.' },
+    hvac: { kind: 'Mechanical Plant · 3/4 Cover', note: 'Noisy rooftop or yard HVAC chiller and backup diesel generator; masks quiet movement nearby.' },
+    helipad: { kind: 'Landing Pad · Open Air', note: 'Reinforced concrete helipad marked with painted landing circle (H) and perimeter safety lights.' },
+    smokestack: { kind: 'Masonry Flue · Full Cover', note: 'Thick red-brick factory chimney base radiating furnace warmth and soot across the yard.' },
+    gas_lamp: { kind: 'Streetlight · Bright Light', note: 'Cast-iron gas or electric lamp post casting a 20-ft radius of bright illumination at night.' },
+    bike_rack: { kind: 'Street Furniture · Difficult Terrain', note: 'Bolted steel bicycle hoops and concrete planters along the front sidewalk.' },
+    patio_pool: { kind: 'Backyard Deck & Pool · Difficult Terrain', note: 'Paved concrete patio surrounding an in-ground swimming pool (4–8 ft deep water hazard).' }
   };
 
   const DOOR_TACTICAL_NOTES = {
@@ -203,6 +230,9 @@
 
   function yardFillFor(surface, pal) {
     if (surface === 'grass_garden') return pal.yardGrass;
+    if (surface === 'suburban_lawn') return pal.yardLawn || pal.yardGrass;
+    if (surface === 'asphalt_lot') return pal.yardAsphalt || pal.streetFill;
+    if (surface === 'concrete_plaza') return pal.yardConcrete || pal.yardFlagstone;
     if (surface === 'cobbles') return pal.yardCobble;
     if (surface === 'flagstones') return pal.yardFlagstone;
     if (surface === 'sand_gravel') return pal.yardSand;
@@ -423,6 +453,130 @@
       ctx.arc(px + pw * 0.5, py + ph - rB * 1.15, rB, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    } else if (prop.type === 'car' || prop.type === 'truck') {
+      const isTruck = prop.type === 'truck';
+      const horiz = pw >= ph;
+      ctx.fillStyle = isTruck ? pal.propFill : pal.floor;
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.6;
+      const rx = px + pw * 0.06;
+      const ry = py + ph * 0.08;
+      const rw = pw * 0.88;
+      const rh = ph * 0.84;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.fillStyle = pal.poolFill;
+      if (horiz) {
+        ctx.fillRect(rx + rw * (isTruck ? 0.72 : 0.62), ry + rh * 0.14, rw * (isTruck ? 0.16 : 0.18), rh * 0.72);
+        if (!isTruck) ctx.fillRect(rx + rw * 0.18, ry + rh * 0.16, rw * 0.14, rh * 0.68);
+        else {
+          ctx.beginPath();
+          ctx.moveTo(rx + rw * 0.68, ry);
+          ctx.lineTo(rx + rw * 0.68, ry + rh);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillRect(rx + rw * 0.14, ry + rh * (isTruck ? 0.72 : 0.62), rw * 0.72, rh * (isTruck ? 0.16 : 0.18));
+        if (!isTruck) ctx.fillRect(rx + rw * 0.16, ry + rh * 0.18, rw * 0.68, rh * 0.14);
+      }
+      ctx.fillStyle = pal.wall;
+      if (horiz) {
+        const ww = Math.max(3, rw * 0.16);
+        const wh = Math.max(2, ph * 0.1);
+        ctx.fillRect(rx + rw * 0.14, py, ww, wh);
+        ctx.fillRect(rx + rw * 0.7, py, ww, wh);
+        ctx.fillRect(rx + rw * 0.14, py + ph - wh, ww, wh);
+        ctx.fillRect(rx + rw * 0.7, py + ph - wh, ww, wh);
+      } else {
+        const ww = Math.max(2, pw * 0.1);
+        const wh = Math.max(3, rh * 0.16);
+        ctx.fillRect(px, ry + rh * 0.14, ww, wh);
+        ctx.fillRect(px, ry + rh * 0.7, ww, wh);
+        ctx.fillRect(px + pw - ww, ry + rh * 0.14, ww, wh);
+        ctx.fillRect(px + pw - ww, ry + rh * 0.7, ww, wh);
+      }
+    } else if (prop.type === 'helipad') {
+      const cx = px + pw * 0.5;
+      const cy = py + ph * 0.5;
+      const r = Math.min(pw, ph) * 0.46;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = pal.yardAsphalt || pal.streetFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.streetLine || pal.doorStroke;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fillStyle = pal.streetLine || pal.doorStroke;
+      ctx.font = `800 ${Math.max(12, Math.round(r * 0.95))}px ${pal.fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('H', cx, cy + 1);
+    } else if (prop.type === 'hvac') {
+      ctx.fillStyle = pal.propFill;
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.beginPath();
+      ctx.arc(px + pw * 0.5, py + ph * 0.5, Math.min(pw, ph) * 0.32, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.wallInner;
+      ctx.stroke();
+    } else if (prop.type === 'dumpster') {
+      ctx.fillStyle = pal.wallInner;
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.strokeStyle = pal.floor;
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.5, py + 2);
+      ctx.lineTo(px + pw * 0.5, py + ph - 2);
+      ctx.stroke();
+    } else if (prop.type === 'patio_pool') {
+      ctx.fillStyle = pal.yardConcrete || pal.yardFlagstone;
+      ctx.strokeStyle = pal.wallInner;
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.fillStyle = pal.poolFill;
+      ctx.strokeStyle = pal.streetStroke;
+      ctx.fillRect(px + pw * 0.14, py + ph * 0.18, pw * 0.72, ph * 0.64);
+      ctx.strokeRect(px + pw * 0.14, py + ph * 0.18, pw * 0.72, ph * 0.64);
+    } else if (prop.type === 'smokestack') {
+      const cx = px + pw * 0.5;
+      const cy = py + ph * 0.5;
+      const r = Math.min(pw, ph) * 0.45;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = pal.hearthFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = pal.wall;
+      ctx.fill();
+    } else if (prop.type === 'gas_lamp') {
+      const cx = px + pw * 0.5;
+      const cy = py + ph * 0.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(4, Math.min(pw, ph) * 0.42), 0, Math.PI * 2);
+      ctx.fillStyle = pal.streetLine || '#fbbf24';
+      ctx.fill();
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    } else if (prop.type === 'bike_rack') {
+      ctx.strokeStyle = pal.wall;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 1; i <= 4; i++) {
+        const bx = px + (pw * i) / 5;
+        ctx.moveTo(bx, py + ph * 0.2);
+        ctx.lineTo(bx, py + ph * 0.8);
+      }
+      ctx.stroke();
     } else {
       ctx.fillStyle = pal.propFill;
       ctx.strokeStyle = pal.propStroke;
@@ -528,7 +682,8 @@
         ctx.fillRect(yLeft, yTop, yFullW, yardOnlyH);
 
         // Front street frontage strip
-        ctx.fillStyle = pal.streetFill;
+        const isAsphaltSt = parcel.streetSurface === 'asphalt';
+        ctx.fillStyle = isAsphaltSt ? pal.streetAsphalt || pal.streetFill : pal.streetFill;
         ctx.fillRect(yLeft, streetYpx, yFullW, streetHpx);
         ctx.strokeStyle = pal.streetStroke;
         ctx.lineWidth = 1.6;
@@ -536,16 +691,40 @@
         ctx.moveTo(yLeft, streetYpx);
         ctx.lineTo(yLeft + yFullW, streetYpx);
         ctx.stroke();
+        if (isAsphaltSt) {
+          ctx.save();
+          ctx.strokeStyle = pal.streetLine || '#fbbf24';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(yLeft, streetYpx + streetHpx * 0.5);
+          ctx.lineTo(yLeft + yFullW, streetYpx + streetHpx * 0.5);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
 
-        // Parcel perimeter fence / stone wall / palisade (left, top, right — with rear service gate!)
+        // Parcel perimeter fence / stone wall / palisade / chain-link / iron railings
         if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
           const enc = parcel.enclosure;
           const gateXpx = (enc.rearGateX || Math.floor(cols * 0.5)) * cellPx;
           const gateSpan = cellPx * 1.1;
           ctx.save();
-          ctx.strokeStyle = enc.kind === 'stone_wall' || enc.kind === 'palisade' ? pal.wallInner : pal.fenceStroke;
-          ctx.lineWidth = enc.kind === 'stone_wall' || enc.kind === 'palisade' ? Math.max(3, cellPx * 0.1) : Math.max(2, cellPx * 0.065);
+          ctx.strokeStyle =
+            enc.kind === 'low_hedge'
+              ? pal.treeStroke
+              : enc.kind === 'stone_wall' || enc.kind === 'palisade' || enc.kind === 'iron_railings'
+                ? pal.wallInner
+                : pal.fenceStroke;
+          ctx.lineWidth =
+            enc.kind === 'low_hedge'
+              ? Math.max(4, cellPx * 0.14)
+              : enc.kind === 'stone_wall' || enc.kind === 'palisade'
+                ? Math.max(3, cellPx * 0.1)
+                : Math.max(2, cellPx * 0.065);
           if (enc.kind === 'wattle_fence') ctx.setLineDash([6, 3]);
+          else if (enc.kind === 'chain_link') ctx.setLineDash([3, 3]);
+          else if (enc.kind === 'iron_railings') ctx.setLineDash([2, 4]);
           ctx.beginPath();
           // Left wall
           ctx.moveTo(yLeft + 2, streetYpx);
@@ -723,7 +902,54 @@
           const ph = prop.h * cellPx;
 
           ctx.save();
-          if (prop.type === 'stairs_up' || prop.type === 'stairs_down') {
+          if (prop.type === 'elevator') {
+            ctx.fillStyle = pal.floorAlt;
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.8;
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeRect(px, py, pw, ph);
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + pw, py + ph);
+            ctx.moveTo(px + pw, py);
+            ctx.lineTo(px, py + ph);
+            ctx.strokeStyle = pal.grid;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.fillStyle = pal.doorStroke;
+            ctx.font = `700 ${Math.max(8, Math.round(cellPx * 0.24))}px ${pal.fontFamily}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('ELV', px + pw * 0.5, py + ph * 0.5);
+          } else if (prop.type === 'server_rack') {
+            ctx.fillStyle = pal.wallInner;
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeRect(px, py, pw, ph);
+            ctx.strokeStyle = pal.poolFill;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            for (let sy = py + 4; sy < py + ph - 2; sy += Math.max(4, ph * 0.25)) {
+              ctx.moveTo(px + 3, sy);
+              ctx.lineTo(px + pw - 3, sy);
+            }
+            ctx.stroke();
+          } else if (prop.type === 'cubicle') {
+            ctx.fillStyle = pal.propFill;
+            ctx.strokeStyle = pal.wallInner;
+            ctx.lineWidth = 1.3;
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeRect(px, py, pw, ph);
+            ctx.beginPath();
+            ctx.moveTo(px + pw * 0.5, py);
+            ctx.lineTo(px + pw * 0.5, py + ph);
+            ctx.moveTo(px, py + ph * 0.5);
+            ctx.lineTo(px + pw, py + ph * 0.5);
+            ctx.stroke();
+          } else if (prop.type === 'car' || prop.type === 'truck' || prop.type === 'helipad' || prop.type === 'hvac') {
+            drawYardPropCanvas(ctx, prop, cellPx, pal);
+          } else if (prop.type === 'stairs_up' || prop.type === 'stairs_down') {
             ctx.fillStyle = pal.floorAlt;
             ctx.strokeStyle = pal.wallInner;
             ctx.lineWidth = 1.4;
@@ -1236,10 +1462,15 @@
       if (floor.level < 0) {
         out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${totalH}" fill="${escXml(pal.earthCutFill)}"/>`);
       } else {
+        const isAsphaltSvg = parcel.streetSurface === 'asphalt';
         out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${yH}" fill="${escXml(yardFillFor(parcel.surface, pal))}"/>`);
-        out.push(`<rect x="${yL}" y="${stY}" width="${totalW}" height="${stH}" fill="${escXml(pal.streetFill)}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.5"/>`);
+        out.push(`<rect x="${yL}" y="${stY}" width="${totalW}" height="${stH}" fill="${escXml(isAsphaltSvg ? pal.streetAsphalt || pal.streetFill : pal.streetFill)}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.5"/>`);
+        if (isAsphaltSvg) {
+          out.push(`<line x1="${yL}" y1="${stY + stH * 0.5}" x2="${yL + totalW}" y2="${stY + stH * 0.5}" stroke="${escXml(pal.streetLine || '#fbbf24')}" stroke-width="2" stroke-dasharray="10,8"/>`);
+        }
         if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
-          out.push(`<polyline points="${yL + 2},${stY} ${yL + 2},${yT + 2} ${yL + totalW - 2},${yT + 2} ${yL + totalW - 2},${stY}" fill="none" stroke="${escXml(pal.fenceStroke)}" stroke-width="3"/>`);
+          const dashAttr = parcel.enclosure.kind === 'chain_link' ? ' stroke-dasharray="4,4"' : parcel.enclosure.kind === 'iron_railings' ? ' stroke-dasharray="2,4"' : '';
+          out.push(`<polyline points="${yL + 2},${stY} ${yL + 2},${yT + 2} ${yL + totalW - 2},${yT + 2} ${yL + totalW - 2},${stY}" fill="none" stroke="${escXml(parcel.enclosure.kind === 'low_hedge' ? pal.treeStroke : pal.fenceStroke)}" stroke-width="3"${dashAttr}/>`);
         }
         if (showProps) {
           for (const yp of parcel.props || []) {
@@ -1249,10 +1480,15 @@
             const ph = yp.h * cellPx;
             if (yp.type === 'tree') {
               out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.min(pw, ph) * 0.45}" fill="${escXml(pal.treeFill)}" stroke="${escXml(pal.treeStroke)}" stroke-width="1.5"/>`);
-            } else if (yp.type === 'well') {
-              out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.min(pw, ph) * 0.42}" fill="${escXml(pal.poolFill)}" stroke="${escXml(pal.wallInner)}" stroke-width="2.2"/>`);
+            } else if (yp.type === 'well' || yp.type === 'smokestack' || yp.type === 'gas_lamp') {
+              const cf = yp.type === 'smokestack' ? pal.hearthFill : yp.type === 'gas_lamp' ? pal.streetLine || '#fbbf24' : pal.poolFill;
+              out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.min(pw, ph) * 0.42}" fill="${escXml(cf)}" stroke="${escXml(pal.wallInner)}" stroke-width="2.2"/>`);
+            } else if (yp.type === 'helipad') {
+              const r = Math.min(pw, ph) * 0.45;
+              out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${r}" fill="${escXml(pal.yardAsphalt || pal.streetFill)}" stroke="${escXml(pal.streetLine || pal.doorStroke)}" stroke-width="2.5"/>`);
+              out.push(`<text x="${px + pw * 0.5}" y="${py + ph * 0.5}" font-family="${escXml(pal.fontFamily)}" font-size="${Math.round(r * 0.9)}" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="${escXml(pal.streetLine || pal.doorStroke)}">H</text>`);
             } else {
-              const fill = yp.type === 'garden_bed' ? pal.gardenFill : yp.type === 'vat' ? pal.poolFill : pal.propFill;
+              const fill = yp.type === 'garden_bed' ? pal.gardenFill : yp.type === 'vat' || yp.type === 'patio_pool' ? pal.poolFill : yp.type === 'car' ? pal.floor : pal.propFill;
               out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(fill)}" stroke="${escXml(pal.propStroke)}" stroke-width="1.4"/>`);
             }
           }
@@ -1306,6 +1542,13 @@
           const fill = p.type === 'pool' ? pal.poolFill : p.type === 'hearth' ? pal.hearthFill : pal.propFill;
           if (p.type === 'pillar') {
             out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.max(4, pw * 0.5)}" fill="${escXml(pal.wall)}"/>`);
+          } else if (p.type === 'helipad') {
+            const r = Math.min(pw, ph) * 0.45;
+            out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${r}" fill="${escXml(pal.yardAsphalt || pal.streetFill)}" stroke="${escXml(pal.streetLine || pal.doorStroke)}" stroke-width="2.5"/>`);
+            out.push(`<text x="${px + pw * 0.5}" y="${py + ph * 0.5}" font-family="${escXml(pal.fontFamily)}" font-size="${Math.round(r * 0.9)}" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="${escXml(pal.streetLine || pal.doorStroke)}">H</text>`);
+          } else if (p.type === 'elevator') {
+            out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(pal.floorAlt)}" stroke="${escXml(pal.wall)}" stroke-width="1.8"/>`);
+            out.push(`<text x="${px + pw * 0.5}" y="${py + ph * 0.5}" font-family="${escXml(pal.fontFamily)}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${escXml(pal.doorStroke)}">ELV</text>`);
           } else {
             out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(fill)}" stroke="${escXml(pal.propStroke)}" stroke-width="1.4"/>`);
           }

@@ -17,14 +17,17 @@ require('../data/eras/classical.js');
 require('../data/eras/medieval.js');
 require('../data/eras/early_modern.js');
 require('../data/eras/industrial.js');
+require('../data/eras/modern.js');
 require('../data/cultures/classical.js');
 require('../data/cultures/medieval.js');
 require('../data/cultures/early_modern.js');
 require('../data/cultures/industrial.js');
+require('../data/cultures/modern.js');
 require('../data/naming/classical.js');
 require('../data/naming/medieval.js');
 require('../data/naming/early_modern.js');
 require('../data/naming/industrial.js');
+require('../data/naming/modern.js');
 require('../src/sim/demographics.js');
 require('../src/sim/region.js');
 require('../src/sim/terrain.js');
@@ -1989,6 +1992,170 @@ test('Phase 6C: Full 4-Era Continuity (Classical -> Medieval -> Early Modern -> 
   assert.strictEqual(chain.snapshots[3].manifest.meta.eraId, 'industrial');
 
   console.log(`  [CONTINUITY-6C] Verified 4-era chain (${cls.buildingData.settlementName} -> ${ind.buildingData.settlementName}): ${ind.layout.historicWallRings.length} wall rings, 5-stage history on ${ancientBld.name}`);
+});
+
+test('Phase 6D: Modern era bounds (up to 10M), all 5 cultures, orbital metro beltways, transit rails & office/police/stadium floorplans', () => {
+  const indEra = CityGen.getEra('industrial');
+  const modEra = CityGen.getEra('modern');
+  assert.ok(modEra, 'Modern era must be registered');
+  assert.strictEqual(modEra.order, 5);
+  assert.strictEqual(modEra.populationBounds.max, 10000000, 'Modern max population must scale up to 10M');
+  assert.ok(modEra.populationBounds.max > indEra.populationBounds.max, 'Modern max population must exceed Industrial');
+
+  const modCultures = CityGen.listCulturesForEra('modern');
+  assert.strictEqual(modCultures.length, 5, 'Should have 5 Modern cultures');
+
+  for (const cult of modCultures) {
+    const snap = CityGen.sim.generateCitySnapshot({
+      seed: `MOD-${cult.id.toUpperCase()}-200K`,
+      eraId: 'modern',
+      cultureId: cult.id,
+      settlementAge: 'established',
+      heritage: 'crossroads',
+      targetPopulation: 200000,
+      terrainFeatures: ['hills', 'river', 'seashore'],
+      role: 'trade_hub'
+    });
+
+    assert.strictEqual(snap.manifest.meta.eraId, 'modern');
+    assert.strictEqual(snap.layout.fortifications.wallType, 'ring_boulevard', `${cult.id} 200k modern city should feature an Inner Ring Road`);
+    assert.ok(snap.layout.railways && snap.layout.railways.length >= 1, `${cult.id} 200k modern metro should include rail/transit corridor(s)`);
+    assert.ok(snap.buildingData.buildings.length >= 50, `${cult.id} should place >= 50 buildings`);
+    assert.ok(snap.factionData.factions.length >= 4, `${cult.id} should generate modern civic/corporate/syndicate factions`);
+  }
+
+  // Test 5,000,000-pop Global Megacity scaling + SVG export
+  const megacity = CityGen.sim.generateCitySnapshot({
+    seed: 'NEO-METRO-5M',
+    eraId: 'modern',
+    cultureId: 'east_asian_megacity',
+    settlementAge: 'ancient',
+    targetPopulation: 5000000,
+    terrainFeatures: ['river', 'plains', 'seashore'],
+    role: 'capital'
+  });
+  assert.ok(megacity.manifest.summary.population >= 4500000, '5M Modern megacity must not be clamped below 4.5M');
+  assert.strictEqual(megacity.layout.fortifications.wallType, 'metro_beltway');
+  assert.ok(megacity.layout.railways.length >= 2, '5M megacity should have 2 rail corridors');
+  assert.ok(megacity.buildingData.buildings.length >= 3000, `5M megacity should scale up to >= 3000 urban building blocks, got ${megacity.buildingData.buildings.length}`);
+  const outerHalfCount = megacity.buildingData.buildings.filter((b) => Math.hypot(b.x - megacity.terrain.anchors.civicCenter.x, b.y - megacity.terrain.anchors.civicCenter.y) > megacity.layout.meta.walledRadius * 0.5).length;
+  assert.ok(outerHalfCount >= megacity.buildingData.buildings.length * 0.45, 'Metropolitan street grid & infill must populate outer districts out to the beltway');
+  const svg = CityGen.exporter.generateMapSVG(megacity, { themeId: 'clean' });
+  assert.ok(svg.includes('id="railways"'), 'SVG export must include railways layer for Modern megacities');
+  assert.ok(svg.includes('stroke-dasharray="8,5"'), 'SVG export must render divided expressway center markings for metro_beltway');
+
+  // Verify bespoke Modern multi-story skyscraper, high-rise apartment, hospital, suburban home & stadium floorplans + era-specific yards!
+  const offFp = CityGen.sim.generateFloorplan({
+    building: { id: 'mod-off', name: 'Meridian Financial Tower', typeId: 'office_tower', typeName: 'Commercial Office Tower', category: 'commercial', shape: 'rect', width: 22, depth: 18, households: 0, workers: 40, originEra: 'modern', streetName: 'Central Avenue', districtName: 'Downtown Core' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(offFp.archetype, 'office_tower');
+  assert.strictEqual(offFp.originEra, 'modern');
+  assert.strictEqual(offFp.floors.length, 6, 'Modern skyscraper should generate 6 playable levels (B1, 1F, 2F, Mid-Rise, Executive, Roof Helipad)');
+  assert.ok(offFp.totalStories >= 14, `Skyscraper should report >= 14 total stories, got ${offFp.totalStories}`);
+  assert.ok(offFp.floors.some((f) => /Lobby/i.test(f.label) && f.rooms.some((r) => /Lobby|Security/i.test(r.name))));
+  assert.ok(offFp.floors.some((f) => /Executive/i.test(f.label) && f.rooms.some((r) => /Server|Executive/i.test(r.name))));
+  assert.ok(offFp.floors.some((f) => f.isRoof && f.rooms.some((r) => (r.props || []).some((p) => p.type === 'helipad'))), 'Skyscraper roof must include Helipad');
+  assert.strictEqual(offFp.parcel.streetSurface, 'asphalt', 'Modern parcel street must be asphalt');
+  assert.strictEqual(offFp.parcel.surface, 'concrete_plaza', 'Modern skyscraper yard must be concrete plaza');
+  assert.ok(offFp.parcel.props.some((p) => p.type === 'car' || p.type === 'dumpster'), 'Modern skyscraper yard must include contemporary vehicles/dumpster');
+
+  // Verify Modern High-Rise Apartment Tower (insula) & Suburban Home (domus) & Modern Medical Center (hospital)
+  const aptFp = CityGen.sim.generateFloorplan({
+    building: { id: 'mod-apt', name: 'Skyline Residences', typeId: 'insula', typeName: 'High-Rise Apartment Tower', category: 'residential', shape: 'rect', width: 20, depth: 16, households: 24, workers: 0, originEra: 'modern', streetName: 'Park Boulevard', districtName: 'Midtown' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(aptFp.floors.length, 6, 'Modern high-rise apartment tower should have 6 playable levels (B1 garage through Roof)');
+  assert.strictEqual(aptFp.parcel.surface, 'asphalt_lot');
+  assert.ok(aptFp.parcel.props.some((p) => p.type === 'car'), 'Modern apartment lot should have parked cars');
+
+  const homeFp = CityGen.sim.generateFloorplan({
+    building: { id: 'mod-home', name: '42 Oakwood Drive', typeId: 'domus', typeName: 'Detached Executive Home', category: 'residential', shape: 'rect', width: 16, depth: 14, households: 1, workers: 0, originEra: 'modern', streetName: 'Oakwood Drive', districtName: 'Heights' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(homeFp.parcel.surface, 'suburban_lawn');
+  assert.ok(homeFp.parcel.props.some((p) => p.type === 'patio_pool'), 'Modern executive home yard should include patio & pool');
+  assert.ok(homeFp.floors.some((f) => f.rooms.some((r) => /Garage/i.test(r.name))), 'Modern executive home should include attached garage');
+
+  const medCtrFp = CityGen.sim.generateFloorplan({
+    building: { id: 'mod-hosp', name: 'Metro General Medical Center', typeId: 'hospital', typeName: 'Medical Center', category: 'civic', shape: 'rect', width: 24, depth: 18, households: 0, workers: 45, originEra: 'modern', streetName: 'Health Parkway', districtName: 'Civic Center' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(medCtrFp.floors.length, 5, 'Modern Medical Center should have 5 levels (B1 MRI/Morgue, 1F ER, 2F OR/ICU, Inpatient Wing, Roof Helipad)');
+  assert.ok(medCtrFp.parcel.props.some((p) => p.type === 'truck'), 'Modern hospital grounds should include ambulance bay');
+  const modSvg = CityGen.ui.floorplan.generateFloorplanSVG(offFp, 5, { showYard: true, themeId: 'blueprint' });
+  assert.ok(modSvg.includes('>H<') && modSvg.includes('stroke-dasharray="10,8"'), 'Modern SVG floorplan must render Helipad and asphalt lane markings');
+
+  const polFp = CityGen.sim.generateFloorplan({
+    building: { id: 'mod-pol', name: 'Metro Precinct 4 & Firehouse', typeId: 'police_fire_hq', typeName: 'Police Precinct & Firehouse', category: 'military', shape: 'rect', width: 20, depth: 15, households: 0, workers: 24, originEra: 'modern', streetName: 'Civic Boulevard', districtName: 'Civic Center' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(polFp.archetype, 'police_fire_hq');
+  assert.strictEqual(polFp.floors.length, 2, 'Police & Fire HQ should generate 2 levels');
+  assert.ok(polFp.floors[0].rooms.some((r) => /Apparatus|Dispatch/i.test(r.name)));
+  assert.strictEqual(polFp.parcel.enclosure.kind, 'chain_link');
+
+  const stadFp = CityGen.sim.generateFloorplan({
+    building: { id: 'mod-stad', name: 'Harborview Arena', typeId: 'stadium_arena', typeName: 'Stadium / Arena', category: 'civic', shape: 'oval', width: 28, depth: 20, households: 0, workers: 30, originEra: 'modern', streetName: 'Bayfront Parkway', districtName: 'Waterfront' },
+    manifest: megacity.manifest
+  });
+  assert.strictEqual(stadFp.archetype, 'oval_arena');
+  assert.strictEqual(stadFp.footprintShape, 'oval');
+  assert.strictEqual(stadFp.floors.length, 3, 'Modern stadium should have 3 levels (B1 Lockers, 1F Field, 2F Skyboxes)');
+  assert.ok(stadFp.floors[2].rooms.some((r) => /Skybox|Press/i.test(r.name)));
+
+  console.log('  [MODERN-6D] Verified all 5 cultures, 5M megacity scaling, metro beltways, transit rails & office/police/stadium floorplans');
+});
+
+test('Phase 6D: Full 5-Era Continuity (Classical -> Medieval -> Early Modern -> Industrial -> Modern) preserves terrain, wall rings & 6-stage histories', () => {
+  const tl = CityGen.sim.generateEraTimeline({
+    seed: 'FIVE-ERA-500K',
+    eraId: 'modern',
+    foundingEraId: 'classical',
+    cultureId: 'european_historic',
+    settlementAge: 'ancient',
+    heritage: 'auto',
+    targetPopulation: 500000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'port'
+  });
+
+  assert.strictEqual(tl.snapshots.length, 5, 'Classical -> Modern must produce all 5 era snapshots');
+  assert.strictEqual(tl.activeIndex, 4);
+  const [cls, med, em, ind, mod] = tl.snapshots;
+
+  assert.strictEqual(cls.terrain, mod.terrain, 'All 5 eras must share the exact same immutable terrain');
+  assert.deepStrictEqual(mod.continuity.eraChain, ['classical', 'medieval', 'early_modern', 'industrial', 'modern']);
+  assert.ok(mod.layout.historicWallRings.length >= 3, '5-era city must preserve historic wall rings across centuries');
+  assert.ok(mod.layout.railways.length >= 1, 'Modern snapshot must retain/expand rail corridors');
+  assert.strictEqual(mod.layout.fortifications.wallType, 'metro_beltway', '500k Modern metropolis should have an Orbital Metro Beltway');
+
+  const ancientBld = mod.buildingData.buildings.find((b) => Array.isArray(b.history) && b.history.length >= 6);
+  assert.ok(ancientBld, 'Enduring landmark building must accumulate a 6-stage chronicle across all 5 eras');
+
+  // Verify stepping forward 4 times via advanceTimelineToNextEra (Classical -> Medieval -> Early Modern -> Industrial -> Modern)
+  let chain = CityGen.sim.generateEraTimeline({
+    seed: 'STEP-5ERA-3K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 3500,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> medieval
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> early_modern
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> industrial
+  chain = CityGen.sim.advanceTimelineToNextEra(chain); // -> modern
+  assert.strictEqual(chain.snapshots.length, 5);
+  assert.strictEqual(chain.snapshots[4].manifest.meta.eraId, 'modern');
+  assert.strictEqual(chain.snapshots[4].manifest.meta.cultureId, 'european_historic');
+
+  // Ensure advancing past Modern is a clean no-op
+  const unchanged = CityGen.sim.advanceTimelineToNextEra(chain);
+  assert.strictEqual(unchanged.snapshots.length, 5);
+
+  console.log(`  [CONTINUITY-6D] Verified full 5-era chain (${cls.buildingData.settlementName} -> ${mod.buildingData.settlementName}): ${mod.layout.historicWallRings.length} wall rings, 6-stage history on ${ancientBld.name}`);
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

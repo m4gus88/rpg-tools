@@ -15,6 +15,8 @@
 
   const PLACEMENT_PRIORITY = {
     amphitheatre: 1,
+    stadium_arena: 1.2,
+    airport_heliport: 1.5,
     theatre: 2,
     major_temple: 3,
     rail_station: 3.5,
@@ -22,14 +24,18 @@
     university: 4.5,
     hospital: 4.8,
     curia: 5,
+    museum_library: 5.5,
     basilica: 6,
     customs_bourse: 6.5,
+    office_tower: 6.6,
     department_arcade: 6.8,
     macellum: 7,
     steam_factory: 7.5,
+    tech_industrial_park: 7.8,
     gasworks_power: 8.5,
     public_baths: 8,
     barracks: 9,
+    police_fire_hq: 9.5,
     aqueduct_cistern: 10,
     lighthouse: 11,
     docks_wharf: 12,
@@ -67,94 +73,117 @@
     public_fountain: 40
   };
 
-  function getFootprintSpec(typeId, isResidential, cultureId, rng) {
+  function getMetroScale(urbanRadius) {
+    if (!urbanRadius || urbanRadius <= 750) return 1.0;
+    return Math.min(4.8, Math.pow(urbanRadius / 750, 0.62));
+  }
+
+  function getFootprintSpec(typeId, isResidential, cultureId, rng, metroScale) {
+    const ms = metroScale || 1.0;
     const isCeltic = cultureId === 'celtic';
     const isNorse = cultureId === 'norse_north';
+    const scaleSpec = (spec, factor) => {
+      const f = factor || ms;
+      if (f === 1.0) return spec;
+      return { width: spec.width * f, depth: spec.depth * f, shape: spec.shape };
+    };
 
     if (isResidential) {
       if (typeId === 'domus') {
         if (isCeltic) {
           const r = rng.float(11, 15);
-          return { width: r, depth: r, shape: 'round' };
+          return scaleSpec({ width: r, depth: r, shape: 'round' });
         }
         if (isNorse) {
-          return { width: rng.float(15, 20), depth: rng.float(8.5, 11.5), shape: 'rect' };
+          return scaleSpec({ width: rng.float(15, 20), depth: rng.float(8.5, 11.5), shape: 'rect' });
         }
-        return { width: rng.float(13, 18), depth: rng.float(11, 16), shape: 'courtyard' };
+        return scaleSpec({ width: rng.float(13, 18), depth: rng.float(11, 16), shape: 'courtyard' });
       }
       if (typeId === 'insula') {
-        return { width: rng.float(13, 18), depth: rng.float(11, 15), shape: 'rect' };
+        return scaleSpec({ width: rng.float(13, 18), depth: rng.float(11, 15), shape: 'rect' });
       }
       // Cottage / Roundhouse
       if (isCeltic) {
         const d = rng.float(7.5, 10.5);
-        return { width: d, depth: d, shape: 'round' };
+        return scaleSpec({ width: d, depth: d, shape: 'round' });
       }
-      return { width: rng.float(7.5, 10.8), depth: rng.float(6.5, 9.5), shape: 'rect' };
+      return scaleSpec({ width: rng.float(7.5, 10.8), depth: rng.float(6.5, 9.5), shape: 'rect' });
     }
 
+    const minorScale = ms > 1.0 ? 1.0 + (ms - 1.0) * 0.45 : 1.0;
     switch (typeId) {
       case 'amphitheatre':
-        return { width: rng.float(34, 42), depth: rng.float(26, 33), shape: 'oval' };
+      case 'stadium_arena':
+        return scaleSpec({ width: rng.float(34, 42), depth: rng.float(26, 33), shape: 'oval' });
+      case 'airport_heliport':
+        return scaleSpec({ width: rng.float(28, 36), depth: rng.float(15, 20), shape: 'rect' });
+      case 'office_tower':
+        return scaleSpec({ width: rng.float(15, 21), depth: rng.float(14, 19), shape: 'rect' });
+      case 'museum_library':
+        return scaleSpec({ width: rng.float(18, 24), depth: rng.float(14, 19), shape: 'courtyard' });
+      case 'police_fire_hq':
+        return scaleSpec({ width: rng.float(14, 19), depth: rng.float(11, 15), shape: 'rect' });
+      case 'tech_industrial_park':
+        return scaleSpec({ width: rng.float(20, 28), depth: rng.float(13, 17), shape: 'rect' });
       case 'theatre':
-        return { width: rng.float(24, 30), depth: rng.float(18, 24), shape: 'oval' };
+        return scaleSpec({ width: rng.float(24, 30), depth: rng.float(18, 24), shape: 'oval' });
       case 'major_temple':
-        return {
+        return scaleSpec({
           width: rng.float(17, 24),
           depth: rng.float(12, 17),
           shape: isCeltic ? 'round' : 'rect'
-        };
+        });
       case 'rail_station':
-        return { width: rng.float(22, 30), depth: rng.float(13, 17), shape: 'rect' };
+        return scaleSpec({ width: rng.float(22, 30), depth: rng.float(13, 17), shape: 'rect' });
       case 'steam_factory':
-        return { width: rng.float(18, 26), depth: rng.float(11, 15), shape: 'rect' };
+        return scaleSpec({ width: rng.float(18, 26), depth: rng.float(11, 15), shape: 'rect' });
       case 'hospital':
       case 'department_arcade':
-        return { width: rng.float(18, 25), depth: rng.float(14, 19), shape: 'courtyard' };
+        return scaleSpec({ width: rng.float(18, 25), depth: rng.float(14, 19), shape: 'courtyard' });
       case 'gasworks_power': {
         const d = rng.float(13, 17);
-        return { width: d, depth: d, shape: 'round' };
+        return scaleSpec({ width: d, depth: d, shape: 'round' });
       }
       case 'telegraph_post':
-        return { width: rng.float(11, 15), depth: rng.float(9, 12), shape: 'rect' };
+        return scaleSpec({ width: rng.float(11, 15), depth: rng.float(9, 12), shape: 'rect' });
       case 'monastery':
       case 'university':
-        return { width: rng.float(18, 25), depth: rng.float(15, 21), shape: 'courtyard' };
+        return scaleSpec({ width: rng.float(18, 25), depth: rng.float(15, 21), shape: 'courtyard' });
       case 'customs_bourse':
-        return { width: rng.float(18, 24), depth: rng.float(14, 19), shape: 'courtyard' };
+        return scaleSpec({ width: rng.float(18, 24), depth: rng.float(14, 19), shape: 'courtyard' });
       case 'gunsmith_foundry':
-        return { width: rng.float(12, 16), depth: rng.float(9.5, 13), shape: 'rect' };
+        return scaleSpec({ width: rng.float(12, 16), depth: rng.float(9.5, 13), shape: 'rect' });
       case 'printing_house':
       case 'coffeehouse':
-        return { width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' };
+        return scaleSpec({ width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' });
       case 'armorer_fletcher':
-        return { width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' };
+        return scaleSpec({ width: rng.float(10, 14), depth: rng.float(8.5, 11.5), shape: 'rect' });
       case 'curia':
       case 'basilica':
       case 'macellum':
       case 'public_baths':
       case 'barracks':
       case 'caravanserai':
-        return { width: rng.float(17, 25), depth: rng.float(13, 19), shape: 'courtyard' };
+        return scaleSpec({ width: rng.float(17, 25), depth: rng.float(13, 19), shape: 'courtyard' });
       case 'granary':
       case 'docks_wharf':
       case 'shipwright':
-        return { width: rng.float(15, 22), depth: rng.float(9, 13), shape: 'rect' };
+        return scaleSpec({ width: rng.float(15, 22), depth: rng.float(9, 13), shape: 'rect' });
       case 'lighthouse':
-        return { width: 10, depth: 10, shape: 'round' };
+        return scaleSpec({ width: 10, depth: 10, shape: 'round' }, minorScale);
       case 'aqueduct_cistern':
       case 'public_fountain':
-        return { width: rng.float(8, 12), depth: rng.float(8, 12), shape: 'round' };
+        return scaleSpec({ width: rng.float(8, 12), depth: rng.float(8, 12), shape: 'round' }, minorScale);
       case 'inn':
       case 'merchant_house':
       case 'school_rhetoric':
-        return { width: rng.float(12, 16), depth: rng.float(10, 14), shape: isCeltic ? 'rect' : 'courtyard' };
+        return scaleSpec({ width: rng.float(12, 16), depth: rng.float(10, 14), shape: isCeltic ? 'rect' : 'courtyard' });
       default:
         if (isCeltic && ['neighborhood_shrine', 'shoemaker', 'weaver_tailor', 'thermopolium'].includes(typeId)) {
           const d = rng.float(8.5, 11.5);
-          return { width: d, depth: d, shape: 'round' };
+          return scaleSpec({ width: d, depth: d, shape: 'round' });
         }
-        return { width: rng.float(9, 13.5), depth: rng.float(8, 11.5), shape: 'rect' };
+        return scaleSpec({ width: rng.float(9, 13.5), depth: rng.float(8, 11.5), shape: 'rect' });
     }
   }
 
@@ -337,15 +366,18 @@
     return true;
   }
 
-  function isClearOfPlaced(x, y, width, depth, angle, shape, boundRadius, placedHash) {
+  function isClearOfPlaced(x, y, width, depth, angle, shape, boundRadius, placedHash, metroScale) {
+    const ms = metroScale || 1.0;
+    const pad = 28 * ms;
+    const gap = 2.0 * Math.min(2.2, ms);
     const nearby = placedHash.queryBounds({
-      minX: x - boundRadius - 28,
-      minY: y - boundRadius - 28,
-      maxX: x + boundRadius + 28,
-      maxY: y + boundRadius + 28
+      minX: x - boundRadius - pad,
+      minY: y - boundRadius - pad,
+      maxX: x + boundRadius + pad,
+      maxY: y + boundRadius + pad
     });
     for (let i = 0; i < nearby.length; i++) {
-      if (footprintsOverlap(x, y, width, depth, angle, shape, nearby[i], 2.0)) {
+      if (footprintsOverlap(x, y, width, depth, angle, shape, nearby[i], gap)) {
         return false;
       }
     }
@@ -475,7 +507,8 @@
   /**
    * Generate candidate building lots along road frontages + subtle inner-block infill.
    */
-  function generateCandidateLots(layout, terrain, manifest, roadHash, rng) {
+  function generateCandidateLots(layout, terrain, manifest, roadHash, rng, metroScale) {
+    const ms = metroScale || 1.0;
     const G = CityGen.core.geom;
     const civic = terrain.anchors.civicCenter;
     const harbor = terrain.anchors.harborCandidate;
@@ -491,7 +524,10 @@
     const necroClearR = necroLandmark ? necroLandmark.radius * 1.1 : 0;
 
     const lots = [];
-    const lotHash = new G.SpatialHash(20);
+    const lotHash = new G.SpatialHash(Math.round(20 * ms));
+    const minLotDist = 9.5 * ms;
+    const roadClearLot = 4.2 * Math.min(2.4, ms);
+    const wallClearLot = 4.5 * Math.min(2.2, ms);
 
     function findDistrict(pt) {
       for (let i = 0; i < layout.districts.length; i++) {
@@ -521,13 +557,18 @@
       if (!inCitadelPrecinct && terrain.sampleSlope(x, y) > 0.36) return;
 
       // Avoid piling candidate lots right on top of each other
-      const existing = lotHash.queryBounds({ minX: x - 9, minY: y - 9, maxX: x + 9, maxY: y + 9 });
+      const existing = lotHash.queryBounds({
+        minX: x - minLotDist,
+        minY: y - minLotDist,
+        maxX: x + minLotDist,
+        maxY: y + minLotDist
+      });
       for (let i = 0; i < existing.length; i++) {
-        if (Math.hypot(x - existing[i].x, y - existing[i].y) < 9.5) return;
+        if (Math.hypot(x - existing[i].x, y - existing[i].y) < minLotDist) return;
       }
 
-      if (!inCitadelPrecinct && !isClearOfRoads(x, y, 4.2, roadHash)) return;
-      if (!isClearOfWalls(x, y, 4.5, layout)) return;
+      if (!inCitadelPrecinct && !isClearOfRoads(x, y, roadClearLot, roadHash)) return;
+      if (!isClearOfWalls(x, y, wallClearLot, layout)) return;
 
       const dist = findDistrict({ x, y });
       const insideWall = hasWalls ? G.pointInPolygon({ x, y }, wallPoly) : true;
@@ -561,12 +602,19 @@
         used: false
       };
       lots.push(lot);
-      lotHash.insert(lot, { minX: x - 4, minY: y - 4, maxX: x + 4, maxY: y + 4 });
+      lotHash.insert(lot, { minX: x - 4 * ms, minY: y - 4 * ms, maxX: x + 4 * ms, maxY: y + 4 * ms });
     }
 
-    const stepSize = layout.meta.urbanRadius > 450 ? 18 : layout.meta.urbanRadius > 260 ? 14 : 11;
+    const stepSize =
+      ms > 1.0
+        ? Math.round(18 * ms * 0.92)
+        : layout.meta.urbanRadius > 450
+          ? 18
+          : layout.meta.urbanRadius > 260
+            ? 14
+            : 11;
 
-    // 1. Road-frontage lots (primary + second-row infill for rich urban blocks)
+    // 1. Road-frontage lots (primary + multi-row infill for rich urban blocks)
     for (const road of layout.roads) {
       const halfW =
         road.tier === 'highway' ? 7 : road.tier === 'arterial' ? 6 : road.tier === 'secondary' ? 4.6 : 3.4;
@@ -588,7 +636,7 @@
           if (G.dist(base, civic) > maxUrbanReach) continue;
 
           for (const side of [-1, 1]) {
-            const offset1 = halfW + rng.float(8.5, 11.2);
+            const offset1 = halfW + rng.float(8.5, 11.2) * ms;
             tryPushLot(
               base.x + perp.x * offset1 * side,
               base.y + perp.y * offset1 * side,
@@ -599,11 +647,24 @@
             );
 
             // Second-row courtyard/infill lot inside urban blocks for medium/large cities
-            if (road.tier !== 'highway' && rng.chance(0.55)) {
-              const offset2 = halfW + rng.float(21, 26);
+            if (road.tier !== 'highway' && rng.chance(ms > 1.0 ? 0.82 : 0.55)) {
+              const offset2 = halfW + rng.float(21, 26) * ms;
               tryPushLot(
                 base.x + perp.x * offset2 * side,
                 base.y + perp.y * offset2 * side,
+                angle,
+                road.id,
+                road.tier,
+                false
+              );
+            }
+
+            // Deep block infill rows for large Industrial/Modern metropolises
+            if (ms > 1.15 && road.tier !== 'highway' && rng.chance(0.75)) {
+              const offset3 = halfW + rng.float(34, 42) * ms;
+              tryPushLot(
+                base.x + perp.x * offset3 * side,
+                base.y + perp.y * offset3 * side,
                 angle,
                 road.id,
                 road.tier,
@@ -615,8 +676,29 @@
       }
     }
 
+    // 1.5 Metropolitan Interior Block Infill (fills wide superblocks inside large cities/beltways)
+    if (ms > 1.2) {
+      const infillStep = Math.round(23 * ms);
+      const orient = layout.meta.orientAngle || 0;
+      const bx = { x: Math.cos(orient), y: Math.sin(orient) };
+      const by = { x: -bx.y, y: bx.x };
+      const scanR = layout.meta.walledRadius * 1.04;
+      const nSteps = Math.min(28, Math.ceil(scanR / infillStep));
+      const fallbackRoad = layout.roads[0] ? layout.roads[0].id : null;
+      for (let gx = -nSteps; gx <= nSteps; gx++) {
+        for (let gy = -nSteps; gy <= nSteps; gy++) {
+          const px = civic.x + (bx.x * gx + by.x * gy) * infillStep + rng.float(-3, 3) * ms;
+          const py = civic.y + (bx.y * gx + by.y * gy) * infillStep + rng.float(-3, 3) * ms;
+          if (Math.hypot(px - civic.x, py - civic.y) > scanR) continue;
+          if (hasWalls && !G.pointInPolygon({ x: px, y: py }, wallPoly)) continue;
+          if (!rng.chance(0.84)) continue;
+          tryPushLot(px, py, orient, fallbackRoad, 'lane', false);
+        }
+      }
+    }
+
     // 2. Perimeter ring framing the open Forum / Agora plaza cleanly
-    const ringR = civicClearR + 20;
+    const ringR = civicClearR + 20 * ms;
     const ringSlots = 12;
     for (let k = 0; k < ringSlots; k++) {
       const ang = (k / ringSlots) * Math.PI * 2 + layout.meta.orientAngle;
@@ -764,9 +846,20 @@
     const rng = rootRng.fork(`buildings:${eraId}:${cultureId}:${manifest.meta.settlementAge}`);
     const nameRng = rootRng.fork(`naming:buildings:${eraId}:${cultureId}`);
 
+    const urbanR = layout.meta.urbanRadius || 300;
+    const metroScale = getMetroScale(urbanR);
+    const maxTotalFootprints =
+      metroScale > 1.0
+        ? Math.min(3600, Math.round(MAX_TOTAL_FOOTPRINTS + (urbanR - 750) * 0.52))
+        : MAX_TOTAL_FOOTPRINTS;
+    const maxSpecFootprints =
+      metroScale > 1.0
+        ? Math.min(1150, Math.round(maxTotalFootprints * 0.34))
+        : MAX_SPECIALIZED_FOOTPRINTS;
+
     const roadHash = buildRoadSegmentHash(layout.roads);
-    const lots = generateCandidateLots(layout, terrain, manifest, roadHash, rng);
-    const placedHash = new G.SpatialHash(28);
+    const lots = generateCandidateLots(layout, terrain, manifest, roadHash, rng, metroScale);
+    const placedHash = new G.SpatialHash(Math.round(28 * metroScale));
     const buildings = [];
     let bCounter = 0;
 
@@ -819,7 +912,7 @@
         return null;
       }
       // 5. Exact OBB SAT clearance against all already-placed buildings
-      if (!isClearOfPlaced(lot.x, lot.y, spec.width, spec.depth, lot.angle, spec.shape, boundRadius, placedHash)) {
+      if (!isClearOfPlaced(lot.x, lot.y, spec.width, spec.depth, lot.angle, spec.shape, boundRadius, placedHash, metroScale)) {
         return null;
       }
 
@@ -871,14 +964,14 @@
 
     const totalSpecCount = specDefs.reduce((s, d) => s + d.count, 0);
     const scaleFactor =
-      totalSpecCount > MAX_SPECIALIZED_FOOTPRINTS ? MAX_SPECIALIZED_FOOTPRINTS / totalSpecCount : 1.0;
+      totalSpecCount > maxSpecFootprints ? maxSpecFootprints / totalSpecCount : 1.0;
 
     for (const def of specDefs) {
       const toPlace = Math.max(1, Math.round(def.count * scaleFactor));
       const unitsPerFootprint = def.count / toPlace;
       const workersPerFootprint = Math.max(1, Math.round(def.workers / toPlace));
       const isMixedUse = ['food', 'craft', 'trade', 'hospitality'].includes(def.category) &&
-        !['amphitheatre', 'theatre', 'public_baths'].includes(def.id);
+        !['amphitheatre', 'theatre', 'public_baths', 'stadium_arena', 'airport_heliport'].includes(def.id);
 
       // Rank available lots once per building type for fast greedy placement
       const scored = [];
@@ -892,7 +985,7 @@
 
       let placed = 0;
       for (let i = 0; i < scored.length && placed < toPlace; i++) {
-        const spec = getFootprintSpec(def.id, false, cultureId, rng);
+        const spec = getFootprintSpec(def.id, false, cultureId, rng, metroScale);
         const ok = placeOnLot(scored[i].lot, spec, {
           typeId: def.id,
           typeName: def.name,
@@ -911,7 +1004,7 @@
     // 2. Fill Remaining Lots with Residential Stock matching manifest.housing proportions
     const h = manifest.housing;
     const totalResTarget = Math.max(12, h.domusCount + h.insulaeCount + h.cottageCount);
-    const remainingBudget = Math.max(0, MAX_TOTAL_FOOTPRINTS - buildings.length);
+    const remainingBudget = Math.max(0, maxTotalFootprints - buildings.length);
     const resToPlace = Math.min(remainingBudget, totalResTarget);
 
     const domusTarget = Math.max(1, Math.round((h.domusCount / totalResTarget) * resToPlace));
@@ -943,7 +1036,7 @@
     let placedDomus = 0;
     for (let i = 0; i < domusLots.length && placedDomus < domusTarget; i++) {
       if (domusLots[i].used) continue;
-      const spec = getFootprintSpec('domus', true, cultureId, rng);
+      const spec = getFootprintSpec('domus', true, cultureId, rng, metroScale);
       const ok = placeOnLot(domusLots[i], spec, {
         typeId: 'domus',
         typeName: hLabels.elite,
@@ -956,13 +1049,14 @@
       if (ok) placedDomus++;
     }
 
-    // Place Insulae (prefer dense walled urban quarters)
+    // Place Insulae (prefer dense walled urban quarters; spread across all metro districts when large)
     if (insulaTarget > 0) {
+      const distPenalty = 0.05 / (metroScale * metroScale);
       const insulaLots = lots
         .filter((l) => !l.used && !l.inCitadelPrecinct)
         .sort((a, b) => {
-          const sa = (a.insideWall ? 40 : -30) + (a.zone === 'residential' || a.zone === 'artisan' ? 20 : 0) - a.distCivic * 0.05;
-          const sb = (b.insideWall ? 40 : -30) + (b.zone === 'residential' || b.zone === 'artisan' ? 20 : 0) - b.distCivic * 0.05;
+          const sa = (a.insideWall ? 40 : -30) + (a.zone === 'residential' || a.zone === 'artisan' ? 20 : 0) - a.distCivic * distPenalty;
+          const sb = (b.insideWall ? 40 : -30) + (b.zone === 'residential' || b.zone === 'artisan' ? 20 : 0) - b.distCivic * distPenalty;
           return sb - sa;
         });
 
@@ -970,7 +1064,7 @@
       let placedInsula = 0;
       for (let i = 0; i < insulaLots.length && placedInsula < insulaTarget; i++) {
         if (insulaLots[i].used) continue;
-        const spec = getFootprintSpec('insula', true, cultureId, rng);
+        const spec = getFootprintSpec('insula', true, cultureId, rng, metroScale);
         const ok = placeOnLot(insulaLots[i], spec, {
           typeId: 'insula',
           typeName: hLabels.dense,
@@ -989,7 +1083,7 @@
     let placedCottage = 0;
     for (let i = 0; i < cottageLots.length && placedCottage < cottageTarget; i++) {
       if (cottageLots[i].used) continue;
-      const spec = getFootprintSpec('cottage', true, cultureId, rng);
+      const spec = getFootprintSpec('cottage', true, cultureId, rng, metroScale);
       const ok = placeOnLot(cottageLots[i], spec, {
         typeId: 'cottage',
         typeName: hLabels.modest,

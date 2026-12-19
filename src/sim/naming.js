@@ -38,14 +38,15 @@
     if (cultureId === 'egyptian') {
       return `${p}-${s}`;
     }
-    if (cultureId === 'islamic_caliphate' || cultureId === 'colonial_frontier') {
+    if (cultureId === 'islamic_caliphate' || cultureId === 'colonial_frontier' || cultureId === 'middle_eastern_gulf' || cultureId === 'latin_american_metro') {
+      if (p.endsWith('-') || p.endsWith(' ')) return `${p}${s}`;
       return `${p} ${s}`;
     }
     if (cultureId === 'renaissance_europe') {
       if (p === 'San' || p === 'Santa' || p === 'Porto' || p === 'Villa') return `${p} ${s.charAt(0).toUpperCase() + s.slice(1)}`;
       return `${p}${s.toLowerCase()}`;
     }
-    if (cultureId === 'maritime_republic' || cultureId === 'ottoman_imperial' || cultureId === 'edo_east' || cultureId === 'victorian_british' || cultureId === 'continental_belle_epoque' || cultureId === 'american_gilded' || cultureId === 'imperial_eastern' || cultureId === 'meiji_modernizing') {
+    if (cultureId === 'maritime_republic' || cultureId === 'ottoman_imperial' || cultureId === 'edo_east' || cultureId === 'victorian_british' || cultureId === 'continental_belle_epoque' || cultureId === 'american_gilded' || cultureId === 'imperial_eastern' || cultureId === 'meiji_modernizing' || cultureId === 'european_historic' || cultureId === 'north_american_metro' || cultureId === 'east_asian_megacity') {
       if (p.endsWith('-') || p.endsWith('\'')) return `${p}${s}`;
       return `${p}${s.toLowerCase()}`;
     }
@@ -219,6 +220,10 @@
         if (manifest.meta.cultureId === 'american_gilded') return `${surname} Brownstone`;
         if (manifest.meta.cultureId === 'imperial_eastern') return `${surname} Mansion`;
         if (manifest.meta.cultureId === 'meiji_modernizing') return `${surname} Brick Villa`;
+        if (manifest.meta.cultureId === 'european_historic' || manifest.meta.cultureId === 'north_american_metro') return `${surname} Residence`;
+        if (manifest.meta.cultureId === 'east_asian_megacity') return `${surname} Tower Residence`;
+        if (manifest.meta.cultureId === 'middle_eastern_gulf') return `${surname} Villa`;
+        if (manifest.meta.cultureId === 'latin_american_metro') return `Casa ${surname}`;
         return `Hall of Clan ${surname}`;
       }
       if (id === 'insula') {
@@ -230,6 +235,7 @@
         if (manifest.meta.cultureId === 'continental_belle_epoque') return `Immeuble ${surname}`;
         if (manifest.meta.cultureId === 'victorian_british') return `${surname} Terrace Row`;
         if (manifest.meta.cultureId === 'american_gilded') return `${surname} Tenements`;
+        if (manifest.meta.eraId === 'modern') return `${surname} Apartments`;
         return `${surname} Tenement Block`;
       }
       return `${surname} Household`;
@@ -260,16 +266,19 @@
           cid === 'victorian_british' ||
           cid === 'continental_belle_epoque' ||
           cid === 'american_gilded' ||
-          cid === 'imperial_eastern'
+          cid === 'imperial_eastern' ||
+          cid === 'european_historic' ||
+          cid === 'north_american_metro' ||
+          cid === 'latin_american_metro'
         ) {
           return `Cathedral of ${deity}`;
         }
         if (cid === 'maritime_republic') return `${deity} Cathedral`;
         if (cid === 'byzantine') return `Basilica of ${deity}`;
-        if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Great Mosque of ${deity}`;
+        if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial' || cid === 'middle_eastern_gulf') return `Great Mosque of ${deity}`;
         if (cid === 'norse_north') return `Great Stave Church of ${deity}`;
         if (cid === 'eastern_frontier') return `Cathedral of ${deity}`;
-        if (cid === 'edo_east' || cid === 'meiji_modernizing') return `Grand Temple of ${deity}`;
+        if (cid === 'edo_east' || cid === 'meiji_modernizing' || cid === 'east_asian_megacity') return `Grand Temple of ${deity}`;
         return `Temple of ${deity}`;
       }
       if (
@@ -283,12 +292,15 @@
         cid === 'victorian_british' ||
         cid === 'continental_belle_epoque' ||
         cid === 'american_gilded' ||
-        cid === 'imperial_eastern'
+        cid === 'imperial_eastern' ||
+        cid === 'european_historic' ||
+        cid === 'north_american_metro' ||
+        cid === 'latin_american_metro'
       ) {
-        return `Chapel of ${deity}`;
+        return manifest.meta.eraId === 'modern' ? `${deity} Church` : `Chapel of ${deity}`;
       }
-      if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial') return `Mosque of ${deity}`;
-      if (cid === 'edo_east' || cid === 'meiji_modernizing') return `Shrine of ${deity}`;
+      if (cid === 'islamic_caliphate' || cid === 'ottoman_imperial' || cid === 'middle_eastern_gulf') return `Mosque of ${deity}`;
+      if (cid === 'edo_east' || cid === 'meiji_modernizing' || cid === 'east_asian_megacity') return `Shrine of ${deity}`;
       return `Shrine of ${deity}`;
     }
 
@@ -340,6 +352,24 @@
       return manifest.meta.cultureId === 'continental_belle_epoque'
         ? `Galeries ${surname}`
         : `${surname}'s Grand Emporium`;
+    }
+    if (id === 'office_tower') {
+      return `${surname} Plaza Tower`;
+    }
+    if (id === 'police_fire_hq') {
+      return `${districtZone.charAt(0).toUpperCase() + districtZone.slice(1)} Fire & Rescue Station`;
+    }
+    if (id === 'airport_heliport') {
+      return `Regional Airport & Heliport Terminal`;
+    }
+    if (id === 'museum_library') {
+      return `${surname} Civic Museum & Central Library`;
+    }
+    if (id === 'stadium_arena') {
+      return `${surname} Metro Stadium`;
+    }
+    if (id === 'tech_industrial_park') {
+      return `${surname} Tech & Logistics Park`;
     }
 
     // Inns, Cookshops, Caravanserais
@@ -786,6 +816,51 @@
         timber: 'Iron-Truss Bridge',
         structure: 'Western-Engineered Iron Truss & Brick-Abutment Bridge',
         toll: 'Open rickshaw, tram & pedestrian crossing'
+      },
+      european_historic: {
+        prefix: 'Pont',
+        old: 'Old Town Heritage Bridge',
+        harbor: 'Harbor Cable-Stayed Bridge',
+        market: 'Central Tram & Road Bridge',
+        timber: 'Pedestrian Footbridge',
+        structure: 'Reinforced Concrete & Steel Arch Bridge with Tramway & Cycle Lanes',
+        toll: 'Open municipal bridge'
+      },
+      north_american_metro: {
+        prefix: 'Metro',
+        old: 'Memorial Suspension Bridge',
+        harbor: 'Bayfront Expressway Bridge',
+        market: 'Downtown Steel Bridge',
+        timber: 'Riverfront Viaduct',
+        structure: 'Multi-Lane Steel Suspension / Box-Girder Concrete Highway Bridge',
+        toll: pop >= 200000 ? 'Electronic expressway toll gantry' : 'Open municipal highway bridge'
+      },
+      east_asian_megacity: {
+        prefix: 'Ohashi',
+        old: 'Central Ohashi Bridge',
+        harbor: 'Bayshore Cable-Stayed Bridge',
+        market: 'Station Transit Bridge',
+        timber: 'Expressway Viaduct',
+        structure: 'Seismic-Engineered Cable-Stayed Steel & Concrete Highway/Rail Bridge',
+        toll: 'Automated ETC expressway toll'
+      },
+      middle_eastern_gulf: {
+        prefix: 'Al-Jisr',
+        old: 'Old Corniche Bridge',
+        harbor: 'Marina Cable-Stayed Bridge',
+        market: 'Financial Bay Bridge',
+        timber: 'Expressway Overpass',
+        structure: 'Illuminated Modern Cable-Stayed Concrete & Steel Bridge',
+        toll: 'Automated Salik electronic gantry'
+      },
+      latin_american_metro: {
+        prefix: 'Puente',
+        old: 'Puente Histórico',
+        harbor: 'Puente del Malecón',
+        market: 'Puente Reforma',
+        timber: 'Viaducto Central',
+        structure: 'Reinforced Concrete Box-Girder & Cable-Stayed Urban Bridge',
+        toll: 'Open municipal avenue crossing'
       }
     };
 

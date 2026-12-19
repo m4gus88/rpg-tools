@@ -36,7 +36,8 @@
     if (raw < 20000) return Math.round(raw / 250) * 250;
     if (raw < 100000) return Math.round(raw / 1000) * 1000;
     if (raw < 500000) return Math.round(raw / 5000) * 5000;
-    return Math.round(raw / 25000) * 25000;
+    if (raw < 2000000) return Math.round(raw / 50000) * 50000;
+    return Math.round(raw / 250000) * 250000;
   }
 
   function popToSlider(pop, bounds) {
@@ -178,6 +179,11 @@
         opts.push({ value: 'early_modern', label: 'Early Modern Era (Evolve Forward)' });
         opts.push({ value: 'medieval', label: 'Medieval Era (3-Era Continuity)' });
         opts.push({ value: 'classical', label: 'Classical Antiquity (4-Era Continuity)' });
+      } else if (eraId === 'modern') {
+        opts.push({ value: 'industrial', label: 'Industrial / 19th Century (Evolve Forward)' });
+        opts.push({ value: 'early_modern', label: 'Early Modern / Renaissance (3-Era)' });
+        opts.push({ value: 'medieval', label: 'Medieval Era (4-Era Continuity)' });
+        opts.push({ value: 'classical', label: 'Classical Antiquity (Full 5-Era Continuity)' });
       }
       foundingEraSelect.innerHTML = opts.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
       foundingEraSelect.value = opts.some((o) => o.value === prev) ? prev : 'same';
@@ -1225,7 +1231,15 @@
         const wFt = Number((item.w * activeFloorplan.cellFeet).toFixed(1));
         const hFt = Number((item.h * activeFloorplan.cellFeet).toFixed(1));
         let stairBtn = '';
-        if (item.type === 'stairs_up' && activeFloorIndex < activeFloorplan.floors.length - 1) {
+        if (item.type === 'elevator' && activeFloorplan.floors.length > 1) {
+          stairBtn = `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px">${activeFloorplan.floors
+            .map((fl, idx) =>
+              idx === activeFloorIndex
+                ? ''
+                : `<button type="button" class="btn btn-secondary btn-xs" data-fp-jump-floor="${idx}">${escapeHtmlLocal(fl.label)}</button>`
+            )
+            .join('')}</div>`;
+        } else if (item.type === 'stairs_up' && activeFloorIndex < activeFloorplan.floors.length - 1) {
           const nextFl = activeFloorplan.floors[activeFloorIndex + 1];
           stairBtn = `<button type="button" class="btn btn-primary btn-xs" style="margin-top:7px" data-fp-jump-floor="${activeFloorIndex + 1}">Go Up to ${escapeHtmlLocal(nextFl.label)} ▲</button>`;
         } else if (item.type === 'stairs_down' && activeFloorIndex > 0) {

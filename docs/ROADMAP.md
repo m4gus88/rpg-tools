@@ -137,6 +137,6 @@ This roadmap builds the generator incrementally so every milestone produces a wo
 - [x] Add `industrial` era profile, cultures, naming, rail corridors & stations, factories, tenement blocks, police precincts, demolished medieval/star-fort wall ring boulevards, population bounds up to 2M, and `Early Modern → Industrial` (up to 4-era `Classical → Industrial`) continuity.
 
 ### Phase 6D — Modern Era
-- [ ] Add `modern` era profile, cultures, naming, highways/arterials, commercial downtown, hospitals, civic districts, historic preserved old-town core & ruins, and full `Classical → Medieval → Early Modern → Industrial → Modern` progression.
+- [x] Add `modern` era profile, cultures, naming, divided orbital expressways/beltways & transit rails, commercial downtown towers, police/fire HQs, hospitals, airports/heliports, museums/libraries, stadiums, tech parks, population bounds up to 10M, historic preserved old-town core & ruins, and full `Classical → Medieval → Early Modern → Industrial → Modern` 5-era progression.
 
 **Definition of Done:** A user can generate a Classical settlement, advance it through Medieval (and later eras), toggle between eras in the timeline, and visibly trace how the ancient bones shaped the later city.
