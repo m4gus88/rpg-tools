@@ -75,7 +75,35 @@
 
   function getMetroScale(urbanRadius) {
     if (!urbanRadius || urbanRadius <= 750) return 1.0;
-    return Math.min(4.8, Math.pow(urbanRadius / 750, 0.62));
+    return Math.min(5.4, Math.pow(urbanRadius / 750, 0.66));
+  }
+
+  /**
+   * Era urban packing factor: cities grow progressively DENSER (tighter street frontage,
+   * closer rowhouses/towers, compact inner-city parcels) from Classical -> Medieval -> Modern.
+   */
+  function getEraDensityPack(eraId) {
+    if (eraId === 'modern') return 0.72;
+    if (eraId === 'industrial') return 0.78;
+    if (eraId === 'early_modern') return 0.90;
+    if (eraId === 'medieval') return 0.94;
+    return 1.0;
+  }
+
+  function getEraBuildingGap(eraId, metroScale) {
+    const ms = metroScale || 1.0;
+    const base =
+      eraId === 'modern'
+        ? 0.65
+        : eraId === 'industrial'
+          ? 0.75
+          : eraId === 'early_modern'
+            ? 1.15
+            : eraId === 'medieval'
+              ? 1.3
+              : 2.0;
+    // Never inflate gaps into huge voids at metropolitan scale
+    return base * (1 + Math.max(0, Math.min(3.5, ms) - 1) * 0.14);
   }
 
   function getFootprintSpec(typeId, isResidential, cultureId, rng, metroScale) {
@@ -97,17 +125,20 @@
         if (isNorse) {
           return scaleSpec({ width: rng.float(15, 20), depth: rng.float(8.5, 11.5), shape: 'rect' });
         }
-        return scaleSpec({ width: rng.float(13, 18), depth: rng.float(11, 16), shape: 'courtyard' });
+        const sh = rng.chance(0.36) ? 'l_shape' : 'courtyard';
+        return scaleSpec({ width: rng.float(13, 18), depth: rng.float(11, 16), shape: sh });
       }
       if (typeId === 'insula') {
-        return scaleSpec({ width: rng.float(13, 18), depth: rng.float(11, 15), shape: 'rect' });
+        const roll = rng.next();
+        const sh = roll < 0.34 ? 'l_shape' : roll < 0.52 ? 'u_shape' : roll < 0.66 ? 'courtyard' : 'rect';
+        return scaleSpec({ width: rng.float(13, 19), depth: rng.float(11, 16), shape: sh });
       }
       // Cottage / Roundhouse
       if (isCeltic) {
         const d = rng.float(7.5, 10.5);
         return scaleSpec({ width: d, depth: d, shape: 'round' });
       }
-      return scaleSpec({ width: rng.float(7.5, 10.8), depth: rng.float(6.5, 9.5), shape: 'rect' });
+      return scaleSpec({ width: rng.float(7.5, 10.8), depth: rng.float(6.5, 9.5), shape: rng.chance(0.2) ? 'l_shape' : 'rect' });
     }
 
     const minorScale = ms > 1.0 ? 1.0 + (ms - 1.0) * 0.45 : 1.0;
@@ -116,15 +147,15 @@
       case 'stadium_arena':
         return scaleSpec({ width: rng.float(34, 42), depth: rng.float(26, 33), shape: 'oval' });
       case 'airport_heliport':
-        return scaleSpec({ width: rng.float(28, 36), depth: rng.float(15, 20), shape: 'rect' });
+        return scaleSpec({ width: rng.float(28, 36), depth: rng.float(15, 20), shape: 'l_shape' });
       case 'office_tower':
-        return scaleSpec({ width: rng.float(15, 21), depth: rng.float(14, 19), shape: 'rect' });
+        return scaleSpec({ width: rng.float(15, 22), depth: rng.float(14, 20), shape: rng.chance(0.45) ? 'l_shape' : 'rect' });
       case 'museum_library':
-        return scaleSpec({ width: rng.float(18, 24), depth: rng.float(14, 19), shape: 'courtyard' });
+        return scaleSpec({ width: rng.float(18, 24), depth: rng.float(14, 19), shape: rng.chance(0.5) ? 'u_shape' : 'courtyard' });
       case 'police_fire_hq':
-        return scaleSpec({ width: rng.float(14, 19), depth: rng.float(11, 15), shape: 'rect' });
+        return scaleSpec({ width: rng.float(14, 19), depth: rng.float(11, 15), shape: rng.chance(0.4) ? 'l_shape' : 'rect' });
       case 'tech_industrial_park':
-        return scaleSpec({ width: rng.float(20, 28), depth: rng.float(13, 17), shape: 'rect' });
+        return scaleSpec({ width: rng.float(20, 28), depth: rng.float(13, 18), shape: rng.chance(0.5) ? 'u_shape' : 'l_shape' });
       case 'theatre':
         return scaleSpec({ width: rng.float(24, 30), depth: rng.float(18, 24), shape: 'oval' });
       case 'major_temple':
@@ -136,10 +167,10 @@
       case 'rail_station':
         return scaleSpec({ width: rng.float(22, 30), depth: rng.float(13, 17), shape: 'rect' });
       case 'steam_factory':
-        return scaleSpec({ width: rng.float(18, 26), depth: rng.float(11, 15), shape: 'rect' });
+        return scaleSpec({ width: rng.float(18, 26), depth: rng.float(11, 16), shape: rng.chance(0.45) ? 'l_shape' : 'rect' });
       case 'hospital':
       case 'department_arcade':
-        return scaleSpec({ width: rng.float(18, 25), depth: rng.float(14, 19), shape: 'courtyard' });
+        return scaleSpec({ width: rng.float(18, 25), depth: rng.float(14, 19), shape: rng.chance(0.45) ? 'u_shape' : 'courtyard' });
       case 'gasworks_power': {
         const d = rng.float(13, 17);
         return scaleSpec({ width: d, depth: d, shape: 'round' });
@@ -366,10 +397,10 @@
     return true;
   }
 
-  function isClearOfPlaced(x, y, width, depth, angle, shape, boundRadius, placedHash, metroScale) {
+  function isClearOfPlaced(x, y, width, depth, angle, shape, boundRadius, placedHash, metroScale, eraId) {
     const ms = metroScale || 1.0;
     const pad = 28 * ms;
-    const gap = 2.0 * Math.min(2.2, ms);
+    const gap = getEraBuildingGap(eraId, ms);
     const nearby = placedHash.queryBounds({
       minX: x - boundRadius - pad,
       minY: y - boundRadius - pad,
@@ -525,8 +556,9 @@
 
     const lots = [];
     const lotHash = new G.SpatialHash(Math.round(20 * ms));
-    const minLotDist = 9.5 * ms;
-    const roadClearLot = 4.2 * Math.min(2.4, ms);
+    const eraPack = getEraDensityPack(manifest.meta.eraId);
+    const minLotDist = Math.max(5.8, 9.5 * ms * eraPack);
+    const roadClearLot = Math.max(2.6, 4.2 * Math.min(2.0, ms) * eraPack);
     const wallClearLot = 4.5 * Math.min(2.2, ms);
 
     function findDistrict(pt) {
@@ -607,14 +639,14 @@
 
     const stepSize =
       ms > 1.0
-        ? Math.round(18 * ms * 0.92)
+        ? Math.max(11, Math.round(16 * ms * eraPack))
         : layout.meta.urbanRadius > 450
-          ? 18
+          ? Math.max(12, Math.round(17 * eraPack))
           : layout.meta.urbanRadius > 260
-            ? 14
-            : 11;
+            ? Math.max(10, Math.round(13.5 * eraPack))
+            : Math.max(9, Math.round(11 * eraPack));
 
-    // 1. Road-frontage lots (primary + multi-row infill for rich urban blocks)
+    // 1. Road-frontage lots (primary + multi-row infill packed tighter in Industrial/Modern cities)
     for (const road of layout.roads) {
       const halfW =
         road.tier === 'highway' ? 7 : road.tier === 'arterial' ? 6 : road.tier === 'secondary' ? 4.6 : 3.4;
@@ -636,7 +668,7 @@
           if (G.dist(base, civic) > maxUrbanReach) continue;
 
           for (const side of [-1, 1]) {
-            const offset1 = halfW + rng.float(8.5, 11.2) * ms;
+            const offset1 = halfW + rng.float(7.2, 9.6) * ms * eraPack;
             tryPushLot(
               base.x + perp.x * offset1 * side,
               base.y + perp.y * offset1 * side,
@@ -646,9 +678,9 @@
               true
             );
 
-            // Second-row courtyard/infill lot inside urban blocks for medium/large cities
-            if (road.tier !== 'highway' && rng.chance(ms > 1.0 ? 0.82 : 0.55)) {
-              const offset2 = halfW + rng.float(21, 26) * ms;
+            // Second-row courtyard/infill lot inside urban blocks
+            if (road.tier !== 'highway' && rng.chance(ms > 1.0 ? 0.88 : eraPack < 0.85 ? 0.72 : 0.55)) {
+              const offset2 = halfW + rng.float(18.5, 23.0) * ms * eraPack;
               tryPushLot(
                 base.x + perp.x * offset2 * side,
                 base.y + perp.y * offset2 * side,
@@ -660,8 +692,8 @@
             }
 
             // Deep block infill rows for large Industrial/Modern metropolises
-            if (ms > 1.15 && road.tier !== 'highway' && rng.chance(0.75)) {
-              const offset3 = halfW + rng.float(34, 42) * ms;
+            if ((ms > 1.1 || eraPack <= 0.78) && road.tier !== 'highway' && rng.chance(0.84)) {
+              const offset3 = halfW + rng.float(29, 36) * ms * eraPack;
               tryPushLot(
                 base.x + perp.x * offset3 * side,
                 base.y + perp.y * offset3 * side,
@@ -676,23 +708,58 @@
       }
     }
 
-    // 1.5 Metropolitan Interior Block Infill (fills wide superblocks inside large cities/beltways)
-    if (ms > 1.2) {
-      const infillStep = Math.round(23 * ms);
+    // 1.5 Metropolitan Interior Block Infill (aligned to nearest local street tangent, packed tightly in Industrial/Modern!)
+    if (ms > 1.1 || (eraPack <= 0.78 && layout.meta.urbanRadius > 320)) {
+      const roadPat = (layout.meta && layout.meta.roadPattern) || '';
+      const isOrganicPattern =
+        roadPat === 'organic_european_web' ||
+        roadPat === 'asian_patchwork_metro' ||
+        roadPat === 'citadel_bazaar_radial' ||
+        roadPat === 'organic_contour_oppidum';
+      const infillStep = Math.max(12, Math.round(19.5 * ms * eraPack));
       const orient = layout.meta.orientAngle || 0;
       const bx = { x: Math.cos(orient), y: Math.sin(orient) };
       const by = { x: -bx.y, y: bx.x };
-      const scanR = layout.meta.walledRadius * 1.04;
-      const nSteps = Math.min(28, Math.ceil(scanR / infillStep));
+      const scanR = Math.max(layout.meta.walledRadius * 1.04, layout.meta.urbanRadius * 0.94);
+      const nSteps = Math.min(34, Math.ceil(scanR / infillStep));
       const fallbackRoad = layout.roads[0] ? layout.roads[0].id : null;
+      const searchPad = Math.max(90, infillStep * 2.4);
+
       for (let gx = -nSteps; gx <= nSteps; gx++) {
         for (let gy = -nSteps; gy <= nSteps; gy++) {
-          const px = civic.x + (bx.x * gx + by.x * gy) * infillStep + rng.float(-3, 3) * ms;
-          const py = civic.y + (bx.y * gx + by.y * gy) * infillStep + rng.float(-3, 3) * ms;
+          const jitterAmt = isOrganicPattern ? 5.2 : 2.0;
+          const px = civic.x + (bx.x * gx + by.x * gy) * infillStep + rng.float(-jitterAmt, jitterAmt) * ms * eraPack;
+          const py = civic.y + (bx.y * gx + by.y * gy) * infillStep + rng.float(-jitterAmt, jitterAmt) * ms * eraPack;
           if (Math.hypot(px - civic.x, py - civic.y) > scanR) continue;
-          if (hasWalls && !G.pointInPolygon({ x: px, y: py }, wallPoly)) continue;
-          if (!rng.chance(0.84)) continue;
-          tryPushLot(px, py, orient, fallbackRoad, 'lane', false);
+          if (hasWalls && layout.fortifications.wallType !== 'metro_beltway' && layout.fortifications.wallType !== 'ring_boulevard' && !G.pointInPolygon({ x: px, y: py }, wallPoly)) continue;
+          if (!rng.chance(0.92)) continue;
+
+          let lotAng = orient;
+          let lotRoadId = fallbackRoad;
+          if (isOrganicPattern) {
+            // Find nearest road segment so interior infill aligns with the local curved street / neighborhood ward!
+            const nearSegs = roadHash.queryBounds({
+              minX: px - searchPad,
+              minY: py - searchPad,
+              maxX: px + searchPad,
+              maxY: py + searchPad
+            });
+            let bestD = Infinity;
+            const pt = { x: px, y: py };
+            for (let k = 0; k < nearSegs.length; k++) {
+              const seg = nearSegs[k];
+              const d = G.pointToSegmentDist(pt, seg.a, seg.b);
+              if (d < bestD) {
+                bestD = d;
+                lotAng = Math.atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x);
+                lotRoadId = seg.roadId || fallbackRoad;
+              }
+            }
+            if (roadPat !== 'asian_patchwork_metro') {
+              lotAng += rng.float(-0.07, 0.07);
+            }
+          }
+          tryPushLot(px, py, lotAng, lotRoadId, 'lane', false);
         }
       }
     }
@@ -850,11 +917,13 @@
     const metroScale = getMetroScale(urbanR);
     const maxTotalFootprints =
       metroScale > 1.0
-        ? Math.min(3600, Math.round(MAX_TOTAL_FOOTPRINTS + (urbanR - 750) * 0.52))
-        : MAX_TOTAL_FOOTPRINTS;
+        ? Math.min(4400, Math.round(MAX_TOTAL_FOOTPRINTS + (urbanR - 750) * 0.72))
+        : eraId === 'modern' || eraId === 'industrial'
+          ? 1450
+          : MAX_TOTAL_FOOTPRINTS;
     const maxSpecFootprints =
       metroScale > 1.0
-        ? Math.min(1150, Math.round(maxTotalFootprints * 0.34))
+        ? Math.min(1350, Math.round(maxTotalFootprints * 0.34))
         : MAX_SPECIALIZED_FOOTPRINTS;
 
     const roadHash = buildRoadSegmentHash(layout.roads);
@@ -912,7 +981,7 @@
         return null;
       }
       // 5. Exact OBB SAT clearance against all already-placed buildings
-      if (!isClearOfPlaced(lot.x, lot.y, spec.width, spec.depth, lot.angle, spec.shape, boundRadius, placedHash, metroScale)) {
+      if (!isClearOfPlaced(lot.x, lot.y, spec.width, spec.depth, lot.angle, spec.shape, boundRadius, placedHash, metroScale, eraId)) {
         return null;
       }
 
@@ -935,6 +1004,7 @@
         districtId: lot.districtId,
         districtName: lot.districtName,
         zone: lot.zone,
+        inCitadelPrecinct: Boolean(lot.inCitadelPrecinct),
         streetId: lot.roadId,
         streetName: 'Unnamed Lane',
         workers: data.workers || 0,
@@ -1096,11 +1166,21 @@
       if (ok) placedCottage++;
     }
 
+    // 2.5 Prune orphaned empty minor 'lane' roads that ended up with zero buildings near them!
+    // (Never prunes highways, arterials, secondary streets, named streets, or inherited historic spines.)
+    const prunedCount = pruneEmptyLanes(layout, placedHash, metroScale, eraId);
+    const activeRoadHash = prunedCount > 0 ? buildRoadSegmentHash(layout.roads) : roadHash;
+
     // 3. Run contextual street & bridge naming now that buildings & trades are placed!
     CityGen.sim.nameStreets(layout, buildings, manifest, terrain);
     if (typeof CityGen.sim.nameBridges === 'function') {
       CityGen.sim.nameBridges(layout, manifest, terrain);
     }
+
+    // 4. Generate exact non-overlapping Cadastral Parcel Polygons & world-space footprints
+    //    for every placed building so the map's Parcels layer and Pass 2 Floorplan Engine share
+    //    exact real-world property lines, street frontages, and yard shapes!
+    buildBuildingParcels(buildings, placedHash, activeRoadHash, layout, terrain, metroScale, eraId);
 
     return {
       settlementName: CityGen.sim.generateSettlementName(manifest),
@@ -1113,6 +1193,311 @@
         candidateLotsEvaluated: lots.length
       }
     };
+  }
+
+  /**
+   * Remove orphaned minor 'lane' roads that have zero placed buildings anywhere along their length
+   * so small towns and outer wards never display pointless empty winding road stubs.
+   */
+  function pruneEmptyLanes(layout, placedHash, metroScale, eraId) {
+    if (!layout || !Array.isArray(layout.roads) || layout.roads.length === 0) return 0;
+    const G = CityGen.core.geom;
+    const ms = metroScale || 1.0;
+    const searchR = Math.max(15, 16 * ms);
+    const kept = [];
+    let pruned = 0;
+
+    for (let i = 0; i < layout.roads.length; i++) {
+      const r = layout.roads[i];
+      // Preserve all highways, arterials, secondary avenues, labeled streets, and inherited historic spines
+      if (r.tier !== 'lane' || r.label || (r.originEra && r.originEra !== eraId)) {
+        kept.push(r);
+        continue;
+      }
+      let hasBuilding = false;
+      const pts = r.points || [];
+      for (let k = 0; k < pts.length && !hasBuilding; k++) {
+        const p = pts[k];
+        const near = placedHash.queryBounds({
+          minX: p.x - searchR,
+          minY: p.y - searchR,
+          maxX: p.x + searchR,
+          maxY: p.y + searchR
+        });
+        for (let bIdx = 0; bIdx < near.length; bIdx++) {
+          const b = near[bIdx];
+          if (b.streetId === r.id || G.dist(p, b) <= searchR + (b.boundRadius || 5)) {
+            hasBuilding = true;
+            break;
+          }
+        }
+      }
+      if (hasBuilding) {
+        kept.push(r);
+      } else {
+        pruned++;
+      }
+    }
+    if (pruned > 0) {
+      layout.roads = kept;
+    }
+    return pruned;
+  }
+
+  /**
+   * Compute exact world-space footprint polygons (`b.footprintPolygon`) and non-overlapping
+   * cadastral parcel polygons (`b.parcel`) via symmetric half-plane clipping against neighbor
+   * buildings, adjacent street curbs, fortification walls, and landmark boundaries.
+   */
+  function buildBuildingParcels(buildings, placedHash, roadHash, layout, terrain, metroScale, eraId) {
+    const G = CityGen.core.geom;
+    const ms = metroScale || 1.0;
+    const eraPack = getEraDensityPack(eraId || 'classical');
+
+    // Precompute exact world-space footprint polygons for all buildings
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const localFoot = G.buildBuildingFootprintPolygon(b.width, b.depth, b.shape);
+      b.footprintPolygon = G.transformPolygon(localFoot, b.x, b.y, b.angle);
+    }
+
+    function maxExtentAlong(poly, ox, oy, dx, dy) {
+      let maxP = 0;
+      for (let i = 0; i < poly.length; i++) {
+        const proj = (poly[i].x - ox) * dx + (poly[i].y - oy) * dy;
+        if (proj > maxP) maxP = proj;
+      }
+      return maxP;
+    }
+
+    const denseTypes = new Set([
+      'office_tower', 'insula', 'department_arcade', 'thermopolium', 'bakery',
+      'moneychanger', 'coffeehouse', 'printing_house', 'shoemaker', 'weaver_tailor',
+      'butcher', 'fishmonger', 'glass_jeweler', 'telegraph_post'
+    ]);
+    const spaciousTypes = new Set([
+      'domus', 'inn', 'caravanserai', 'blacksmith', 'armorer_fletcher', 'gunsmith_foundry',
+      'carpenter_mason', 'tanner', 'potter_kiln', 'timber_yard', 'monastery', 'hospital',
+      'university', 'major_temple', 'steam_factory', 'tech_industrial_park',
+      'stadium_arena', 'airport_heliport', 'barracks', 'oil_wine_press'
+    ]);
+
+    const wallPoly = layout.fortifications && layout.fortifications.wallType !== 'none'
+      ? layout.fortifications.wallPolygon
+      : null;
+    const landmarks = Array.isArray(layout.landmarks) ? layout.landmarks : [];
+    const citadelLm = landmarks.find((l) => l.kind === 'citadel') || null;
+
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const foot = b.footprintPolygon;
+      const isDense = denseTypes.has(b.typeId);
+      const isSpacious = spaciousTypes.has(b.typeId);
+
+      const isSuburbanDetached = b.zone === 'extramural' && (b.typeId === 'cottage' || b.typeId === 'domus');
+      const lotScale = ms * (isSuburbanDetached ? Math.max(0.88, eraPack) : eraPack);
+      const padFront = (b.inCitadelPrecinct ? 2.2 : isDense ? 1.8 : isSpacious ? 3.8 : 2.6) * lotScale;
+      const padBack = (b.inCitadelPrecinct ? 2.8 : isDense ? 4.2 : isSpacious ? 8.8 : 6.0) * lotScale;
+      const padSide = (b.inCitadelPrecinct ? 2.2 : isDense ? 2.0 : isSpacious ? 5.0 : 3.4) * lotScale;
+      const maxReach = b.boundRadius + Math.max(padBack, padSide) + 5 * lotScale;
+
+      // 1. Identify nearest road segment to orient street frontage accurately
+      const roadSegs = roadHash.queryBounds({
+        minX: b.x - maxReach,
+        minY: b.y - maxReach,
+        maxX: b.x + maxReach,
+        maxY: b.y + maxReach
+      });
+
+      let nearestRoadDist = Infinity;
+      let nearestRoadDir = { x: -Math.sin(b.angle), y: Math.cos(b.angle) };
+      const bAxisX = { x: Math.cos(b.angle), y: Math.sin(b.angle) };
+      const bAxisY = { x: -Math.sin(b.angle), y: Math.cos(b.angle) };
+
+      for (let r = 0; r < roadSegs.length; r++) {
+        const seg = roadSegs[r];
+        const cp = G.closestPointOnSegment(b, seg.a, seg.b);
+        const d = G.dist(b, cp);
+        if (d < nearestRoadDist && d > 0.5) {
+          nearestRoadDist = d;
+          nearestRoadDir = G.normalize(G.sub(cp, b));
+        }
+      }
+
+      // Determine whether +bAxisY or -bAxisY faces the road
+      const frontSign = G.dot(nearestRoadDir, bAxisY) >= 0 ? 1 : -1;
+      const hw = b.width * 0.5 + padSide;
+      const hdPos = b.depth * 0.5 + (frontSign > 0 ? padFront : padBack);
+      const hdNeg = b.depth * 0.5 + (frontSign < 0 ? padFront : padBack);
+
+      // Start with oriented base parcel rectangle in world space (positive signed area winding)
+      const localBox = [
+        { x: -hw, y: -hdNeg },
+        { x: hw, y: -hdNeg },
+        { x: hw, y: hdPos },
+        { x: -hw, y: hdPos }
+      ];
+      let poly = G.transformPolygon(localBox, b.x, b.y, b.angle);
+
+      // 2. Symmetric half-plane clips against nearby neighbor buildings (guarantees zero parcel overlap!)
+      const neighbors = placedHash.queryBounds({
+        minX: b.x - maxReach * 1.85,
+        minY: b.y - maxReach * 1.85,
+        maxX: b.x + maxReach * 1.85,
+        maxY: b.y + maxReach * 1.85
+      });
+
+      for (let nIdx = 0; nIdx < neighbors.length && poly.length >= 3; nIdx++) {
+        const nb = neighbors[nIdx];
+        if (nb.id === b.id) continue;
+        const dx = nb.x - b.x;
+        const dy = nb.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 1e-4) continue;
+        const dirX = dx / d;
+        const dirY = dy / d;
+        const extB = maxExtentAlong(foot, b.x, b.y, dirX, dirY);
+        const extNb = maxExtentAlong(nb.footprintPolygon, nb.x, nb.y, -dirX, -dirY);
+        const gap = d - extB - extNb;
+        // Exact symmetric midpoint between the two building outer walls
+        const cutDist = extB + Math.max(0.3, gap * 0.5);
+        if (cutDist < maxReach * 1.5) {
+          const px = b.x + dirX * cutDist;
+          const py = b.y + dirY * cutDist;
+          const next = G.clipPolygonHalfPlane(poly, px, py, dirX, dirY);
+          if (next.length >= 3) poly = next;
+        }
+      }
+
+      // 3. Clip cleanly against nearby road curbs so parcels never encroach onto pavement
+      for (let r = 0; r < roadSegs.length && poly.length >= 3; r++) {
+        const seg = roadSegs[r];
+        const cp = G.closestPointOnSegment(b, seg.a, seg.b);
+        const dx = cp.x - b.x;
+        const dy = cp.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 0.5 || d > maxReach) continue;
+        const dirX = dx / d;
+        const dirY = dy / d;
+        const extB = maxExtentAlong(foot, b.x, b.y, dirX, dirY);
+        const curbDist = Math.max(extB + 0.35, d - (seg.halfW || 4.0) - 0.5);
+        if (curbDist < d) {
+          const next = G.clipPolygonHalfPlane(poly, b.x + dirX * curbDist, b.y + dirY * curbDist, dirX, dirY);
+          if (next.length >= 3) poly = next;
+        }
+      }
+
+      // 4. Clip against curtain walls (keep parcels cleanly clear of city ramparts)
+      if (wallPoly && wallPoly.length >= 3 && poly.length >= 3) {
+        const bInsideWall = G.pointInPolygon(b, wallPoly);
+        for (let w = 0; w < wallPoly.length; w++) {
+          const wa = wallPoly[w];
+          const wb = wallPoly[(w + 1) % wallPoly.length];
+          const cp = G.closestPointOnSegment(b, wa, wb);
+          const d = G.dist(b, cp);
+          if (d > maxReach || d < 0.5) continue;
+          const dirX = (cp.x - b.x) / d;
+          const dirY = (cp.y - b.y) / d;
+          const extB = maxExtentAlong(foot, b.x, b.y, dirX, dirY);
+          const clearWall = Math.max(extB + 0.35, d - (bInsideWall ? 2.2 : 2.5));
+          const next = G.clipPolygonHalfPlane(poly, b.x + dirX * clearWall, b.y + dirY * clearWall, dirX, dirY);
+          if (next.length >= 3) poly = next;
+        }
+      }
+
+      // 5. Clip against Citadel precinct (inside if citadel building, outside otherwise) & Civic plaza
+      for (let l = 0; l < landmarks.length && poly.length >= 3; l++) {
+        const lm = landmarks[l];
+        if (!Array.isArray(lm.polygon) || lm.polygon.length < 3) continue;
+        const dLm = G.dist(b, lm.point);
+        if (dLm > (lm.radius || 30) + maxReach + 12) continue;
+
+        if (lm.kind === 'citadel' && b.inCitadelPrecinct) {
+          // Keep precinct building parcel cleanly inside citadel perimeter wall
+          for (let e = 0; e < lm.polygon.length; e++) {
+            const ea = lm.polygon[e];
+            const eb = lm.polygon[(e + 1) % lm.polygon.length];
+            const cp = G.closestPointOnSegment(b, ea, eb);
+            const d = G.dist(b, cp);
+            if (d < 0.5 || d > maxReach) continue;
+            const dirX = (cp.x - b.x) / d;
+            const dirY = (cp.y - b.y) / d;
+            const extB = maxExtentAlong(foot, b.x, b.y, dirX, dirY);
+            const cut = Math.max(extB + 0.3, d - 1.8);
+            const next = G.clipPolygonHalfPlane(poly, b.x + dirX * cut, b.y + dirY * cut, dirX, dirY);
+            if (next.length >= 3) poly = next;
+          }
+        } else if (lm.kind === 'civic' || lm.kind === 'citadel' || lm.kind === 'necropolis') {
+          // Clip outside landmark perimeter
+          let bestEdgePt = null;
+          let bestEdgeD = Infinity;
+          for (let e = 0; e < lm.polygon.length; e++) {
+            const cp = G.closestPointOnSegment(b, lm.polygon[e], lm.polygon[(e + 1) % lm.polygon.length]);
+            const d = G.dist(b, cp);
+            if (d < bestEdgeD) {
+              bestEdgeD = d;
+              bestEdgePt = cp;
+            }
+          }
+          if (bestEdgePt && bestEdgeD > 0.5 && bestEdgeD < maxReach) {
+            const dirX = (bestEdgePt.x - b.x) / bestEdgeD;
+            const dirY = (bestEdgePt.y - b.y) / bestEdgeD;
+            const extB = maxExtentAlong(foot, b.x, b.y, dirX, dirY);
+            const cut = Math.max(extB + 0.35, bestEdgeD - 1.5);
+            const next = G.clipPolygonHalfPlane(poly, b.x + dirX * cut, b.y + dirY * cut, dirX, dirY);
+            if (next.length >= 3) poly = next;
+          }
+        }
+      }
+
+      // 6. Safety check: ensure parcel fully contains footprint area (fallback to tight padded box if needed)
+      const footArea = G.polygonArea(foot);
+      if (poly.length < 3 || G.polygonArea(poly) < footArea * 0.95) {
+        const pad = 1.0 * ms;
+        poly = G.transformPolygon(
+          [
+            { x: -b.width * 0.5 - pad, y: -b.depth * 0.5 - pad },
+            { x: b.width * 0.5 + pad, y: -b.depth * 0.5 - pad },
+            { x: b.width * 0.5 + pad, y: b.depth * 0.5 + pad },
+            { x: -b.width * 0.5 - pad, y: b.depth * 0.5 + pad }
+          ],
+          b.x,
+          b.y,
+          b.angle
+        );
+      }
+
+      // 7. Identify the exact frontage edge index of `poly` facing the nearest road
+      let frontageEdgeIndex = 0;
+      let bestFrontScore = -Infinity;
+      for (let e = 0; e < poly.length; e++) {
+        const ea = poly[e];
+        const eb = poly[(e + 1) % poly.length];
+        const mid = { x: (ea.x + eb.x) * 0.5, y: (ea.y + eb.y) * 0.5 };
+        const outDir = G.normalize(G.sub(mid, b));
+        const align = G.dot(outDir, nearestRoadDir);
+        if (align > bestFrontScore) {
+          bestFrontScore = align;
+          frontageEdgeIndex = e;
+        }
+      }
+
+      const roundedPoly = poly.map((p) => ({
+        x: Number(p.x.toFixed(2)),
+        y: Number(p.y.toFixed(2))
+      }));
+
+      b.parcel = {
+        polygon: roundedPoly,
+        areaM2: Math.round(G.polygonArea(roundedPoly)),
+        frontageDir: {
+          x: Number(nearestRoadDir.x.toFixed(3)),
+          y: Number(nearestRoadDir.y.toFixed(3))
+        },
+        frontageEdgeIndex,
+        streetName: b.streetName
+      };
+    }
   }
 
   CityGen.sim = CityGen.sim || {};

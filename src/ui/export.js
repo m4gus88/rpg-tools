@@ -308,11 +308,19 @@
         const p = toS(lm.point.x, lm.point.y);
         const rr = lm.radius * zoom;
         if (lm.kind === 'civic') {
-          const w = rr * 1.45;
-          const h = rr * 1.05;
-          out.push(`<rect x="${num(p.x - w * 0.5)}" y="${num(p.y - h * 0.5)}" width="${num(w)}" height="${num(h)}" fill="${escXml(lmc.civicFill)}" stroke="${escXml(lmc.civicStroke)}" stroke-width="1.8"/>`);
+          if (Array.isArray(lm.polygon) && lm.polygon.length >= 3) {
+            out.push(`<polygon points="${ptsStr(lm.polygon)}" fill="${escXml(lmc.civicFill)}" stroke="${escXml(lmc.civicStroke)}" stroke-width="1.8"/>`);
+          } else {
+            const w = rr * 1.45;
+            const h = rr * 1.05;
+            out.push(`<rect x="${num(p.x - w * 0.5)}" y="${num(p.y - h * 0.5)}" width="${num(w)}" height="${num(h)}" fill="${escXml(lmc.civicFill)}" stroke="${escXml(lmc.civicStroke)}" stroke-width="1.8"/>`);
+          }
         } else if (lm.kind === 'citadel') {
-          out.push(`<circle cx="${num(p.x)}" cy="${num(p.y)}" r="${num(rr)}" fill="${escXml(lmc.citadelFill)}" stroke="${escXml(lmc.citadelStroke)}" stroke-width="2.2"/>`);
+          if (Array.isArray(lm.polygon) && lm.polygon.length >= 3) {
+            out.push(`<polygon points="${ptsStr(lm.polygon)}" fill="${escXml(lmc.citadelFill)}" stroke="${escXml(lmc.citadelStroke)}" stroke-width="2.2"/>`);
+          } else {
+            out.push(`<circle cx="${num(p.x)}" cy="${num(p.y)}" r="${num(rr)}" fill="${escXml(lmc.citadelFill)}" stroke="${escXml(lmc.citadelStroke)}" stroke-width="2.2"/>`);
+          }
         } else if (lm.kind === 'harbor' && lm.waterDir) {
           const wd = lm.waterDir;
           const perp = { x: -wd.y, y: wd.x };
@@ -325,7 +333,11 @@
             out.push(`<line x1="${num(s1.x)}" y1="${num(s1.y)}" x2="${num(s2.x)}" y2="${num(s2.y)}" stroke="${escXml(lmc.harborStroke)}" stroke-width="3.2"/>`);
           }
         } else if (lm.kind === 'necropolis') {
-          out.push(`<circle cx="${num(p.x)}" cy="${num(p.y)}" r="${num(rr * 0.85)}" fill="${escXml(lmc.necropolisFill)}" stroke="${escXml(lmc.necropolisStroke)}" stroke-width="1.4" stroke-dasharray="4,4"/>`);
+          if (Array.isArray(lm.polygon) && lm.polygon.length >= 3) {
+            out.push(`<polygon points="${ptsStr(lm.polygon)}" fill="${escXml(lmc.necropolisFill)}" stroke="${escXml(lmc.necropolisStroke)}" stroke-width="1.4" stroke-dasharray="4,4"/>`);
+          } else {
+            out.push(`<circle cx="${num(p.x)}" cy="${num(p.y)}" r="${num(rr * 0.85)}" fill="${escXml(lmc.necropolisFill)}" stroke="${escXml(lmc.necropolisStroke)}" stroke-width="1.4" stroke-dasharray="4,4"/>`);
+          }
         }
       }
       for (const ruin of layout.historicRuins || []) {
@@ -333,6 +345,28 @@
         const p = toS(ruin.point.x, ruin.point.y);
         const rr = (ruin.radius || 14) * zoom;
         out.push(`<ellipse cx="${num(p.x)}" cy="${num(p.y)}" rx="${num(rr)}" ry="${num(rr * 0.76)}" fill="rgba(180,83,9,0.16)" stroke="#92400e" stroke-width="1.6" stroke-dasharray="5,4"/>`);
+      }
+      out.push(`</g>`);
+    }
+
+    // 4.5 Cadastral Parcel Limits (when enabled)
+    if (layers.parcels && buildingData && buildingData.buildings.length > 0) {
+      const pStroke =
+        theme.id === 'blueprint'
+          ? 'rgba(147,197,253,0.42)'
+          : theme.id === 'parchment'
+            ? 'rgba(120,86,52,0.38)'
+            : 'rgba(100,116,139,0.42)';
+      const pFill =
+        theme.id === 'blueprint'
+          ? 'rgba(30,58,138,0.10)'
+          : theme.id === 'parchment'
+            ? 'rgba(180,142,92,0.08)'
+            : 'rgba(148,163,184,0.09)';
+      out.push(`<g id="parcels" fill="${pFill}" stroke="${pStroke}" stroke-width="0.9" stroke-dasharray="4,3">`);
+      for (const b of buildingData.buildings) {
+        if (!b.parcel || !b.parcel.polygon || b.parcel.polygon.length < 3) continue;
+        out.push(`<polygon points="${ptsStr(b.parcel.polygon)}"/>`);
       }
       out.push(`</g>`);
     }
@@ -352,6 +386,22 @@
           out.push(`<g transform="translate(${num(sp.x)},${num(sp.y)}) rotate(${num(deg)})">`);
           out.push(`<ellipse rx="${num(bw * 0.5)}" ry="${num(bd * 0.5)}" fill="${escXml(pal.fill)}" stroke="${escXml(pal.stroke)}"/>`);
           out.push(`<ellipse rx="${num(bw * 0.28)}" ry="${num(bd * 0.28)}" fill="${escXml(theme.ovalInnerFill)}" stroke="${escXml(pal.stroke)}"/>`);
+          out.push(`</g>`);
+        } else if (b.shape === 'l_shape') {
+          const hw = bw * 0.5;
+          const hd = bd * 0.5;
+          const wx = -hw + bw * 0.44;
+          const wy = -hd + bd * 0.46;
+          out.push(`<g transform="translate(${num(sp.x)},${num(sp.y)}) rotate(${num(deg)})">`);
+          out.push(`<polygon points="${num(-hw)},${num(-hd)} ${num(hw)},${num(-hd)} ${num(hw)},${num(wy)} ${num(wx)},${num(wy)} ${num(wx)},${num(hd)} ${num(-hw)},${num(hd)}" fill="${escXml(pal.fill)}" stroke="${escXml(pal.stroke)}"/>`);
+          out.push(`</g>`);
+        } else if (b.shape === 'u_shape') {
+          const hw = bw * 0.5;
+          const hd = bd * 0.5;
+          const ix = bw * 0.22;
+          const iy = -hd + bd * 0.42;
+          out.push(`<g transform="translate(${num(sp.x)},${num(sp.y)}) rotate(${num(deg)})">`);
+          out.push(`<polygon points="${num(-hw)},${num(-hd)} ${num(hw)},${num(-hd)} ${num(hw)},${num(hd)} ${num(ix)},${num(hd)} ${num(ix)},${num(iy)} ${num(-ix)},${num(iy)} ${num(-ix)},${num(hd)} ${num(-hw)},${num(hd)}" fill="${escXml(pal.fill)}" stroke="${escXml(pal.stroke)}"/>`);
           out.push(`</g>`);
         } else {
           out.push(`<g transform="translate(${num(sp.x)},${num(sp.y)}) rotate(${num(deg)})">`);

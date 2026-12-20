@@ -16,7 +16,7 @@
       'Soot-stained red-brick cotton mills and foundries, vaulted iron-and-glass railway termini, terraced workers\' rowhouses, gaslit gin palaces, metropolitan police precincts, and sprawling wet docks.',
     densityMultiplier: 1.08,
     layoutStyle: {
-      roadPattern: 'hippodamian_grid',
+      roadPattern: 'organic_european_web',
       centerLabel: 'VICTORIA SQUARE',
       citadelLabel: 'GARRISON BARRACKS',
       axes: ['HIGH STREET', 'STATION ROAD'],
@@ -97,11 +97,11 @@
       'Grand Haussmann-style tree-lined boulevards and Ringstraße promenades replacing demolished ramparts, mansard stone apartment blocks, opulent opera houses, grand cafés, polytechnics, and glass-roofed department stores.',
     densityMultiplier: 1.15,
     layoutStyle: {
-      roadPattern: 'citadel_bazaar_radial',
+      roadPattern: 'organic_european_web',
       centerLabel: 'PLACE DE LA BOURSE',
       citadelLabel: 'CITADEL PARK',
       axes: ['GRAND BOULEVARD', 'AVENUE DE LA GARE'],
-      wallShape: 'circular_or_octagonal'
+      wallShape: 'contour_polygon'
     },
     tierLabels: {
       vicus: 'Rail Commune',
@@ -182,7 +182,7 @@
       centerLabel: 'UNION SQUARE',
       citadelLabel: 'STATE ARMORY',
       axes: ['BROADWAY', 'RAILROAD AVENUE'],
-      wallShape: 'rectilinear_enclosure'
+      wallShape: 'contour_polygon'
     },
     tierLabels: {
       vicus: 'Railroad Depot Town',
@@ -337,7 +337,7 @@
       'Red-brick Westernized railway termini, brick silk filatures, telegraph bureaus, and iron bridges rising beside traditional tiled machiya merchant quarters, tea houses, shrines, and steamship treaty ports.',
     densityMultiplier: 1.18,
     layoutStyle: {
-      roadPattern: 'hippodamian_grid',
+      roadPattern: 'asian_patchwork_metro',
       centerLabel: 'GINZA BRICK QUARTER',
       citadelLabel: 'IMPERIAL GARRISON',
       axes: ['GINZA AVENUE', 'STATION DORI'],

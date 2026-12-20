@@ -351,6 +351,225 @@
     }
   }
 
+  /**
+   * Clip a polygon against the half-plane (q - p) · n <= 0 (n points OUTWARD from kept region).
+   * Uses Sutherland-Hodgman edge clipping; returns a new vertex array (or [] if fully clipped).
+   */
+  function clipPolygonHalfPlane(poly, px, py, nx, ny) {
+    if (!poly || poly.length < 3) return [];
+    const out = [];
+    const n = poly.length;
+    const eps = 1e-6;
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      const da = (a.x - px) * nx + (a.y - py) * ny;
+      const db = (b.x - px) * nx + (b.y - py) * ny;
+      const aIn = da <= eps;
+      const bIn = db <= eps;
+      if (aIn && bIn) {
+        out.push(b);
+      } else if (aIn && !bIn) {
+        const denom = da - db;
+        const t = Math.abs(denom) > 1e-9 ? clamp(da / denom, 0, 1) : 0.5;
+        out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      } else if (!aIn && bIn) {
+        const denom = da - db;
+        const t = Math.abs(denom) > 1e-9 ? clamp(da / denom, 0, 1) : 0.5;
+        out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        out.push(b);
+      }
+    }
+    // Remove near-duplicate consecutive vertices
+    const clean = [];
+    for (let i = 0; i < out.length; i++) {
+      const prev = clean[clean.length - 1];
+      if (!prev || distSq(prev, out[i]) > 1e-4) {
+        clean.push(out[i]);
+      }
+    }
+    if (clean.length >= 2 && distSq(clean[0], clean[clean.length - 1]) <= 1e-4) {
+      clean.pop();
+    }
+    return clean.length >= 3 ? clean : [];
+  }
+
+  /**
+   * Split a convex polygon along the line through (px, py) with normal (nx, ny)
+   * into [sideNeg, sidePos].
+   */
+  function splitPolygonByLine(poly, px, py, nx, ny) {
+    return [
+      clipPolygonHalfPlane(poly, px, py, nx, ny),
+      clipPolygonHalfPlane(poly, px, py, -nx, -ny)
+    ];
+  }
+
+  /**
+   * Ensure polygon vertices are ordered counter-clockwise (positive signed area in standard coords;
+   * note in screen/canvas Y-down coords signedArea > 0 is clockwise visually — consistent inward normals).
+   */
+  function ensureWinding(poly, positiveArea) {
+    if (!poly || poly.length < 3) return poly || [];
+    const area = polygonSignedArea(poly);
+    if ((positiveArea && area < 0) || (!positiveArea && area > 0)) {
+      return poly.slice().reverse();
+    }
+    return poly.slice();
+  }
+
+  /**
+   * Inset a simple polygon inward by `margin` meters (negative margin expands outward).
+   * Works cleanly for convex and mild concave polygons with miter clamping.
+   */
+  function insetPolygon(poly, margin) {
+    if (!poly || poly.length < 3 || Math.abs(margin) < 1e-6) return poly ? poly.slice() : [];
+    const ordered = ensureWinding(poly, true);
+    const n = ordered.length;
+    const lines = [];
+    for (let i = 0; i < n; i++) {
+      const a = ordered[i];
+      const b = ordered[(i + 1) % n];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const L = Math.hypot(dx, dy) || 1;
+      // For positive signed area (x right, y down => CW visually), inward normal is (-dy/L, dx/L)
+      const ix = -dy / L;
+      const iy = dx / L;
+      lines.push({
+        p: { x: a.x + ix * margin, y: a.y + iy * margin },
+        d: { x: dx / L, y: dy / L },
+        inward: { x: ix, y: iy },
+        origA: a
+      });
+    }
+    const res = [];
+    const maxMiter = Math.abs(margin) * 2.6;
+    for (let i = 0; i < n; i++) {
+      const l1 = lines[(i - 1 + n) % n];
+      const l2 = lines[i];
+      const denom = l1.d.x * l2.d.y - l1.d.y * l2.d.x;
+      if (Math.abs(denom) < 1e-5) {
+        res.push({ x: l2.p.x, y: l2.p.y });
+      } else {
+        const rx = l2.p.x - l1.p.x;
+        const ry = l2.p.y - l1.p.y;
+        const t = (rx * l2.d.y - ry * l2.d.x) / denom;
+        let vx = l1.p.x + l1.d.x * t;
+        let vy = l1.p.y + l1.d.y * t;
+        const md = Math.hypot(vx - l2.origA.x, vy - l2.origA.y);
+        if (md > maxMiter) {
+          const avgIn = normalize(add(l1.inward, l2.inward));
+          vx = l2.origA.x + avgIn.x * margin;
+          vy = l2.origA.y + avgIn.y * margin;
+        }
+        res.push({ x: vx, y: vy });
+      }
+    }
+    return polygonArea(res) > 0.25 ? res : [];
+  }
+
+  /**
+   * Build the exact local-space footprint polygon (centered at 0,0 in meters)
+   * matching viewport.js and export.js for any building shape.
+   */
+  function buildBuildingFootprintPolygon(width, depth, shape) {
+    const hw = width * 0.5;
+    const hd = depth * 0.5;
+    if (shape === 'l_shape') {
+      const wx = -hw + width * 0.44;
+      const wy = -hd + depth * 0.46;
+      return [
+        { x: -hw, y: -hd },
+        { x: hw, y: -hd },
+        { x: hw, y: wy },
+        { x: wx, y: wy },
+        { x: wx, y: hd },
+        { x: -hw, y: hd }
+      ];
+    }
+    if (shape === 'u_shape') {
+      const ix = width * 0.22;
+      const iy = -hd + depth * 0.42;
+      return [
+        { x: -hw, y: -hd },
+        { x: hw, y: -hd },
+        { x: hw, y: hd },
+        { x: ix, y: hd },
+        { x: ix, y: iy },
+        { x: -ix, y: iy },
+        { x: -ix, y: hd },
+        { x: -hw, y: hd }
+      ];
+    }
+    if (shape === 'round') {
+      const pts = [];
+      const r = hw;
+      const segs = 20;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+      }
+      return pts;
+    }
+    if (shape === 'oval') {
+      const pts = [];
+      const segs = 24;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push({ x: Math.cos(a) * hw, y: Math.sin(a) * hd });
+      }
+      return pts;
+    }
+    // rect or courtyard outer envelope
+    return [
+      { x: -hw, y: -hd },
+      { x: hw, y: -hd },
+      { x: hw, y: hd },
+      { x: -hw, y: hd }
+    ];
+  }
+
+  /**
+   * Transform a local-space polygon by rotation `angle` and translation `(tx, ty)`.
+   */
+  function transformPolygon(poly, tx, ty, angle) {
+    const c = Math.cos(angle || 0);
+    const s = Math.sin(angle || 0);
+    return poly.map((p) => ({
+      x: tx + p.x * c - p.y * s,
+      y: ty + p.x * s + p.y * c
+    }));
+  }
+
+  /**
+   * Inverse-transform a world-space polygon into local coordinates centered at `(tx, ty)` rotated by `-angle`.
+   */
+  function inverseTransformPolygon(poly, tx, ty, angle) {
+    const c = Math.cos(-(angle || 0));
+    const s = Math.sin(-(angle || 0));
+    return poly.map((p) => {
+      const dx = p.x - tx;
+      const dy = p.y - ty;
+      return {
+        x: dx * c - dy * s,
+        y: dx * s + dy * c
+      };
+    });
+  }
+
+  /**
+   * Closest point on segment AB to point P.
+   */
+  function closestPointOnSegment(p, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-12) return { x: a.x, y: a.y };
+    const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1);
+    return { x: a.x + t * dx, y: a.y + t * dy };
+  }
+
   CityGen.core = CityGen.core || {};
   CityGen.core.geom = {
     clamp,
@@ -372,11 +591,19 @@
     rotate,
     segmentIntersection,
     pointToSegmentDist,
+    closestPointOnSegment,
     polygonSignedArea,
     polygonArea,
     polygonCentroid,
     polygonBounds,
     pointInPolygon,
+    clipPolygonHalfPlane,
+    splitPolygonByLine,
+    ensureWinding,
+    insetPolygon,
+    buildBuildingFootprintPolygon,
+    transformPolygon,
+    inverseTransformPolygon,
     SpatialHash,
     Noise2D
   };

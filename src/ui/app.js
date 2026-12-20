@@ -418,7 +418,8 @@
             }
           },
           onNavigate: (navType, navItem) => openSelection(navType, navItem, true),
-          onOpenFloorplan: (bld) => openBuildingFloorplan(bld)
+          onOpenFloorplan: (bld) => openBuildingFloorplan(bld),
+          onOpenLandmarkFloorplan: (lm) => openLandmarkFloorplan(lm)
         },
         currentState.populationData,
         currentState.factionData
@@ -768,11 +769,14 @@
 
       const region = CityGen.sim.generateRegionalContext(manifest);
 
-      const referenceRadiusMeters = Math.max(70, Math.sqrt(((pop / 155) * 10000) / Math.PI));
+      const referenceRadiusMeters = CityGen.sim.computeEraReferenceRadius
+        ? CityGen.sim.computeEraReferenceRadius(eraId, pop)
+        : Math.max(70, Math.sqrt(((pop / 155) * 10000) / Math.PI));
       const terrain = CityGen.sim.generateTerrain({
         seed,
         terrainFeatures,
-        referenceRadiusMeters
+        referenceRadiusMeters,
+        peakUrbanRadiusMeters: referenceRadiusMeters
       });
 
       const layout = CityGen.sim.generateLayout({
@@ -1199,8 +1203,14 @@
         const info = CityGen.ui.floorplan.describeDoor(hit.item);
         return info.label;
       }
+      if (hit.type === 'embedded_building') {
+        return `${hit.item.name} (${hit.item.typeName}) · Click to inspect / open interior`;
+      }
+      if (hit.type === 'tower') {
+        return `${hit.item.name} · Curtain Wall Bastion`;
+      }
       if (hit.type === 'room') {
-        return `${hit.item.name} (${hit.item.w * activeFloorplan.cellFeet} × ${hit.item.h * activeFloorplan.cellFeet} ft)`;
+        return `${hit.item.name} (${Math.round(hit.item.w * activeFloorplan.cellFeet)} × ${Math.round(hit.item.h * activeFloorplan.cellFeet)} ft)`;
       }
       if (hit.type === 'yard') {
         return `${hit.item.name} · Exterior Parcel`;
@@ -1264,6 +1274,28 @@
             <div class="io-section-label">Doorway / Portal</div>
             <div class="fp-room-name">${escapeHtmlLocal(info.label)}</div>
             <div class="fp-room-meta" style="margin-top:4px;color:var(--ink-primary)">${escapeHtmlLocal(info.note)}</div>
+          </div>
+        `;
+      }
+
+      if (type === 'embedded_building') {
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">Placed City Structure Inside Landmark</div>
+            <div class="fp-room-name">${escapeHtmlLocal(item.name)}</div>
+            <div class="fp-room-meta">${escapeHtmlLocal(item.typeName)} · ${escapeHtmlLocal(item.category || 'civic')} · Shape: ${escapeHtmlLocal(item.shape || 'rect')}</div>
+            <div class="fp-room-meta" style="margin-top:4px;color:var(--ink-primary)">Real map structure projected at its exact relative position and orientation inside ${escapeHtmlLocal(activeFloorplan.buildingName)}.</div>
+            <button type="button" class="btn btn-primary btn-xs" style="margin-top:7px" data-fp-open-embedded="${escapeHtmlLocal(item.buildingId)}">Open Building Interior Floorplan →</button>
+          </div>
+        `;
+      }
+
+      if (type === 'tower') {
+        return `
+          <div class="fp-selected-card">
+            <div class="io-section-label">Curtain Wall Bastion Tower</div>
+            <div class="fp-room-name">${escapeHtmlLocal(item.name)}</div>
+            <div class="fp-room-meta" style="margin-top:4px;color:var(--ink-primary)">Stone watchtower anchored directly on the hilltop curtain wall vertex with flanking sightlines along adjacent ramparts.</div>
           </div>
         `;
       }
@@ -1393,14 +1425,46 @@
             `
             : '';
 
+        const embeddedCards =
+          Array.isArray(floor.embeddedBuildings) && floor.embeddedBuildings.length > 0
+            ? `
+              <div class="io-section-label" style="margin-top:6px">Placed City Buildings Inside Landmark (${floor.embeddedBuildings.length})</div>
+              ${floor.embeddedBuildings
+                .map(
+                  (eb) => `
+                  <div class="fp-room-card">
+                    <div class="fp-room-name">${escapeHtmlLocal(eb.name)}</div>
+                    <div class="fp-room-meta">${escapeHtmlLocal(eb.typeName)} · Shape: ${escapeHtmlLocal(eb.shape)}</div>
+                    <button type="button" class="btn btn-secondary btn-xs" style="margin-top:5px" data-fp-open-embedded="${escapeHtmlLocal(eb.buildingId)}">Open Interior Floorplan →</button>
+                  </div>
+                `
+                )
+                .join('')}
+            `
+            : '';
+
         fpSidebar.innerHTML = `
           ${selCardHtml}
           <div class="io-section-label">${escapeHtmlLocal(floor.label)} · ${escapeHtmlLocal(floor.subtitle || '')}</div>
           ${histNoteHtml}
           ${facNotes}
+          ${embeddedCards}
           ${roomCards}
           ${yardCardHtml}
         `;
+
+        fpSidebar.querySelectorAll('[data-fp-open-embedded]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const bid = btn.getAttribute('data-fp-open-embedded');
+            const targetBld =
+              currentState &&
+              currentState.buildingData &&
+              currentState.buildingData.buildings.find((b) => b.id === bid);
+            if (targetBld) {
+              openBuildingFloorplan(targetBld);
+            }
+          });
+        });
 
         fpSidebar.querySelectorAll('[data-fp-select-token]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1534,7 +1598,36 @@
 
       if (fpTitle) fpTitle.textContent = `${building.name} — Tactical Floorplan`;
       if (fpSubtitle) {
-        fpSubtitle.textContent = `${building.typeName} · ${activeFloorplan.cols}×${activeFloorplan.rows} sq (${activeFloorplan.widthFeet}×${activeFloorplan.depthFeet} ft) · ${activeFloorplan.floors.length} ${activeFloorplan.floors.length === 1 ? 'level' : 'levels'} · Era: ${activeFloorplan.originEra}`;
+        const storyTag =
+          activeFloorplan.totalStories && activeFloorplan.totalStories > activeFloorplan.floors.length
+            ? `${activeFloorplan.totalStories}-story (${activeFloorplan.floors.length} playable levels)`
+            : `${activeFloorplan.floors.length} ${activeFloorplan.floors.length === 1 ? 'level' : 'levels'}`;
+        fpSubtitle.textContent = `${building.typeName} · ${activeFloorplan.cols}×${activeFloorplan.rows} sq (${activeFloorplan.widthFeet}×${activeFloorplan.depthFeet} ft) · ${storyTag} · Shape: ${activeFloorplan.footprintShape} · Era: ${activeFloorplan.originEra}`;
+      }
+
+      fpModal.hidden = false;
+      requestAnimationFrame(() => renderActiveFloorplan());
+    }
+
+    function openLandmarkFloorplan(landmark) {
+      if (!currentState || !landmark || !CityGen.sim.generateLandmarkFloorplan || !fpModal) return;
+      activeFpFactions = [];
+      activeFloorplan = CityGen.sim.generateLandmarkFloorplan({
+        landmark,
+        manifest: currentState.manifest,
+        layout: currentState.layout,
+        buildingData: currentState.buildingData,
+        populationData: currentState.populationData,
+        factionData: currentState.factionData
+      });
+      activeFloorIndex = activeFloorplan.defaultFloorIndex || 0;
+      fpSelected = null;
+      fpHovered = null;
+      if (fpHoverPill) fpHoverPill.hidden = true;
+
+      if (fpTitle) fpTitle.textContent = `${landmark.name} — Tactical Landmark Map`;
+      if (fpSubtitle) {
+        fpSubtitle.textContent = `${activeFloorplan.typeName} · ${activeFloorplan.cols}×${activeFloorplan.rows} sq (${activeFloorplan.widthFeet}×${activeFloorplan.depthFeet} ft) · ${activeFloorplan.floors.length} ${activeFloorplan.floors.length === 1 ? 'level' : 'levels'} · Era: ${activeFloorplan.originEra}`;
       }
 
       fpModal.hidden = false;

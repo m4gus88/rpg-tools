@@ -196,7 +196,13 @@
     smokestack: { kind: 'Masonry Flue · Full Cover', note: 'Thick red-brick factory chimney base radiating furnace warmth and soot across the yard.' },
     gas_lamp: { kind: 'Streetlight · Bright Light', note: 'Cast-iron gas or electric lamp post casting a 20-ft radius of bright illumination at night.' },
     bike_rack: { kind: 'Street Furniture · Difficult Terrain', note: 'Bolted steel bicycle hoops and concrete planters along the front sidewalk.' },
-    patio_pool: { kind: 'Backyard Deck & Pool · Difficult Terrain', note: 'Paved concrete patio surrounding an in-ground swimming pool (4–8 ft deep water hazard).' }
+    patio_pool: { kind: 'Backyard Deck & Pool · Difficult Terrain', note: 'Paved concrete patio surrounding an in-ground swimming pool (4–8 ft deep water hazard).' },
+    market_stall: { kind: 'Market Booth · Half Cover', note: 'Timber vendor stall with striped cloth awning loaded with wares, produce, or crafts — easily overturned for cover.' },
+    market_pitch: { kind: 'Open Vendor Pitch', note: 'Marked cobble market pitch with corner post sockets reserved for market-day carts, awnings, and pop-up stalls.' },
+    fountain_monument: { kind: 'Civic Centerpiece · 3/4 Cover', note: 'Stone fountain basin, statue plinth, or market cross anchoring the plaza — provides sturdy cover and high vantage.' },
+    portcullis: { kind: 'Fortified Gate · Heavy Barrier', note: 'Counterweighted iron-shod timber portcullis controlled from the gatehouse winch chamber above.' },
+    battlement: { kind: 'Crenellated Parapet · 3/4 Cover', note: 'Stone merlons, embrasures, and firing step granting three-quarters cover to defenders along the wall-walk.' },
+    boat: { kind: 'Moored Vessel · Cover & Transport', note: 'Tied merchant boat, river barge, or harbor tug bobbing alongside the pier — gangplank leads aboard.' }
   };
 
   const DOOR_TACTICAL_NOTES = {
@@ -677,89 +683,170 @@
         // Dim the yard subtly on upper stories (2F+) so the upstairs rooms pop clearly
         if (floor.level > 0) ctx.globalAlpha = 0.44;
 
-        // Yard ground surface
-        ctx.fillStyle = yardFillFor(parcel.surface, pal);
-        ctx.fillRect(yLeft, yTop, yFullW, yardOnlyH);
-
-        // Front street frontage strip
-        const isAsphaltSt = parcel.streetSurface === 'asphalt';
-        ctx.fillStyle = isAsphaltSt ? pal.streetAsphalt || pal.streetFill : pal.streetFill;
-        ctx.fillRect(yLeft, streetYpx, yFullW, streetHpx);
-        ctx.strokeStyle = pal.streetStroke;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(yLeft, streetYpx);
-        ctx.lineTo(yLeft + yFullW, streetYpx);
-        ctx.stroke();
-        if (isAsphaltSt) {
-          ctx.save();
-          ctx.strokeStyle = pal.streetLine || '#fbbf24';
-          ctx.lineWidth = 1.8;
-          ctx.setLineDash([10, 8]);
+        // Yard ground surface (exact real parcel polygon when available!)
+        const hasRealParcelPoly = Boolean(parcel.isRealParcel && Array.isArray(parcel.polygon) && parcel.polygon.length >= 3);
+        if (hasRealParcelPoly) {
           ctx.beginPath();
-          ctx.moveTo(yLeft, streetYpx + streetHpx * 0.5);
-          ctx.lineTo(yLeft + yFullW, streetYpx + streetHpx * 0.5);
+          parcel.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+          ctx.closePath();
+          ctx.fillStyle = yardFillFor(parcel.surface, pal);
+          ctx.fill();
+
+          // Real angled frontage street strip outside `parcel.frontageEdge`
+          if (Array.isArray(parcel.streetPolygon) && parcel.streetPolygon.length >= 3) {
+            const isAsphaltSt = parcel.streetSurface === 'asphalt';
+            ctx.beginPath();
+            parcel.streetPolygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+            ctx.closePath();
+            ctx.fillStyle = isAsphaltSt ? pal.streetAsphalt || pal.streetFill : pal.streetFill;
+            ctx.fill();
+            ctx.strokeStyle = pal.streetStroke;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            if (isAsphaltSt && parcel.streetPolygon.length >= 4) {
+              const s0 = parcel.streetPolygon[0];
+              const s1 = parcel.streetPolygon[1];
+              const s2 = parcel.streetPolygon[2];
+              const s3 = parcel.streetPolygon[3];
+              ctx.save();
+              ctx.strokeStyle = pal.streetLine || '#fbbf24';
+              ctx.lineWidth = 1.8;
+              ctx.setLineDash([10, 8]);
+              ctx.beginPath();
+              ctx.moveTo(((s0.x + s3.x) * 0.5) * cellPx, ((s0.y + s3.y) * 0.5) * cellPx);
+              ctx.lineTo(((s1.x + s2.x) * 0.5) * cellPx, ((s1.y + s2.y) * 0.5) * cellPx);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
+          }
+
+          // Parcel perimeter fence / stone wall / palisade / chain-link along all non-frontage edges of the real polygon!
+          if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
+            const enc = parcel.enclosure;
+            const fi = Number.isInteger(parcel.frontageEdgeIndex) ? parcel.frontageEdgeIndex : -1;
+            ctx.save();
+            ctx.strokeStyle =
+              enc.kind === 'low_hedge'
+                ? pal.treeStroke
+                : enc.kind === 'stone_wall' || enc.kind === 'palisade' || enc.kind === 'iron_railings'
+                  ? pal.wallInner
+                  : pal.fenceStroke;
+            ctx.lineWidth =
+              enc.kind === 'low_hedge'
+                ? Math.max(4, cellPx * 0.14)
+                : enc.kind === 'stone_wall' || enc.kind === 'palisade'
+                  ? Math.max(3, cellPx * 0.1)
+                  : Math.max(2, cellPx * 0.065);
+            if (enc.kind === 'wattle_fence') ctx.setLineDash([6, 3]);
+            else if (enc.kind === 'chain_link') ctx.setLineDash([3, 3]);
+            else if (enc.kind === 'iron_railings') ctx.setLineDash([2, 4]);
+            ctx.beginPath();
+            for (let e = 0; e < parcel.polygon.length; e++) {
+              if (e === fi) continue;
+              const a = parcel.polygon[e];
+              const b = parcel.polygon[(e + 1) % parcel.polygon.length];
+              ctx.moveTo(a.x * cellPx, a.y * cellPx);
+              ctx.lineTo(b.x * cellPx, b.y * cellPx);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          } else {
+            // Subtle cadastral parcel outline for open lots / landmark approach bounds
+            ctx.save();
+            ctx.beginPath();
+            parcel.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+            ctx.closePath();
+            ctx.strokeStyle = pal.streetStroke;
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([5, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        } else {
+          // Legacy rectangular yard fallback
+          ctx.fillStyle = yardFillFor(parcel.surface, pal);
+          ctx.fillRect(yLeft, yTop, yFullW, yardOnlyH);
+
+          // Front street frontage strip
+          const isAsphaltSt = parcel.streetSurface === 'asphalt';
+          ctx.fillStyle = isAsphaltSt ? pal.streetAsphalt || pal.streetFill : pal.streetFill;
+          ctx.fillRect(yLeft, streetYpx, yFullW, streetHpx);
+          ctx.strokeStyle = pal.streetStroke;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(yLeft, streetYpx);
+          ctx.lineTo(yLeft + yFullW, streetYpx);
           ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
+          if (isAsphaltSt) {
+            ctx.save();
+            ctx.strokeStyle = pal.streetLine || '#fbbf24';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([10, 8]);
+            ctx.beginPath();
+            ctx.moveTo(yLeft, streetYpx + streetHpx * 0.5);
+            ctx.lineTo(yLeft + yFullW, streetYpx + streetHpx * 0.5);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          // Parcel perimeter fence / stone wall / palisade / chain-link / iron railings
+          if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
+            const enc = parcel.enclosure;
+            const gateXpx = (enc.rearGateX || Math.floor(cols * 0.5)) * cellPx;
+            const gateSpan = cellPx * 1.1;
+            ctx.save();
+            ctx.strokeStyle =
+              enc.kind === 'low_hedge'
+                ? pal.treeStroke
+                : enc.kind === 'stone_wall' || enc.kind === 'palisade' || enc.kind === 'iron_railings'
+                  ? pal.wallInner
+                  : pal.fenceStroke;
+            ctx.lineWidth =
+              enc.kind === 'low_hedge'
+                ? Math.max(4, cellPx * 0.14)
+                : enc.kind === 'stone_wall' || enc.kind === 'palisade'
+                  ? Math.max(3, cellPx * 0.1)
+                  : Math.max(2, cellPx * 0.065);
+            if (enc.kind === 'wattle_fence') ctx.setLineDash([6, 3]);
+            else if (enc.kind === 'chain_link') ctx.setLineDash([3, 3]);
+            else if (enc.kind === 'iron_railings') ctx.setLineDash([2, 4]);
+            ctx.beginPath();
+            ctx.moveTo(yLeft + 2, streetYpx);
+            ctx.lineTo(yLeft + 2, yTop + 2);
+            ctx.lineTo(gateXpx - gateSpan * 0.5, yTop + 2);
+            ctx.moveTo(gateXpx + gateSpan * 0.5, yTop + 2);
+            ctx.lineTo(yLeft + yFullW - 2, yTop + 2);
+            ctx.lineTo(yLeft + yFullW - 2, streetYpx);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.strokeStyle = pal.doorStroke;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(gateXpx - gateSpan * 0.5, yTop + 2);
+            ctx.lineTo(gateXpx + gateSpan * 0.5, yTop + 2 + gateSpan * 0.28);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
-        // Parcel perimeter fence / stone wall / palisade / chain-link / iron railings
-        if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
-          const enc = parcel.enclosure;
-          const gateXpx = (enc.rearGateX || Math.floor(cols * 0.5)) * cellPx;
-          const gateSpan = cellPx * 1.1;
-          ctx.save();
-          ctx.strokeStyle =
-            enc.kind === 'low_hedge'
-              ? pal.treeStroke
-              : enc.kind === 'stone_wall' || enc.kind === 'palisade' || enc.kind === 'iron_railings'
-                ? pal.wallInner
-                : pal.fenceStroke;
-          ctx.lineWidth =
-            enc.kind === 'low_hedge'
-              ? Math.max(4, cellPx * 0.14)
-              : enc.kind === 'stone_wall' || enc.kind === 'palisade'
-                ? Math.max(3, cellPx * 0.1)
-                : Math.max(2, cellPx * 0.065);
-          if (enc.kind === 'wattle_fence') ctx.setLineDash([6, 3]);
-          else if (enc.kind === 'chain_link') ctx.setLineDash([3, 3]);
-          else if (enc.kind === 'iron_railings') ctx.setLineDash([2, 4]);
-          ctx.beginPath();
-          // Left wall
-          ctx.moveTo(yLeft + 2, streetYpx);
-          ctx.lineTo(yLeft + 2, yTop + 2);
-          // Rear wall (split at gate)
-          ctx.lineTo(gateXpx - gateSpan * 0.5, yTop + 2);
-          ctx.moveTo(gateXpx + gateSpan * 0.5, yTop + 2);
-          ctx.lineTo(yLeft + yFullW - 2, yTop + 2);
-          // Right wall
-          ctx.lineTo(yLeft + yFullW - 2, streetYpx);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Rear gate swing mark
-          ctx.strokeStyle = pal.doorStroke;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(gateXpx - gateSpan * 0.5, yTop + 2);
-          ctx.lineTo(gateXpx + gateSpan * 0.5, yTop + 2 + gateSpan * 0.28);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Unified 5-ft grid across yard & street
+        // Unified tactical grid across yard & street (visual measurement overlay only!)
         if (showGrid) {
           ctx.save();
           ctx.strokeStyle = pal.grid;
           ctx.lineWidth = 0.85;
           ctx.beginPath();
-          for (let c = -parcel.padLeft; c <= cols + parcel.padRight; c++) {
+          for (let c = Math.floor(-parcel.padLeft); c <= Math.ceil(cols + parcel.padRight); c++) {
             const x = Math.round(c * cellPx) + 0.5;
             ctx.moveTo(x, yTop);
             ctx.lineTo(x, yTop + yFullH);
           }
-          for (let r = -parcel.padTop; r <= rows + parcel.padBottom; r++) {
+          for (let r = Math.floor(-parcel.padTop); r <= Math.ceil(rows + parcel.padBottom); r++) {
             const y = Math.round(r * cellPx) + 0.5;
             ctx.moveTo(yLeft, y);
             ctx.lineTo(yLeft + yFullW, y);
@@ -775,18 +862,33 @@
           }
         }
 
-        // Street name label along front street strip
-        if (showLabels) {
+        // Street name label along street strip (aligned cleanly with real frontage edge!)
+        if (showLabels && (!hasRealParcelPoly || (Array.isArray(parcel.streetPolygon) && parcel.streetPolygon.length >= 4))) {
           const sFs = Math.max(9, Math.min(12, Math.round(cellPx * 0.24)));
+          ctx.save();
           ctx.font = `600 italic ${sFs}px ${pal.fontFamily}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.lineWidth = 3;
           ctx.strokeStyle = pal.textHalo;
           const stLabel = (floorplan.streetName || 'City Street').toUpperCase();
-          ctx.strokeText(stLabel, mapW * 0.5, streetYpx + streetHpx * 0.5);
-          ctx.fillStyle = pal.text;
-          ctx.fillText(stLabel, mapW * 0.5, streetYpx + streetHpx * 0.5);
+          if (hasRealParcelPoly && parcel.streetPolygon.length >= 4) {
+            const sp = parcel.streetPolygon;
+            const cx = ((sp[0].x + sp[1].x + sp[2].x + sp[3].x) * 0.25) * cellPx;
+            const cy = ((sp[0].y + sp[1].y + sp[2].y + sp[3].y) * 0.25) * cellPx;
+            let ang = Math.atan2(sp[1].y - sp[0].y, sp[1].x - sp[0].x);
+            if (ang > Math.PI * 0.5 || ang < -Math.PI * 0.5) ang += Math.PI;
+            ctx.translate(cx, cy);
+            ctx.rotate(ang);
+            ctx.strokeText(stLabel, 0, 0);
+            ctx.fillStyle = pal.text;
+            ctx.fillText(stLabel, 0, 0);
+          } else {
+            ctx.strokeText(stLabel, mapW * 0.5, streetYpx + streetHpx * 0.5);
+            ctx.fillStyle = pal.text;
+            ctx.fillText(stLabel, mapW * 0.5, streetYpx + streetHpx * 0.5);
+          }
+          ctx.restore();
         }
 
         ctx.restore();
@@ -795,7 +897,16 @@
         if (floor.level > 0 && !floor.isOval && !floor.isCircular) {
           ctx.save();
           ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-          ctx.fillRect(6, 6, mapW, mapH);
+          if (Array.isArray(floor.exteriorPolygon) && floor.exteriorPolygon.length >= 3) {
+            ctx.beginPath();
+            floor.exteriorPolygon.forEach((p, idx) =>
+              idx === 0 ? ctx.moveTo(p.x * cellPx + 6, p.y * cellPx + 6) : ctx.lineTo(p.x * cellPx + 6, p.y * cellPx + 6)
+            );
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.fillRect(6, 6, mapW, mapH);
+          }
           ctx.restore();
         }
       }
@@ -841,15 +952,42 @@
       ctx.fill();
     } else {
       for (const rm of floor.rooms) {
+        const hasPoly = Array.isArray(rm.polygon) && rm.polygon.length >= 3;
+        const hasHole = hasPoly && Array.isArray(rm.holePolygon) && rm.holePolygon.length >= 3;
         ctx.fillStyle = roomFillFor(rm, floor, pal);
-        ctx.fillRect(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx);
+        if (hasPoly) {
+          ctx.beginPath();
+          rm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+          ctx.closePath();
+          if (hasHole) {
+            rm.holePolygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+            ctx.closePath();
+            ctx.fill('evenodd');
+          } else {
+            ctx.fill();
+          }
+        } else {
+          ctx.fillRect(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx);
+        }
 
         // Subtle diagonal courtyard paving lines for open-air courts
         if (rm.isOpenAir) {
           ctx.save();
           ctx.beginPath();
-          ctx.rect(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx);
-          ctx.clip();
+          if (hasPoly) {
+            rm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+            ctx.closePath();
+            if (hasHole) {
+              rm.holePolygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+              ctx.closePath();
+              ctx.clip('evenodd');
+            } else {
+              ctx.clip();
+            }
+          } else {
+            ctx.rect(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx);
+            ctx.clip();
+          }
           ctx.strokeStyle = pal.grid;
           ctx.lineWidth = 1;
           for (let d = -rm.h; d < rm.w + rm.h; d += 0.7) {
@@ -860,6 +998,43 @@
           }
           ctx.restore();
         }
+      }
+    }
+
+    // 1.5 Embedded Placed City Buildings on Landmarks (e.g. Cisterns, Summit Temples, Barracks inside Citadel!)
+    if (Array.isArray(floor.embeddedBuildings) && floor.embeddedBuildings.length > 0) {
+      for (const emb of floor.embeddedBuildings) {
+        if (!Array.isArray(emb.polygon) || emb.polygon.length < 3) continue;
+        ctx.save();
+        if (emb.isUpperGhost) ctx.globalAlpha = 0.42;
+        ctx.beginPath();
+        emb.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+        ctx.closePath();
+        ctx.fillStyle = emb.isCistern ? pal.poolFill : emb.isTemple ? pal.floor : pal.floorAlt;
+        ctx.fill();
+        ctx.strokeStyle = pal.wall;
+        ctx.lineWidth = Math.max(3.2, cellPx * 0.11);
+        ctx.stroke();
+
+        // Contextual interior detail for embedded city structures
+        if (emb.isCistern) {
+          const rIn = Math.max(4, Math.min(emb.w, emb.h) * cellPx * 0.34);
+          ctx.beginPath();
+          ctx.arc(emb.cx * cellPx, emb.cy * cellPx, rIn, 0, Math.PI * 2);
+          ctx.fillStyle = pal.poolFill;
+          ctx.fill();
+          ctx.strokeStyle = pal.wallInner;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        } else if (emb.isTemple) {
+          const aw = Math.max(6, Math.min(emb.w, emb.h) * cellPx * 0.28);
+          ctx.fillStyle = pal.propFill;
+          ctx.strokeStyle = pal.doorStroke;
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(emb.cx * cellPx - aw * 0.5, emb.cy * cellPx - aw * 0.35, aw, aw * 0.7);
+          ctx.strokeRect(emb.cx * cellPx - aw * 0.5, emb.cy * cellPx - aw * 0.35, aw, aw * 0.7);
+        }
+        ctx.restore();
       }
     }
 
@@ -947,7 +1122,100 @@
             ctx.moveTo(px, py + ph * 0.5);
             ctx.lineTo(px + pw, py + ph * 0.5);
             ctx.stroke();
-          } else if (prop.type === 'car' || prop.type === 'truck' || prop.type === 'helipad' || prop.type === 'hvac') {
+          } else if (prop.type === 'market_stall') {
+            ctx.fillStyle = pal.hearthFill;
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeRect(px, py, pw, ph);
+            // Striped cloth awning canopy!
+            ctx.fillStyle = pal.floor;
+            const stripes = Math.max(3, Math.round(pw / 10));
+            for (let s = 0; s < stripes; s += 2) {
+              ctx.fillRect(px + (pw * s) / stripes, py + 1, pw / stripes, ph - 2);
+            }
+            ctx.strokeStyle = pal.wall;
+            ctx.strokeRect(px, py, pw, ph);
+          } else if (prop.type === 'market_pitch') {
+            ctx.save();
+            ctx.strokeStyle = pal.wallInner;
+            ctx.lineWidth = 1.3;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(px, py, pw, ph);
+            ctx.setLineDash([]);
+            ctx.fillStyle = pal.wall;
+            const cr = 2.5;
+            ctx.fillRect(px - cr * 0.5, py - cr * 0.5, cr, cr);
+            ctx.fillRect(px + pw - cr * 0.5, py - cr * 0.5, cr, cr);
+            ctx.fillRect(px - cr * 0.5, py + ph - cr * 0.5, cr, cr);
+            ctx.fillRect(px + pw - cr * 0.5, py + ph - cr * 0.5, cr, cr);
+            ctx.restore();
+          } else if (prop.type === 'fountain_monument') {
+            const cx = px + pw * 0.5;
+            const cy = py + ph * 0.5;
+            const r = Math.min(pw, ph) * 0.46;
+            ctx.beginPath();
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+              const ox = cx + Math.cos(a) * r;
+              const oy = cy + Math.sin(a) * r;
+              if (i === 0) ctx.moveTo(ox, oy);
+              else ctx.lineTo(ox, oy);
+            }
+            ctx.closePath();
+            ctx.fillStyle = pal.poolFill;
+            ctx.fill();
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r * 0.34, 0, Math.PI * 2);
+            ctx.fillStyle = pal.propFill;
+            ctx.fill();
+            ctx.stroke();
+          } else if (prop.type === 'portcullis') {
+            ctx.fillStyle = pal.wallInner;
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.8;
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeRect(px, py, pw, ph);
+            ctx.strokeStyle = pal.doorStroke;
+            ctx.beginPath();
+            for (let bx = px + 4; bx < px + pw - 2; bx += Math.max(5, pw / 6)) {
+              ctx.moveTo(bx, py);
+              ctx.lineTo(bx, py + ph);
+            }
+            ctx.stroke();
+          } else if (prop.type === 'battlement') {
+            ctx.fillStyle = pal.wallInner;
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.5;
+            const merlons = Math.max(3, Math.round(pw / 14));
+            for (let m = 0; m < merlons; m++) {
+              const mx = px + (pw * m) / merlons;
+              ctx.fillRect(mx + 1, py, (pw / merlons) * 0.65, ph);
+              ctx.strokeRect(mx + 1, py, (pw / merlons) * 0.65, ph);
+            }
+          } else if (prop.type === 'boat') {
+            ctx.beginPath();
+            ctx.moveTo(px + pw, py + ph * 0.5);
+            ctx.quadraticCurveTo(px + pw * 0.72, py, px + pw * 0.12, py + ph * 0.12);
+            ctx.lineTo(px, py + ph * 0.25);
+            ctx.lineTo(px, py + ph * 0.75);
+            ctx.lineTo(px + pw * 0.12, py + ph * 0.88);
+            ctx.quadraticCurveTo(px + pw * 0.72, py + ph, px + pw, py + ph * 0.5);
+            ctx.closePath();
+            ctx.fillStyle = pal.propFill;
+            ctx.fill();
+            ctx.strokeStyle = pal.wall;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            // Mast & deck ribs
+            ctx.beginPath();
+            ctx.arc(px + pw * 0.48, py + ph * 0.5, Math.max(3, ph * 0.14), 0, Math.PI * 2);
+            ctx.fillStyle = pal.wall;
+            ctx.fill();
+          } else if (prop.type === 'car' || prop.type === 'truck' || prop.type === 'helipad' || prop.type === 'hvac' || prop.type === 'well' || prop.type === 'wagon' || prop.type === 'hitching_post' || prop.type === 'training_dummy' || prop.type === 'crane' || prop.type === 'grave_stones' || prop.type === 'tree') {
             drawYardPropCanvas(ctx, prop, cellPx, pal);
           } else if (prop.type === 'stairs_up' || prop.type === 'stairs_down') {
             ctx.fillStyle = pal.floorAlt;
@@ -1061,16 +1329,54 @@
       ctx.lineWidth = Math.max(4, cellPx * 0.14);
       ctx.stroke();
     } else {
-      // Interior partition walls
+      // Interior partition walls (polygon-aware!)
       ctx.strokeStyle = pal.wallInner;
       ctx.lineWidth = Math.max(2.2, cellPx * 0.08);
       for (const rm of floor.rooms) {
-        ctx.strokeRect(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx);
+        if (Array.isArray(rm.polygon) && rm.polygon.length >= 3) {
+          ctx.beginPath();
+          rm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+          ctx.closePath();
+          ctx.stroke();
+          if (Array.isArray(rm.holePolygon) && rm.holePolygon.length >= 3) {
+            ctx.beginPath();
+            rm.holePolygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+            ctx.closePath();
+            ctx.stroke();
+          }
+        } else {
+          ctx.strokeRect(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx);
+        }
       }
-      // Heavy exterior load-bearing walls
+      // Heavy exterior load-bearing / curtain walls (exact L/U/compound/landmark polygon if defined!)
       ctx.strokeStyle = pal.wall;
       ctx.lineWidth = Math.max(4.2, cellPx * 0.14);
-      ctx.strokeRect(0, 0, mapW, mapH);
+      if (Array.isArray(floor.exteriorPolygon) && floor.exteriorPolygon.length >= 3) {
+        ctx.beginPath();
+        floor.exteriorPolygon.forEach((p, idx) =>
+          idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)
+        );
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.strokeRect(0, 0, mapW, mapH);
+      }
+
+      // Salient Curtain Wall Bastion Towers (drawn cleanly atop polygon vertices!)
+      if (Array.isArray(floor.towers) && floor.towers.length > 0) {
+        for (const tw of floor.towers) {
+          const tx = tw.x * cellPx;
+          const ty = tw.y * cellPx;
+          const tr = (tw.r || 1.2) * cellPx;
+          ctx.beginPath();
+          ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+          ctx.fillStyle = floor.level >= 1 ? pal.openAir : pal.floorAlt;
+          ctx.fill();
+          ctx.strokeStyle = pal.wall;
+          ctx.lineWidth = Math.max(3.4, cellPx * 0.12);
+          ctx.stroke();
+        }
+      }
     }
     ctx.restore();
 
@@ -1146,12 +1452,40 @@
       ctx.lineJoin = 'round';
       for (const rm of floor.rooms) {
         if (rm.kind === 'stairwell') continue;
-        const rx = (rm.x + rm.w * 0.5) * cellPx;
-        const ry = (rm.y + rm.h * 0.5) * cellPx;
+        let rx = (rm.x + rm.w * 0.5) * cellPx;
+        let ry = (rm.y + rm.h * 0.5) * cellPx;
+        if (Array.isArray(rm.polygon) && rm.polygon.length >= 3) {
+          if (Array.isArray(rm.holePolygon) && rm.holePolygon.length >= 3) {
+            // Place wall-walk label along top parapet segment
+            const pb = CityGen.core.geom.polygonBounds(rm.polygon);
+            rx = ((pb.minX + pb.maxX) * 0.5) * cellPx;
+            ry = (pb.minY + 0.75) * cellPx;
+          } else {
+            const c = CityGen.core.geom.polygonCentroid(rm.polygon);
+            rx = c.x * cellPx;
+            ry = c.y * cellPx;
+            // Offset bailey/square background label subtly downward if embedded buildings or keep sit near center
+            if (rm.id === 'cg-bailey' || rm.id === 'mq-square' || rm.id === 'ng-grounds') {
+              const pb = CityGen.core.geom.polygonBounds(rm.polygon);
+              ry = (pb.maxY - Math.min(2.2, pb.height * 0.16)) * cellPx;
+            }
+          }
+        }
         ctx.strokeStyle = pal.textHalo;
         ctx.strokeText(rm.name, rx, ry);
         ctx.fillStyle = pal.text;
         ctx.fillText(rm.name, rx, ry);
+      }
+      // Labels for Embedded Placed City Buildings on Landmarks
+      if (Array.isArray(floor.embeddedBuildings) && floor.embeddedBuildings.length > 0) {
+        ctx.font = `700 ${Math.max(8.5, fs - 1)}px ${pal.fontFamily}`;
+        for (const emb of floor.embeddedBuildings) {
+          if (emb.isUpperGhost) continue;
+          ctx.strokeStyle = pal.textHalo;
+          ctx.strokeText(emb.name, emb.cx * cellPx, emb.cy * cellPx);
+          ctx.fillStyle = pal.doorStroke;
+          ctx.fillText(emb.name, emb.cx * cellPx, emb.cy * cellPx);
+        }
       }
       ctx.restore();
     }
@@ -1174,9 +1508,44 @@
     for (const target of [hov, sel]) {
       if (!target) continue;
       const isSel = target === sel;
-      if (target.type === 'room' && target.item) {
+      if (target.type === 'embedded_building' && target.item && Array.isArray(target.item.polygon)) {
+        ctx.save();
+        ctx.beginPath();
+        target.item.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+        ctx.closePath();
+        ctx.fillStyle = isSel ? 'rgba(234, 88, 12, 0.24)' : 'rgba(234, 88, 12, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = isSel ? '#ea580c' : '#fb923c';
+        ctx.lineWidth = isSel ? 2.8 : 2.0;
+        ctx.stroke();
+        ctx.restore();
+      } else if (target.type === 'tower' && target.item) {
+        const tw = target.item;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(tw.x * cellPx, tw.y * cellPx, (tw.r || 1.2) * cellPx + 3, 0, Math.PI * 2);
+        ctx.fillStyle = isSel ? 'rgba(234, 88, 12, 0.25)' : 'rgba(234, 88, 12, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = isSel ? '#ea580c' : '#fb923c';
+        ctx.lineWidth = isSel ? 2.6 : 1.8;
+        ctx.stroke();
+        ctx.restore();
+      } else if (target.type === 'room' && target.item) {
         const rm = target.item;
-        drawHighlightBox(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx, isSel);
+        if (Array.isArray(rm.polygon) && rm.polygon.length >= 3) {
+          ctx.save();
+          ctx.beginPath();
+          rm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x * cellPx, p.y * cellPx) : ctx.lineTo(p.x * cellPx, p.y * cellPx)));
+          ctx.closePath();
+          ctx.fillStyle = isSel ? 'rgba(234, 88, 12, 0.18)' : 'rgba(234, 88, 12, 0.10)';
+          ctx.fill();
+          ctx.strokeStyle = isSel ? '#ea580c' : '#fb923c';
+          ctx.lineWidth = isSel ? 2.6 : 1.8;
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          drawHighlightBox(rm.x * cellPx, rm.y * cellPx, rm.w * cellPx, rm.h * cellPx, isSel);
+        }
       } else if (target.type === 'yard' && target.item && showYard) {
         const z = target.item;
         drawHighlightBox(z.x * cellPx, z.y * cellPx, z.w * cellPx, z.h * cellPx, isSel);
@@ -1244,16 +1613,26 @@
       ctx.font = `600 11px ${pal.fontFamily}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
+      const cFt = floorplan.cellFeet || 5;
+      const cM = floorplan.cellMeters || 1.5;
       const dimLabel = showYard
-        ? `${totalCols} × ${totalRows} sq (${parcel.totalWidthFeet} × ${parcel.totalDepthFeet} ft incl. yard)`
-        : `${cols} × ${rows} sq (${floorplan.widthFeet} × ${floorplan.depthFeet} ft)`;
+        ? `${Number(totalCols.toFixed(1))} × ${Number(totalRows.toFixed(1))} sq (${parcel.totalWidthFeet} × ${parcel.totalDepthFeet} ft incl. parcel)`
+        : `${Number(cols.toFixed(1))} × ${Number(rows.toFixed(1))} sq (${floorplan.widthFeet} × ${floorplan.depthFeet} ft)`;
       ctx.fillText(
-        `1 sq = 5 ft (1.5 m) · ${dimLabel} · Shape: ${floorplan.footprintShape || 'rect'}`,
+        `1 sq = ${cFt} ft (${cM} m) · ${dimLabel} · Shape: ${floorplan.footprintShape || 'rect'}`,
         14,
         cssH - 10
       );
       ctx.textAlign = 'right';
-      ctx.fillText('STREET ENTRANCE ▼', cssW - 14, cssH - 10);
+      ctx.fillText(
+        floorplan.isLandmark
+          ? 'EXACT MAP POLYGON · NORTH ▲'
+          : parcel && parcel.isRealParcel
+            ? 'EXACT CADASTRAL PARCEL'
+            : 'STREET ENTRANCE ▼',
+        cssW - 14,
+        cssH - 10
+      );
 
       // Rotated North compass matching building's map orientation
       const ncx = cssW - 28;
@@ -1351,10 +1730,41 @@
       }
     }
 
-    // 4. Interior Rooms
-    for (const rm of floor.rooms) {
-      if (gx >= rm.x && gx <= rm.x + rm.w && gy >= rm.y && gy <= rm.y + rm.h) {
-        return { type: 'room', item: rm, room: rm };
+    // 3.5 Curtain Wall Bastion Towers
+    if (Array.isArray(floor.towers) && floor.towers.length > 0) {
+      for (const tw of floor.towers) {
+        if (Math.hypot(gx - tw.x, gy - tw.y) <= (tw.r || 1.2) + 0.25) {
+          return { type: 'tower', item: tw, room: null };
+        }
+      }
+    }
+
+    // 3.6 Embedded Placed City Buildings on Landmarks (higher priority than open bailey courtyard!)
+    if (Array.isArray(floor.embeddedBuildings) && floor.embeddedBuildings.length > 0) {
+      const G = CityGen.core.geom;
+      for (const emb of floor.embeddedBuildings) {
+        if (Array.isArray(emb.polygon) && emb.polygon.length >= 3 && G.pointInPolygon({ x: gx, y: gy }, emb.polygon)) {
+          return { type: 'embedded_building', item: emb, room: null };
+        }
+      }
+    }
+
+    // 4. Interior Rooms (check enclosed structures first, then background polygon courtyards!)
+    const G = CityGen.core.geom;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const rm of floor.rooms) {
+        const isBgPoly = Boolean(Array.isArray(rm.polygon) && rm.polygon.length >= 3 && rm.isOpenAir);
+        if ((pass === 0 && isBgPoly) || (pass === 1 && !isBgPoly)) continue;
+        if (Array.isArray(rm.polygon) && rm.polygon.length >= 3) {
+          if (G.pointInPolygon({ x: gx, y: gy }, rm.polygon)) {
+            if (Array.isArray(rm.holePolygon) && rm.holePolygon.length >= 3 && G.pointInPolygon({ x: gx, y: gy }, rm.holePolygon)) {
+              continue;
+            }
+            return { type: 'room', item: rm, room: rm };
+          }
+        } else if (gx >= rm.x && gx <= rm.x + rm.w && gy >= rm.y && gy <= rm.y + rm.h) {
+          return { type: 'room', item: rm, room: rm };
+        }
       }
     }
 
@@ -1463,14 +1873,34 @@
         out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${totalH}" fill="${escXml(pal.earthCutFill)}"/>`);
       } else {
         const isAsphaltSvg = parcel.streetSurface === 'asphalt';
-        out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${yH}" fill="${escXml(yardFillFor(parcel.surface, pal))}"/>`);
-        out.push(`<rect x="${yL}" y="${stY}" width="${totalW}" height="${stH}" fill="${escXml(isAsphaltSvg ? pal.streetAsphalt || pal.streetFill : pal.streetFill)}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.5"/>`);
-        if (isAsphaltSvg) {
-          out.push(`<line x1="${yL}" y1="${stY + stH * 0.5}" x2="${yL + totalW}" y2="${stY + stH * 0.5}" stroke="${escXml(pal.streetLine || '#fbbf24')}" stroke-width="2" stroke-dasharray="10,8"/>`);
-        }
-        if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
-          const dashAttr = parcel.enclosure.kind === 'chain_link' ? ' stroke-dasharray="4,4"' : parcel.enclosure.kind === 'iron_railings' ? ' stroke-dasharray="2,4"' : '';
-          out.push(`<polyline points="${yL + 2},${stY} ${yL + 2},${yT + 2} ${yL + totalW - 2},${yT + 2} ${yL + totalW - 2},${stY}" fill="none" stroke="${escXml(parcel.enclosure.kind === 'low_hedge' ? pal.treeStroke : pal.fenceStroke)}" stroke-width="3"${dashAttr}/>`);
+        const hasRealParcelSvg = Boolean(parcel.isRealParcel && Array.isArray(parcel.polygon) && parcel.polygon.length >= 3);
+        if (hasRealParcelSvg) {
+          const pPts = parcel.polygon.map((p) => `${p.x * cellPx},${p.y * cellPx}`).join(' ');
+          out.push(`<polygon points="${pPts}" fill="${escXml(yardFillFor(parcel.surface, pal))}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.2" stroke-dasharray="5,4"/>`);
+          if (Array.isArray(parcel.streetPolygon) && parcel.streetPolygon.length >= 3) {
+            const sPts = parcel.streetPolygon.map((p) => `${p.x * cellPx},${p.y * cellPx}`).join(' ');
+            out.push(`<polygon points="${sPts}" fill="${escXml(isAsphaltSvg ? pal.streetAsphalt || pal.streetFill : pal.streetFill)}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.5"/>`);
+          }
+          if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
+            const fi = Number.isInteger(parcel.frontageEdgeIndex) ? parcel.frontageEdgeIndex : -1;
+            const dashAttr = parcel.enclosure.kind === 'chain_link' ? ' stroke-dasharray="4,4"' : parcel.enclosure.kind === 'iron_railings' ? ' stroke-dasharray="2,4"' : '';
+            for (let e = 0; e < parcel.polygon.length; e++) {
+              if (e === fi) continue;
+              const a = parcel.polygon[e];
+              const b = parcel.polygon[(e + 1) % parcel.polygon.length];
+              out.push(`<line x1="${a.x * cellPx}" y1="${a.y * cellPx}" x2="${b.x * cellPx}" y2="${b.y * cellPx}" stroke="${escXml(parcel.enclosure.kind === 'low_hedge' ? pal.treeStroke : pal.fenceStroke)}" stroke-width="3"${dashAttr}/>`);
+            }
+          }
+        } else {
+          out.push(`<rect x="${yL}" y="${yT}" width="${totalW}" height="${yH}" fill="${escXml(yardFillFor(parcel.surface, pal))}"/>`);
+          out.push(`<rect x="${yL}" y="${stY}" width="${totalW}" height="${stH}" fill="${escXml(isAsphaltSvg ? pal.streetAsphalt || pal.streetFill : pal.streetFill)}" stroke="${escXml(pal.streetStroke)}" stroke-width="1.5"/>`);
+          if (isAsphaltSvg) {
+            out.push(`<line x1="${yL}" y1="${stY + stH * 0.5}" x2="${yL + totalW}" y2="${stY + stH * 0.5}" stroke="${escXml(pal.streetLine || '#fbbf24')}" stroke-width="2" stroke-dasharray="10,8"/>`);
+          }
+          if (parcel.enclosure && parcel.enclosure.kind !== 'open') {
+            const dashAttr = parcel.enclosure.kind === 'chain_link' ? ' stroke-dasharray="4,4"' : parcel.enclosure.kind === 'iron_railings' ? ' stroke-dasharray="2,4"' : '';
+            out.push(`<polyline points="${yL + 2},${stY} ${yL + 2},${yT + 2} ${yL + totalW - 2},${yT + 2} ${yL + totalW - 2},${stY}" fill="none" stroke="${escXml(parcel.enclosure.kind === 'low_hedge' ? pal.treeStroke : pal.fenceStroke)}" stroke-width="3"${dashAttr}/>`);
+          }
         }
         if (showProps) {
           for (const yp of parcel.props || []) {
@@ -1510,8 +1940,25 @@
       out.push(`<circle cx="${mapW * 0.5}" cy="${mapH * 0.5}" r="${Math.min(mapW, mapH) * 0.48}" fill="${escXml(pal.floor)}" stroke="${escXml(pal.wall)}" stroke-width="5"/>`);
     } else {
       for (const rm of floor.rooms) {
-        out.push(`<rect x="${rm.x * cellPx}" y="${rm.y * cellPx}" width="${rm.w * cellPx}" height="${rm.h * cellPx}" fill="${escXml(roomFillFor(rm, floor, pal))}" stroke="${escXml(pal.wallInner)}" stroke-width="2.5"/>`);
+        if (Array.isArray(rm.polygon) && rm.polygon.length >= 3) {
+          const pts = rm.polygon.map((p) => `${p.x * cellPx},${p.y * cellPx}`).join(' ');
+          out.push(`<polygon points="${pts}" fill="${escXml(roomFillFor(rm, floor, pal))}" stroke="${escXml(pal.wallInner)}" stroke-width="2.5"/>`);
+        } else {
+          out.push(`<rect x="${rm.x * cellPx}" y="${rm.y * cellPx}" width="${rm.w * cellPx}" height="${rm.h * cellPx}" fill="${escXml(roomFillFor(rm, floor, pal))}" stroke="${escXml(pal.wallInner)}" stroke-width="2.5"/>`);
+        }
       }
+    }
+
+    // Embedded City Buildings on Landmarks
+    if (Array.isArray(floor.embeddedBuildings) && floor.embeddedBuildings.length > 0) {
+      out.push(`<g id="embedded-buildings">`);
+      for (const emb of floor.embeddedBuildings) {
+        if (!Array.isArray(emb.polygon) || emb.polygon.length < 3) continue;
+        const pts = emb.polygon.map((p) => `${p.x * cellPx},${p.y * cellPx}`).join(' ');
+        const fill = emb.isCistern ? pal.poolFill : emb.isTemple ? pal.floor : pal.floorAlt;
+        out.push(`<polygon points="${pts}" fill="${escXml(fill)}" stroke="${escXml(pal.wall)}" stroke-width="3.5"${emb.isUpperGhost ? ' opacity="0.42"' : ''}/>`);
+      }
+      out.push(`</g>`);
     }
 
     // 5-ft Grid
@@ -1549,6 +1996,14 @@
           } else if (p.type === 'elevator') {
             out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(pal.floorAlt)}" stroke="${escXml(pal.wall)}" stroke-width="1.8"/>`);
             out.push(`<text x="${px + pw * 0.5}" y="${py + ph * 0.5}" font-family="${escXml(pal.fontFamily)}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${escXml(pal.doorStroke)}">ELV</text>`);
+          } else if (p.type === 'market_stall') {
+            out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(pal.hearthFill)}" stroke="${escXml(pal.wall)}" stroke-width="1.5"/>`);
+          } else if (p.type === 'market_pitch') {
+            out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="none" stroke="${escXml(pal.wallInner)}" stroke-width="1.3" stroke-dasharray="4,3"/>`);
+          } else if (p.type === 'fountain_monument') {
+            out.push(`<circle cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" r="${Math.min(pw, ph) * 0.45}" fill="${escXml(pal.poolFill)}" stroke="${escXml(pal.wall)}" stroke-width="1.8"/>`);
+          } else if (p.type === 'boat') {
+            out.push(`<ellipse cx="${px + pw * 0.5}" cy="${py + ph * 0.5}" rx="${pw * 0.48}" ry="${ph * 0.42}" fill="${escXml(pal.propFill)}" stroke="${escXml(pal.wall)}" stroke-width="1.6"/>`);
           } else {
             out.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${escXml(fill)}" stroke="${escXml(pal.propStroke)}" stroke-width="1.4"/>`);
           }
@@ -1557,9 +2012,21 @@
       out.push(`</g>`);
     }
 
-    // Exterior walls
+    // Exterior walls (exact L/U/compound/landmark polygon + vertex towers if defined!)
     if (!floor.isCircular && !floor.isOval) {
-      out.push(`<rect x="0" y="0" width="${mapW}" height="${mapH}" fill="none" stroke="${escXml(pal.wall)}" stroke-width="5"/>`);
+      if (Array.isArray(floor.exteriorPolygon) && floor.exteriorPolygon.length >= 3) {
+        const pts = floor.exteriorPolygon.map((p) => `${p.x * cellPx},${p.y * cellPx}`).join(' ');
+        out.push(`<polygon points="${pts}" fill="none" stroke="${escXml(pal.wall)}" stroke-width="5"/>`);
+      } else {
+        out.push(`<rect x="0" y="0" width="${mapW}" height="${mapH}" fill="none" stroke="${escXml(pal.wall)}" stroke-width="5"/>`);
+      }
+    }
+    if (Array.isArray(floor.towers) && floor.towers.length > 0) {
+      out.push(`<g id="bastion-towers">`);
+      for (const tw of floor.towers) {
+        out.push(`<circle cx="${tw.x * cellPx}" cy="${tw.y * cellPx}" r="${(tw.r || 1.2) * cellPx}" fill="${escXml(pal.floorAlt)}" stroke="${escXml(pal.wall)}" stroke-width="3.5"/>`);
+      }
+      out.push(`</g>`);
     }
 
     // Doors
@@ -1589,7 +2056,9 @@
     }
 
     out.push(`</g>`);
-    out.push(`<text x="${pad}" y="${height - 14}" font-family="${escXml(pal.fontFamily)}" font-size="11" fill="${escXml(pal.text)}">Scale: 1 square = 5 ft (1.5 m) · ${outCols}×${outRows} squares (${outCols * 5}×${outRows * 5} ft${showYard ? ' incl. parcel/yard' : ''})</text>`);
+    const svgCellFt = floorplan.cellFeet || 5;
+    const svgCellM = floorplan.cellMeters || 1.5;
+    out.push(`<text x="${pad}" y="${height - 14}" font-family="${escXml(pal.fontFamily)}" font-size="11" fill="${escXml(pal.text)}">Scale: 1 square = ${svgCellFt} ft (${svgCellM} m) · ${Number(outCols.toFixed(1))}×${Number(outRows.toFixed(1))} squares (${Math.round(outCols * svgCellFt)}×${Math.round(outRows * svgCellFt)} ft${showYard ? ' incl. parcel/yard' : ''})</text>`);
     out.push(`</svg>`);
     return out.join('\n');
   }

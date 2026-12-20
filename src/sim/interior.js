@@ -195,7 +195,13 @@
     smokestack: 'Brick Factory Smokestack Base',
     gas_lamp: 'Cast-Iron Gas / Electric Streetlamp',
     bike_rack: 'Bike Rack & Planter',
-    patio_pool: 'Backyard Patio & Swimming Pool'
+    patio_pool: 'Backyard Patio & Swimming Pool',
+    market_stall: 'Canopied Market Stall & Wares',
+    market_pitch: 'Marked Market Vendor Pitch',
+    fountain_monument: 'Civic Fountain / Market Cross',
+    portcullis: 'Iron Portcullis & Gatehouse Arch',
+    battlement: 'Crenellated Wall Parapet & Emplacement',
+    boat: 'Moored Merchant Vessel / Barge'
   };
 
   function makeProp(type, x, y, w, h, label) {
@@ -883,10 +889,172 @@
       addYProp('bulkhead', -padLeft + 0.35, Math.max(0.5, rows - 2.4), 1.35, 1.6, 'Sloped Cellar Bulkhead Doors');
     }
 
-    const totalCols = cols + padLeft + padRight;
-    const totalRows = rows + padTop + padBottom;
     const streetY = rows + apronDepth;
     const rearGateX = Math.max(1, Math.floor(cols * 0.5));
+    const G = CityGen.core.geom;
+
+    // Project real cadastral parcel polygon from buildings.js into local floorplan coordinates (if present!)
+    let parcelPoly = null;
+    let frontageEdgeIndex = 2; // bottom edge by default
+    let streetPoly = null;
+    let isRealParcel = false;
+    let areaM2 = Math.round((cols + padLeft + padRight) * (rows + padTop + apronDepth) * CELL_METERS * CELL_METERS);
+
+    const bldFootprintLocal = (() => {
+      const fl0 = floors.find((f) => f.level === 0) || floors[0];
+      if (fl0 && Array.isArray(fl0.exteriorPolygon) && fl0.exteriorPolygon.length >= 3) {
+        return fl0.exteriorPolygon;
+      }
+      return [
+        { x: 0, y: 0 },
+        { x: cols, y: 0 },
+        { x: cols, y: rows },
+        { x: 0, y: rows }
+      ];
+    })();
+
+    if (
+      building.parcel &&
+      Array.isArray(building.parcel.polygon) &&
+      building.parcel.polygon.length >= 3 &&
+      Number.isFinite(building.x) &&
+      Number.isFinite(building.y) &&
+      building.width > 0 &&
+      building.depth > 0
+    ) {
+      const inv = G.inverseTransformPolygon(building.parcel.polygon, building.x, building.y, building.angle || 0);
+      const sx = cols / building.width;
+      const sy = rows / building.depth;
+      const uniScale = (sx + sy) * 0.5;
+      const mapped = inv.map((p) => ({
+        x: Number((cols * 0.5 + p.x * uniScale).toFixed(2)),
+        y: Number((rows * 0.5 + p.y * uniScale).toFixed(2))
+      }));
+      // Ensure consistent positive signed-area winding (clockwise in Y-down screen coords)
+      const origWindingSign = G.polygonSignedArea(mapped) >= 0 ? 1 : -1;
+      parcelPoly = origWindingSign >= 0 ? mapped : mapped.slice().reverse();
+      const rawIdx = Number.isInteger(building.parcel.frontageEdgeIndex) ? building.parcel.frontageEdgeIndex : 2;
+      frontageEdgeIndex =
+        origWindingSign >= 0
+          ? rawIdx % parcelPoly.length
+          : (parcelPoly.length - 1 - ((rawIdx + 1) % parcelPoly.length) + parcelPoly.length) % parcelPoly.length;
+      isRealParcel = true;
+      areaM2 = building.parcel.areaM2 || areaM2;
+
+      // Extrude frontage street strip cleanly outside the real frontageEdge of the parcel
+      const fa = parcelPoly[frontageEdgeIndex];
+      const fb = parcelPoly[(frontageEdgeIndex + 1) % parcelPoly.length];
+      const fdx = fb.x - fa.x;
+      const fdy = fb.y - fa.y;
+      const fLen = Math.hypot(fdx, fdy) || 1;
+      // For positive signed area (Y-down CW), outward normal of edge a->b is (dy/L, -dx/L)
+      let outNx = fdy / fLen;
+      let outNy = -fdx / fLen;
+      // Double-check normal points away from building center
+      const midF = { x: (fa.x + fb.x) * 0.5, y: (fa.y + fb.y) * 0.5 };
+      if ((midF.x - cols * 0.5) * outNx + (midF.y - rows * 0.5) * outNy < 0) {
+        outNx = -outNx;
+        outNy = -outNy;
+      }
+      const ext = 0.8; // extend street strip slightly past lot corners for crisp curb continuity
+      const ux = fdx / fLen;
+      const uy = fdy / fLen;
+      const sA = { x: Number((fa.x - ux * ext).toFixed(2)), y: Number((fa.y - uy * ext).toFixed(2)) };
+      const sB = { x: Number((fb.x + ux * ext).toFixed(2)), y: Number((fb.y + uy * ext).toFixed(2)) };
+      streetPoly = [
+        sA,
+        sB,
+        { x: Number((sB.x + outNx * streetDepth).toFixed(2)), y: Number((sB.y + outNy * streetDepth).toFixed(2)) },
+        { x: Number((sA.x + outNx * streetDepth).toFixed(2)), y: Number((sA.y + outNy * streetDepth).toFixed(2)) }
+      ];
+
+      // Expand viewport pads tightly around the real parcel + street polygon
+      const allPts = parcelPoly.concat(streetPoly);
+      const pb = G.polygonBounds(allPts);
+      padLeft = Math.max(1.2, Number((Math.max(0, -pb.minX) + 0.6).toFixed(2)));
+      padRight = Math.max(1.2, Number((Math.max(0, pb.maxX - cols) + 0.6).toFixed(2)));
+      padTop = Math.max(1.2, Number((Math.max(0, -pb.minY) + 0.6).toFixed(2)));
+      padBottom = Math.max(2.0, Number((Math.max(0, pb.maxY - rows) + 0.6).toFixed(2)));
+
+      // Relocate or filter yard props so every prop sits strictly INSIDE the real parcelPolygon
+      // and strictly OUTSIDE the building footprint!
+      const insetParcel = G.insetPolygon(parcelPoly, 0.25);
+      const safePoly = insetParcel.length >= 3 ? insetParcel : parcelPoly;
+      const keptProps = [];
+
+      const rectFitsInParcel = (px, py, pw, ph) => {
+        const pts = [
+          { x: px, y: py },
+          { x: px + pw, y: py },
+          { x: px + pw, y: py + ph },
+          { x: px, y: py + ph },
+          { x: px + pw * 0.5, y: py + ph * 0.5 }
+        ];
+        for (let k = 0; k < pts.length; k++) {
+          if (!G.pointInPolygon(pts[k], safePoly)) return false;
+          if (G.pointInPolygon(pts[k], bldFootprintLocal)) return false;
+        }
+        // Avoid overlapping already-kept yard props
+        for (let k = 0; k < keptProps.length; k++) {
+          const op = keptProps[k];
+          if (px < op.x + op.w + 0.15 && px + pw + 0.15 > op.x && py < op.y + op.h + 0.15 && py + ph + 0.15 > op.y) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      const pBounds = G.polygonBounds(safePoly);
+      for (let i = 0; i < props.length; i++) {
+        const pr = props[i];
+        if (rectFitsInParcel(pr.x, pr.y, pr.w, pr.h)) {
+          keptProps.push(pr);
+          continue;
+        }
+        // Search cleanly inside the real parcel for a valid open spot (closest to original intent)
+        let bestSpot = null;
+        let bestDist = Infinity;
+        const step = 0.85;
+        for (let ty = pBounds.minY + 0.2; ty <= pBounds.maxY - pr.h - 0.1; ty += step) {
+          for (let tx = pBounds.minX + 0.2; tx <= pBounds.maxX - pr.w - 0.1; tx += step) {
+            if (!rectFitsInParcel(tx, ty, pr.w, pr.h)) continue;
+            const d = Math.hypot(tx - pr.x, ty - pr.y);
+            if (d < bestDist) {
+              bestDist = d;
+              bestSpot = { x: Number(tx.toFixed(2)), y: Number(ty.toFixed(2)) };
+            }
+          }
+        }
+        if (bestSpot) {
+          pr.x = bestSpot.x;
+          pr.y = bestSpot.y;
+          keptProps.push(pr);
+        }
+      }
+      props.length = 0;
+      for (const kp of keptProps) props.push(kp);
+    } else {
+      parcelPoly = [
+        { x: -padLeft, y: -padTop },
+        { x: cols + padRight, y: -padTop },
+        { x: cols + padRight, y: rows + apronDepth },
+        { x: -padLeft, y: rows + apronDepth }
+      ];
+      frontageEdgeIndex = 2;
+      streetPoly = [
+        { x: -padLeft, y: streetY },
+        { x: cols + padRight, y: streetY },
+        { x: cols + padRight, y: streetY + streetDepth },
+        { x: -padLeft, y: streetY + streetDepth }
+      ];
+    }
+
+    const totalCols = Number((cols + padLeft + padRight).toFixed(2));
+    const totalRows = Number((rows + padTop + padBottom).toFixed(2));
+    const frontageEdge = [
+      parcelPoly[frontageEdgeIndex],
+      parcelPoly[(frontageEdgeIndex + 1) % parcelPoly.length]
+    ];
 
     const zones = [
       {
@@ -907,7 +1075,7 @@
       { id: 'yard-left', name: isModern ? 'West Driveway / Sidewalk' : 'West Side Alley', kind: 'alley', x: -padLeft, y: 0, w: padLeft, h: rows + apronDepth },
       { id: 'yard-right', name: isModern ? 'East Side Lot / Service Alley' : 'East Side Yard', kind: 'alley', x: cols, y: 0, w: padRight, h: rows + apronDepth },
       { id: 'yard-apron', name: isModern ? 'Concrete Sidewalk & Entry Plaza' : 'Front Entry Apron', kind: 'apron', x: 0, y: rows, w: cols, h: apronDepth },
-      { id: 'yard-street', name: building.streetName || (isModern ? 'Paved City Avenue' : 'City Street'), kind: 'street', x: -padLeft, y: streetY, w: totalCols, h: streetDepth }
+      { id: 'yard-street', name: building.streetName || (isModern ? 'Paved City Avenue' : 'City Street'), kind: 'street', x: -padLeft, y: streetY, w: totalCols, h: streetDepth, polygon: streetPoly }
     ];
 
     return {
@@ -920,8 +1088,14 @@
       streetY,
       totalCols,
       totalRows,
-      totalWidthFeet: totalCols * CELL_FEET,
-      totalDepthFeet: totalRows * CELL_FEET,
+      totalWidthFeet: Math.round(totalCols * CELL_FEET),
+      totalDepthFeet: Math.round(totalRows * CELL_FEET),
+      areaM2,
+      isRealParcel,
+      polygon: parcelPoly,
+      frontageEdgeIndex,
+      frontageEdge,
+      streetPolygon: streetPoly,
       surface,
       streetSurface,
       enclosure: Object.assign({ rearGateX }, enclosure),
@@ -956,6 +1130,8 @@
     const isRoundShape = footprintShape === 'round';
     const isOvalShape = footprintShape === 'oval';
     const isCourtyardShape = footprintShape === 'courtyard';
+    const isLShape = footprintShape === 'l_shape';
+    const isUShape = footprintShape === 'u_shape';
 
     // Determine tactical grid size strictly preserving the building's true city-map proportions (1 cell = 1.5 m = 5 ft)
     let cols = Math.round(building.width / CELL_METERS);
@@ -968,12 +1144,19 @@
     } else if (isOvalShape) {
       cols = Math.max(12, Math.min(26, cols));
       rows = Math.max(10, Math.min(22, rows));
+    } else if (isLShape) {
+      cols = Math.max(10, Math.min(22, cols));
+      rows = Math.max(9, Math.min(18, rows));
+    } else if (isUShape) {
+      cols = Math.max(12, Math.min(22, cols));
+      rows = Math.max(9, Math.min(18, rows));
     } else if (isCourtyardShape) {
       cols = Math.max(9, Math.min(20, cols));
       rows = Math.max(8, Math.min(16, rows));
     } else {
+      const minRows = archetype === 'cottage' || archetype === 'cookshop' ? 5 : 6;
       cols = Math.max(6, Math.min(22, cols));
-      rows = Math.max(5, Math.min(18, rows));
+      rows = Math.max(minRows, Math.min(18, rows));
     }
 
     const floors = [];
@@ -1005,6 +1188,7 @@
         label,
         subtitle,
         shape: isOvalShape ? 'oval' : isRoundShape ? 'round' : footprintShape,
+        exteriorPolygon: (floorOpts && floorOpts.exteriorPolygon) || null,
         isRoof: Boolean(isRoof),
         isCircular: isRoundShape,
         isOval: isOvalShape,
@@ -1018,9 +1202,473 @@
     const isIndustrialEra = originEra === 'industrial';
     const isEarlyModernEra = originEra === 'early_modern';
     let totalStories = null;
+    let cutoutPocket = null; // Optional open-air L/U cutout rectangle for parcel patio/forecourt props
 
     // --- ARCHETYPE BUILDERS ---
-    if (archetype === 'oval_arena') {
+    if (isLShape) {
+      // TRUE L-SHAPED FLOORPLAN matching viewport.js exact silhouette:
+      // Top wing: x in [0, cols], y in [0, wingH] | Left wing: x in [0, wingW], y in [wingH, rows]
+      // Bottom-right cutout (x in [wingW, cols], y in [wingH, rows]) is OPEN-AIR exterior yard/terrace!
+      const wingW = Math.max(4, Math.min(cols - 3, Math.round(cols * 0.44)));
+      const wingH = Math.max(4, Math.min(rows - 3, Math.round(rows * 0.46)));
+      const lPoly = [
+        { x: 0, y: 0 },
+        { x: cols, y: 0 },
+        { x: cols, y: wingH },
+        { x: wingW, y: wingH },
+        { x: wingW, y: rows },
+        { x: 0, y: rows }
+      ];
+      cutoutPocket = { x: wingW, y: wingH, w: cols - wingW, h: rows - wingH, kind: 'l_cutout' };
+      const lStairX = Math.max(0, wingW - stairW);
+      const lStairY = 0;
+      const rightW = cols - wingW;
+      const botH = rows - wingH;
+      const useElev = isModernEra && (archetype === 'office_tower' || archetype === 'insula' || archetype === 'hospital' || archetype === 'tavern' || archetype === 'civic_hall' || archetype === 'school');
+      const vProp = useElev ? 'elevator' : 'stairs_up';
+      const vPropDn = useElev ? 'elevator' : 'stairs_down';
+
+      const makeLWingFloor = (level, label, subtitle, spec, isRoof) => {
+        const rooms = [];
+        const doors = [];
+        const hasCore = spec.hasCore !== false;
+        if (hasCore) {
+          const coreRm = makeRoom(`l${level}-core`, useElev ? 'Elevator & Fire-Stair Core' : 'Corner Stairwell', 'stairwell', lStairX, lStairY, stairW, wingH);
+          if (spec.coreUp) coreRm.props.push(makeProp(vProp, lStairX + 0.2, 0.2, 1.6, 1.3, useElev ? 'Elevator Bank' : 'Stairs Up'));
+          if (spec.coreDown) coreRm.props.push(makeProp(vPropDn, lStairX + 0.2, Math.max(1.5, wingH - 1.5), 1.6, 1.2, useElev ? 'Fire Stair' : 'Stairs Down'));
+          rooms.push(coreRm);
+          doors.push(makeDoor(wingW, Math.min(wingH - 1, 1), 'v', 'wood'));
+          doors.push(makeDoor(lStairX, wingH, 'h', 'wood'));
+        }
+        // Top-Left corner room (left of core if room exists)
+        if (hasCore && lStairX >= 2) {
+          rooms.push(makeRoom(`l${level}-nw`, spec.nwName, spec.nwKind, 0, 0, lStairX, wingH, { isOpenAir: Boolean(isRoof) }));
+          doors.push(makeDoor(Math.floor(lStairX * 0.5), wingH, 'h', 'wood'));
+        } else if (!hasCore) {
+          rooms.push(makeRoom(`l${level}-nw`, spec.nwName, spec.nwKind, 0, 0, wingW, wingH, { isOpenAir: Boolean(isRoof) }));
+          doors.push(makeDoor(Math.floor(wingW * 0.5), wingH, 'h', 'wood'));
+        }
+        // Top-Right horizontal wing (split into 2 rooms if wide enough)
+        if (rightW >= 6 && spec.ne2Name) {
+          const rSplit = Math.floor(rightW * 0.52);
+          rooms.push(makeRoom(`l${level}-ne1`, spec.neName, spec.neKind, wingW, 0, rSplit, wingH, { isOpenAir: Boolean(isRoof) }));
+          rooms.push(makeRoom(`l${level}-ne2`, spec.ne2Name, spec.ne2Kind, wingW + rSplit, 0, rightW - rSplit, wingH, { isOpenAir: Boolean(isRoof) }));
+          doors.push(makeDoor(wingW + rSplit, Math.floor(wingH * 0.5), 'v', spec.ne2Door || 'wood'));
+        } else {
+          rooms.push(makeRoom(`l${level}-ne`, spec.neName, spec.neKind, wingW, 0, rightW, wingH, { isOpenAir: Boolean(isRoof) }));
+        }
+        // Bottom-Left vertical wing (split into 2 rooms if tall enough)
+        if (botH >= 5 && spec.sw2Name) {
+          const bSplit = Math.floor(botH * 0.5);
+          rooms.push(makeRoom(`l${level}-sw1`, spec.swName, spec.swKind, 0, wingH, wingW, bSplit, { isOpenAir: Boolean(isRoof) }));
+          rooms.push(makeRoom(`l${level}-sw2`, spec.sw2Name, spec.sw2Kind, 0, wingH + bSplit, wingW, botH - bSplit, { isOpenAir: Boolean(isRoof) }));
+          doors.push(makeDoor(Math.floor(wingW * 0.5), wingH + bSplit, 'h', 'wood'));
+        } else {
+          rooms.push(makeRoom(`l${level}-sw`, spec.swName, spec.swKind, 0, wingH, wingW, botH, { isOpenAir: Boolean(isRoof) }));
+        }
+        if (level === 0) {
+          doors.push(makeDoor(Math.floor(wingW * 0.5), rows, 'h', 'main'));
+          doors.push(makeDoor(wingW, wingH + Math.floor(botH * 0.5), 'v', 'wood')); // Side door to L-courtyard!
+        }
+        if (spec.extraProps) spec.extraProps(rooms);
+        const wins = level >= 0 && !isRoof ? [{ x: 1, y: rows, orientation: 'h' }, { x: wingW + 1, y: wingH, orientation: 'h' }, { x: cols - 2, y: 0, orientation: 'h' }] : [];
+        buildFloor(level, label, subtitle, rooms, doors, wins, Boolean(isRoof), {
+          exteriorPolygon: lPoly,
+          skipAutoFurnish: Boolean(isRoof)
+        });
+      };
+
+      if (archetype === 'office_tower') {
+        const towerH = rng.int(14, 38);
+        totalStories = towerH;
+        const midF = Math.max(6, Math.round(towerH * 0.5));
+        makeLWingFloor(-1, 'Parking & Mech (B1)', `L-Wing Sub-Basement Garage & Generators (${towerH}-Story Tower)`, {
+          coreUp: true, nwName: 'Backup Generator Plant', nwKind: 'workshop',
+          neName: 'Underground Executive Parking', neKind: 'storage', ne2Name: 'Fibre Telecom Vault', ne2Kind: 'guard', ne2Door: 'bars',
+          swName: 'Parking Ramp & Loading Bay', swKind: 'storage',
+          extraProps: (rms) => {
+            const pk = rms.find((r) => /Parking/i.test(r.name));
+            if (pk) pk.props.push(makeProp('car', pk.x + 0.5, pk.y + 0.6, 2.3, 1.4, 'Executive Sedan'));
+          }
+        }, false);
+        makeLWingFloor(0, 'Glass Lobby (1F)', `L-Wing Glass Atrium, Security & Retail (${towerH}F Tower)`, {
+          coreUp: true, coreDown: true, nwName: 'Security & Mailroom', nwKind: 'guard',
+          neName: 'East Wing Espresso Bar & Lounge', neKind: 'shop', ne2Name: 'Tenant Conference Suite', ne2Kind: 'hall',
+          swName: 'Main Glass Atrium Lobby & Turnstiles', swKind: 'hall',
+          extraProps: (rms) => {
+            const lb = rms.find((r) => /Lobby/i.test(r.name));
+            if (lb) lb.props.push(makeProp('counter', lb.x + 0.5, lb.y + 0.6, Math.min(2.8, lb.w - 1), 0.75, 'Reception & Keycard Security Desk'));
+          }
+        }, false);
+        makeLWingFloor(1, 'Office Floor (2F)', 'L-Wing Open-Plan Workstations & Conference Wing', {
+          coreUp: true, coreDown: true, nwName: 'Breakroom & Copy Hub', nwKind: 'kitchen',
+          neName: 'East Wing Open-Plan Workstations', neKind: 'office', ne2Name: 'Glass Conference Room', ne2Kind: 'hall',
+          swName: 'South Wing Corporate Offices', swKind: 'office'
+        }, false);
+        makeLWingFloor(2, `Mid-Rise (${midF}F)`, `Typical L-Wing High-Rise Corporate Floor (${midF} of ${towerH})`, {
+          coreUp: true, coreDown: true, nwName: 'IT Network Closet', nwKind: 'storage',
+          neName: 'East Wing Trading / Tech Floor', neKind: 'office', ne2Name: 'Client Strategy Room', ne2Kind: 'hall',
+          swName: 'South Wing Engineering Offices', swKind: 'office'
+        }, false);
+        makeLWingFloor(3, `Executive (${towerH}F)`, 'L-Wing Executive Boardroom & Locked Server Vault', {
+          coreUp: true, coreDown: true, nwName: 'Legal Archives', nwKind: 'office',
+          neName: 'Executive Boardroom & Suite', neKind: 'office', ne2Name: 'Locked Server & Data Vault', ne2Kind: 'storage', ne2Door: 'bars',
+          swName: 'Corner CEO Suite & Reception', swKind: 'office'
+        }, false);
+        makeLWingFloor(4, 'Roof Helipad', `L-Wing Skyscraper Roof, Helipad & HVAC (${towerH}F+)`, {
+          coreDown: true, nwName: 'HVAC Plant', nwKind: 'storage',
+          neName: 'Rooftop Helipad Deck', neKind: 'courtyard',
+          swName: 'South Wing HVAC & Antenna Deck', swKind: 'courtyard',
+          extraProps: (rms) => {
+            const hd = rms.find((r) => /Helipad/i.test(r.name));
+            if (hd) {
+              const hs = Math.min(3.4, Math.min(hd.w - 0.8, hd.h - 0.8));
+              hd.props.push(makeProp('helipad', hd.x + (hd.w - hs) * 0.5, hd.y + (hd.h - hs) * 0.5, hs, hs, 'Executive Rooftop Helipad (H)'));
+            }
+            const sw = rms.find((r) => /Antenna/i.test(r.name));
+            if (sw) sw.props.push(makeProp('hvac', sw.x + 0.6, sw.y + 0.6, 1.8, 1.5, 'Tower HVAC Chiller'));
+          }
+        }, true);
+      } else if (archetype === 'insula') {
+        if (isModernEra) {
+          const towerF = rng.int(10, 20);
+          totalStories = towerF;
+          const midF = Math.max(4, Math.floor(towerF * 0.5));
+          makeLWingFloor(-1, 'Parking Garage (B1)', 'L-Wing Subterranean Resident Parking & Laundry', {
+            coreUp: true, nwName: 'Laundry & Boiler', nwKind: 'workshop',
+            neName: 'East Garage Bay', neKind: 'storage', swName: 'South Garage & Entry Ramp', swKind: 'storage',
+            extraProps: (rms) => {
+              const pk = rms.find((r) => /Garage Bay/i.test(r.name));
+              if (pk) pk.props.push(makeProp('car', pk.x + 0.5, pk.y + 0.5, 2.2, 1.4, 'Resident Sedan'));
+            }
+          }, false);
+          makeLWingFloor(0, 'Lobby & Retail (1F)', 'L-Wing Glass Lobby, Concierge & Street Retail', {
+            coreUp: true, coreDown: true, nwName: 'Package & Mailroom', nwKind: 'office',
+            neName: 'East Wing Resident Gym', neKind: 'hall', ne2Name: 'Courtyard Lounge', ne2Kind: 'living',
+            swName: 'Main Glass Lobby & Street Café', swKind: 'shop'
+          }, false);
+          makeLWingFloor(1, '2nd Floor (2F)', 'L-Wing Residential Apartments (2A–2C)', {
+            coreUp: true, coreDown: true, nwName: 'Utility & Chute', nwKind: 'storage',
+            neName: 'Apt 2A', neKind: 'living', ne2Name: 'Apt 2B', ne2Kind: 'living',
+            swName: 'Apt 2C', swKind: 'living', sw2Name: 'Apt 2D', sw2Kind: 'living'
+          }, false);
+          makeLWingFloor(2, `Mid-Rise (${midF}F)`, `L-Wing High-Rise Apartments (${midF} of ${towerF}F)`, {
+            coreUp: true, coreDown: true, nwName: 'Floor Storage', nwKind: 'storage',
+            neName: `Apt ${midF}A`, neKind: 'living', ne2Name: `Apt ${midF}B`, ne2Kind: 'living',
+            swName: `Apt ${midF}C`, swKind: 'living', sw2Name: `Apt ${midF}D`, sw2Kind: 'living'
+          }, false);
+          makeLWingFloor(3, `Penthouse (${towerF}F)`, 'L-Wing Top-Floor Penthouse Condominiums', {
+            coreUp: true, coreDown: true, nwName: 'Private Foyer', nwKind: 'hall',
+            neName: `Penthouse ${towerF}A`, neKind: 'living', swName: `Penthouse ${towerF}B`, swKind: 'living'
+          }, false);
+          makeLWingFloor(4, 'Roof Deck', `L-Wing Rooftop Terrace & HVAC (${towerF}F Roof)`, {
+            coreDown: true, nwName: 'Mechanical', nwKind: 'storage',
+            neName: 'East Rooftop Garden Lounge', neKind: 'courtyard',
+            swName: 'South HVAC & Terrace Deck', swKind: 'courtyard',
+            extraProps: (rms) => {
+              const sw = rms.find((r) => /HVAC/i.test(r.name));
+              if (sw) sw.props.push(makeProp('hvac', sw.x + 0.5, sw.y + 0.5, 1.6, 1.5, 'Building HVAC'));
+            }
+          }, true);
+        } else {
+          const stories = isIndustrialEra ? 4 : 3;
+          totalStories = stories;
+          makeLWingFloor(0, 'Ground Floor (1F)', 'L-Wing Perimeter Shops & Courtyard Entry', {
+            coreUp: true, nwName: 'Tenant Store', nwKind: 'storage',
+            neName: isIndustrialEra ? 'Ground Workshop & Backroom' : 'Courtyard Taberna / Craft Room', neKind: 'workshop',
+            swName: isIndustrialEra ? 'Street-Front Grocer / Pub' : 'Street-Front Shop (Taberna)', swKind: 'shop'
+          }, false);
+          for (let f = 1; f < stories; f++) {
+            makeLWingFloor(f, `${f + 1}${f === 1 ? 'nd' : f === 2 ? 'rd' : 'th'} Floor (${f + 1}F)`, 'L-Wing Perimeter Tenement Flats', {
+              coreUp: f < stories - 1, coreDown: true, nwName: 'Landing Nook', nwKind: 'storage',
+              neName: `Flat ${f + 1}A`, neKind: 'living', ne2Name: `Flat ${f + 1}B`, ne2Kind: 'living',
+              swName: `Flat ${f + 1}C`, swKind: 'living', sw2Name: `Flat ${f + 1}D`, sw2Kind: 'living'
+            }, false);
+          }
+        }
+      } else if (archetype === 'steam_factory') {
+        const isTech = building.typeId === 'tech_industrial_park' || isModernEra;
+        totalStories = isTech ? 3 : 2;
+        makeLWingFloor(0, isTech ? 'Assembly & Dock (1F)' : 'Factory Floor (1F)', isTech ? 'L-Wing Cleanroom Robotics & Loading Dock' : 'L-Wing Boiler House & Steam Machinery Wing', {
+          coreUp: true, nwName: isTech ? 'Security Lobby' : 'Foreman Office', nwKind: isTech ? 'guard' : 'office',
+          neName: isTech ? 'Cleanroom Robotics & Assembly Wing' : 'Main Cast-Iron Machinery Wing', neKind: 'workshop',
+          swName: isTech ? 'Automated Loading & Shipping Dock' : 'Coal Boiler & Engine House', swKind: isTech ? 'storage' : 'kitchen',
+          extraProps: (rms) => {
+            const w = rms.find((r) => r.kind === 'workshop');
+            if (w) w.props.push(makeProp(isTech ? 'cubicle' : 'loom', w.x + 0.6, w.y + 0.6, Math.min(2.8, w.w - 1.2), 1.2, isTech ? 'Automated Assembly Line' : 'Steam Machinery Line'));
+          }
+        }, false);
+        makeLWingFloor(1, isTech ? 'R&D & Data Core (2F)' : '2nd Floor (2F)', isTech ? 'L-Wing Engineering Labs & Server Core' : 'L-Wing Finishing Loft & Drafting Wing', {
+          coreDown: true, coreUp: isTech, nwName: 'Archives', nwKind: 'office',
+          neName: isTech ? 'R&D Engineering Labs' : 'Finishing & Packing Loft', neKind: isTech ? 'office' : 'storage',
+          ne2Name: isTech ? 'Locked Server Vault' : 'Engineers\' Drafting Room', ne2Kind: isTech ? 'storage' : 'office', ne2Door: isTech ? 'bars' : 'wood',
+          swName: isTech ? 'Prototype Testing Wing' : 'Raw Stock Loft', swKind: isTech ? 'workshop' : 'storage'
+        }, false);
+        if (isTech) {
+          makeLWingFloor(2, 'Roof Mechanical Deck', 'L-Wing Solar Array & Cleanroom HVAC', {
+            coreDown: true, nwName: 'Hatch', nwKind: 'storage',
+            neName: 'Solar Array Deck', neKind: 'courtyard', swName: 'Cleanroom HVAC Bank', swKind: 'courtyard',
+            extraProps: (rms) => {
+              const sw = rms.find((r) => /HVAC/i.test(r.name));
+              if (sw) sw.props.push(makeProp('hvac', sw.x + 0.5, sw.y + 0.5, 1.8, 1.5, 'Cleanroom Filtration Units'));
+            }
+          }, true);
+        }
+      } else if (archetype === 'police_fire_hq') {
+        totalStories = 2;
+        makeLWingFloor(0, 'Apparatus Bay (1F)', 'L-Wing Engine Bay, Radio Dispatch & Gear Locker', {
+          coreUp: true, nwName: 'Turnout Gear Locker', nwKind: 'storage',
+          neName: 'Emergency Radio Dispatch & Watch', neKind: 'guard', ne2Name: 'Holding / Evidence Room', ne2Kind: 'cell', ne2Door: 'bars',
+          swName: 'Fire Engine & Rescue Apparatus Bay', swKind: 'workshop',
+          extraProps: (rms) => {
+            const bay = rms.find((r) => /Apparatus/i.test(r.name));
+            if (bay) bay.props.push(makeProp('truck', bay.x + 0.6, bay.y + 0.6, Math.min(2.6, bay.w - 1.2), Math.min(3.2, bay.h - 1.2), 'Fire Engine / Rescue Apparatus'));
+          }
+        }, false);
+        makeLWingFloor(1, 'Crew Quarters (2F)', 'L-Wing Duty Bunkroom, Kitchen & Chief Office', {
+          coreDown: true, nwName: 'Equipment Room', nwKind: 'storage',
+          neName: 'Crew Kitchen & Briefing Lounge', neKind: 'kitchen', ne2Name: 'Station Chief\'s Office', ne2Kind: 'office',
+          swName: 'Duty Crew Bunkroom', swKind: 'bedroom'
+        }, false);
+      } else if (archetype === 'rail_station' && building.typeId === 'airport_heliport') {
+        totalStories = 2;
+        makeLWingFloor(0, 'Terminal & Gates (1F)', 'L-Wing Departure Concourse, Security & Boarding Wing', {
+          coreUp: true, nwName: 'Baggage Handling', nwKind: 'storage',
+          neName: 'Airside Boarding Gates & Lounge', neKind: 'hall', ne2Name: 'Security Screening Checkpoint', ne2Kind: 'guard',
+          swName: 'Main Check-In & Departure Concourse', swKind: 'hall'
+        }, false);
+        makeLWingFloor(1, 'ATC & Lounge (2F)', 'L-Wing Air Traffic Control & Executive Lounge', {
+          coreDown: true, nwName: 'Radar Server Room', nwKind: 'storage',
+          neName: 'Air Traffic Control & Flight Ops', neKind: 'office', swName: 'Airline VIP Lounge', swKind: 'hall'
+        }, false);
+      } else if (archetype === 'domus') {
+        const hasUpper = cols >= 10;
+        totalStories = hasUpper ? 2 : 1;
+        makeLWingFloor(0, 'Ground Floor (1F)', isModernEra ? 'L-Wing Executive Home, Open Kitchen & Garage' : 'L-Wing Courtyard House, Hall & Kitchen Wing', {
+          hasCore: hasUpper, coreUp: hasUpper,
+          nwName: isModernEra ? 'Home Office' : 'Master Study', nwKind: 'office',
+          neName: isModernEra ? 'Chef\'s Kitchen & Dining' : 'Kitchen & Dining Wing', neKind: 'kitchen',
+          ne2Name: isModernEra ? 'Guest Suite' : 'Guest Chamber', ne2Kind: 'bedroom',
+          swName: isModernEra ? 'Great Room & Living Wing' : 'Reception Hall & Parlor', swKind: 'living',
+          sw2Name: isModernEra ? 'Attached Garage' : 'Entry Vestibule', sw2Kind: isModernEra ? 'storage' : 'hall',
+          extraProps: (rms) => {
+            if (isModernEra) {
+              const gar = rms.find((r) => /Garage/i.test(r.name));
+              if (gar) gar.props.push(makeProp('car', gar.x + 0.5, gar.y + 0.5, Math.min(2.4, gar.w - 1), Math.min(1.6, gar.h - 0.8), 'Family Sedan'));
+            }
+          }
+        }, false);
+        if (hasUpper) {
+          makeLWingFloor(1, '2nd Floor (2F)', 'L-Wing Master Suite & Family Bedrooms', {
+            coreDown: true, nwName: isModernEra ? 'Full Master Bath' : 'Wardrobe Chamber', nwKind: isModernEra ? 'bath' : 'storage',
+            neName: 'Master Bedroom Suite', neKind: 'bedroom', ne2Name: 'Family Bedroom', ne2Kind: 'bedroom',
+            swName: 'South Wing Family Suite & Study', swKind: 'bedroom'
+          }, false);
+        }
+      } else {
+        // L-shaped cottage, workshop, or general building
+        const hasUpper = archetype !== 'cottage' || (isModernEra && cols >= 10);
+        totalStories = hasUpper ? 2 : 1;
+        makeLWingFloor(0, 'Ground Floor (1F)', `L-Wing ${building.typeName.split(' (')[0]} Floor`, {
+          hasCore: hasUpper, coreUp: hasUpper,
+          nwName: 'Stockroom & Utility', nwKind: 'storage',
+          neName: archetype === 'cottage' ? (isModernEra ? 'Modern Kitchen & Dining' : 'Sleeping Chamber') : `${building.typeName.split(' (')[0]} Work Wing`,
+          neKind: archetype === 'cottage' ? (isModernEra ? 'kitchen' : 'bedroom') : 'workshop',
+          swName: archetype === 'cottage' ? 'Main Living Room' : 'Street-Front Shop & Counter',
+          swKind: archetype === 'cottage' ? 'living' : 'shop'
+        }, false);
+        if (hasUpper) {
+          makeLWingFloor(1, '2nd Floor (2F)', 'L-Wing Upper Quarters & Offices', {
+            coreDown: true, nwName: 'Linen & Store', nwKind: 'storage',
+            neName: 'Upper Living Room', neKind: 'living', swName: 'Upper Bedrooms', swKind: 'bedroom'
+          }, false);
+        }
+      }
+    } else if (isUShape) {
+      // TRUE U-SHAPED FLOORPLAN matching viewport.js exact silhouette:
+      // Top crossbar: x in [0, cols], y in [0, wingH] | Left wing: x in [0, leftW], y in [wingH, rows]
+      // Right wing: x in [cols - rightW, cols], y in [wingH, rows]
+      // Bottom-center recess (x in [leftW, cols - rightW], y in [wingH, rows]) is an OPEN-AIR FORECOURT!
+      const wingH = Math.max(4, Math.min(rows - 3, Math.round(rows * 0.42)));
+      const leftW = Math.max(3, Math.min(Math.floor(cols * 0.32), Math.round(cols * 0.28)));
+      const rightW = leftW;
+      const midW = cols - leftW - rightW;
+      const uPoly = [
+        { x: 0, y: 0 },
+        { x: cols, y: 0 },
+        { x: cols, y: rows },
+        { x: cols - rightW, y: rows },
+        { x: cols - rightW, y: wingH },
+        { x: leftW, y: wingH },
+        { x: leftW, y: rows },
+        { x: 0, y: rows }
+      ];
+      cutoutPocket = { x: leftW, y: wingH, w: midW, h: rows - wingH, kind: 'u_forecourt' };
+      const uStairX = cols - rightW - stairW;
+      const uStairY = 0;
+      const useElev = isModernEra || building.typeId === 'museum_library';
+      const vProp = useElev ? 'elevator' : 'stairs_up';
+      const vPropDn = useElev ? 'elevator' : 'stairs_down';
+
+      const makeUWingFloor = (level, label, subtitle, spec, isRoof) => {
+        const rooms = [];
+        const doors = [];
+        const coreRm = makeRoom(`u${level}-core`, useElev ? 'Elevator & Stair Core' : 'Central Stairwell', 'stairwell', uStairX, uStairY, stairW, wingH);
+        if (spec.coreUp) coreRm.props.push(makeProp(vProp, uStairX + 0.2, 0.2, 1.6, 1.3, useElev ? 'Elevator Bank' : 'Stairs Up'));
+        if (spec.coreDown) coreRm.props.push(makeProp(vPropDn, uStairX + 0.2, Math.max(1.5, wingH - 1.5), 1.6, 1.2, useElev ? 'Fire Stair' : 'Stairs Down'));
+        rooms.push(coreRm);
+
+        // Top crossbar: West Hall + Central Atrium/Gallery (left of stair core) + East Corner
+        rooms.push(makeRoom(`u${level}-nw`, spec.nwName, spec.nwKind, 0, 0, leftW, wingH, { isOpenAir: Boolean(isRoof) }));
+        rooms.push(makeRoom(`u${level}-mid`, spec.midName, spec.midKind, leftW, 0, Math.max(2, uStairX - leftW), wingH, { isOpenAir: Boolean(isRoof) }));
+        rooms.push(makeRoom(`u${level}-ne`, spec.neName, spec.neKind, cols - rightW, 0, rightW, wingH, { isOpenAir: Boolean(isRoof) }));
+        // West Wing & East Wing extending toward street
+        rooms.push(makeRoom(`u${level}-west`, spec.westName, spec.westKind, 0, wingH, leftW, rows - wingH, { isOpenAir: Boolean(isRoof) }));
+        rooms.push(makeRoom(`u${level}-east`, spec.eastName, spec.eastKind, cols - rightW, wingH, rightW, rows - wingH, { isOpenAir: Boolean(isRoof) }));
+
+        doors.push(
+          makeDoor(leftW, Math.floor(wingH * 0.5), 'v', 'arch'),
+          makeDoor(uStairX, Math.floor(wingH * 0.5), 'v', 'wood'),
+          makeDoor(cols - rightW, Math.floor(wingH * 0.5), 'v', 'wood'),
+          makeDoor(Math.floor(leftW * 0.5), wingH, 'h', 'wood'),
+          makeDoor(cols - rightW + Math.floor(rightW * 0.5), wingH, 'h', 'wood')
+        );
+        if (level === 0) {
+          // Main entrance opens directly from the U-shaped forecourt!
+          doors.push(makeDoor(leftW + Math.floor((uStairX - leftW) * 0.5), wingH, 'h', 'main'));
+          doors.push(makeDoor(leftW, wingH + Math.floor((rows - wingH) * 0.5), 'v', 'wood'));
+          doors.push(makeDoor(cols - rightW, wingH + Math.floor((rows - wingH) * 0.5), 'v', 'wood'));
+        }
+        if (spec.extraProps) spec.extraProps(rooms);
+        const wins = level >= 0 && !isRoof ? [{ x: 1, y: rows, orientation: 'h' }, { x: cols - 2, y: rows, orientation: 'h' }, { x: leftW + 1, y: 0, orientation: 'h' }] : [];
+        buildFloor(level, label, subtitle, rooms, doors, wins, Boolean(isRoof), {
+          exteriorPolygon: uPoly,
+          skipAutoFurnish: Boolean(isRoof)
+        });
+      };
+
+      if (archetype === 'hospital') {
+        totalStories = isModernEra ? rng.int(5, 8) : 2;
+        if (isModernEra) {
+          makeUWingFloor(-1, 'Imaging & Morgue (B1)', 'U-Wing Radiology/MRI, Pharmacy Vault & Morgue', {
+            coreUp: true, nwName: 'Hospital Morgue', nwKind: 'storage', midName: 'MRI & CT Imaging Suite', midKind: 'office',
+            neName: 'Pharmacy Vault', neKind: 'storage', westName: 'Sterile Supply & Laundry', westKind: 'storage', eastName: 'Mechanical & Oxygen Plant', eastKind: 'workshop'
+          }, false);
+          makeUWingFloor(0, 'Emergency & Triage (1F)', 'U-Wing Ambulance Forecourt, ER Trauma & Admissions', {
+            coreUp: true, coreDown: true, nwName: 'Shock Trauma Room', nwKind: 'office', midName: 'ER Reception & Triage Desk', midKind: 'hall',
+            neName: 'ER Nurses\' Station', neKind: 'guard', westName: 'West Emergency Treatment Wing', westKind: 'bedroom', eastName: 'East Outpatient & Lab Wing', eastKind: 'office',
+            extraProps: (rms) => {
+              const tr = rms.find((r) => /Trauma/i.test(r.name));
+              if (tr) tr.props.push(makeProp('exam_table', tr.x + 0.5, tr.y + 0.6, Math.min(1.8, tr.w - 1), 0.9, 'Trauma Operating Table'));
+            }
+          }, false);
+          makeUWingFloor(1, 'Surgery & ICU (2F)', 'U-Wing Operating Suites & Intensive Care Wing', {
+            coreUp: true, coreDown: true, nwName: 'Operating Room 1', nwKind: 'office', midName: 'Sterile Surgical Corridor', midKind: 'hall',
+            neName: 'Operating Room 2', neKind: 'office', westName: 'Surgical ICU Wing', westKind: 'bedroom', eastName: 'Recovery & Anesthesia Wing', eastKind: 'bedroom'
+          }, false);
+          makeUWingFloor(2, `Inpatient Wing (${totalStories}F)`, `U-Wing Patient Wards & Chief Suite (${totalStories}-Story Center)`, {
+            coreUp: true, coreDown: true, nwName: 'Chief of Medicine', nwKind: 'office', midName: 'Ward Nurses\' Station', midKind: 'guard',
+            neName: 'Diagnostics Lab', neKind: 'office', westName: 'West Patient Ward', westKind: 'bedroom', eastName: 'East Patient Ward', eastKind: 'bedroom'
+          }, false);
+          makeUWingFloor(3, 'Roof Helipad', 'U-Wing Air-Ambulance Helipad & HVAC Deck', {
+            coreDown: true, nwName: 'HVAC', nwKind: 'storage', midName: 'Rooftop Helipad Deck', midKind: 'courtyard',
+            neName: 'Oxygen Banks', neKind: 'storage', westName: 'West Mechanical Roof', westKind: 'courtyard', eastName: 'East Mechanical Roof', eastKind: 'courtyard',
+            extraProps: (rms) => {
+              const h = rms.find((r) => /Helipad/i.test(r.name));
+              if (h) {
+                const hs = Math.min(3.2, Math.min(h.w - 0.6, h.h - 0.6));
+                h.props.push(makeProp('helipad', h.x + (h.w - hs) * 0.5, h.y + (h.h - hs) * 0.5, hs, hs, 'Air-Ambulance Helipad (H)'));
+              }
+            }
+          }, true);
+        } else {
+          makeUWingFloor(0, 'Ground Floor (1F)', 'U-Wing Admissions, Charity Sick Wards & Operating Theatre', {
+            coreUp: true, nwName: 'Surgical Theatre', nwKind: 'office', midName: 'Admissions & Dispensary', midKind: 'shop',
+            neName: 'Apothecary Store', neKind: 'storage', westName: 'West Charity Sick Ward', westKind: 'bedroom', eastName: 'East Convalescent Ward', eastKind: 'bedroom'
+          }, false);
+          makeUWingFloor(1, '2nd Floor (2F)', 'U-Wing Upper Wards, Matron Suite & Pathology', {
+            coreDown: true, nwName: 'Pathology Lab', nwKind: 'office', midName: 'Upper Gallery', midKind: 'hall',
+            neName: 'Matron\'s Suite', neKind: 'living', westName: 'West Private Ward', westKind: 'bedroom', eastName: 'East Private Ward', eastKind: 'bedroom'
+          }, false);
+        }
+      } else if (archetype === 'insula') {
+        const stories = isModernEra ? rng.int(8, 18) : isIndustrialEra ? 4 : 3;
+        totalStories = stories;
+        if (isModernEra) {
+          const midF = Math.max(4, Math.floor(stories * 0.5));
+          makeUWingFloor(-1, 'Parking Garage (B1)', 'U-Wing Subterranean Parking & Laundry', {
+            coreUp: true, nwName: 'Laundry', nwKind: 'workshop', midName: 'Central Garage Bay', midKind: 'storage',
+            neName: 'Utility Vault', neKind: 'storage', westName: 'West Parking Wing', westKind: 'storage', eastName: 'East Parking Wing', eastKind: 'storage',
+            extraProps: (rms) => {
+              const pk = rms.find((r) => /Central Garage/i.test(r.name));
+              if (pk) pk.props.push(makeProp('car', pk.x + 0.5, pk.y + 0.6, 2.2, 1.4, 'Resident Sedan'));
+            }
+          }, false);
+          makeUWingFloor(0, 'Lobby & Retail (1F)', 'U-Wing Courtyard Lobby, Gym & Street Retail', {
+            coreUp: true, coreDown: true, nwName: 'Mailroom', nwKind: 'office', midName: 'Forecourt Glass Lobby', midKind: 'hall',
+            neName: 'Resident Gym', neKind: 'hall', westName: 'West Street Café / Retail', westKind: 'shop', eastName: 'East Corner Retail', eastKind: 'shop'
+          }, false);
+          makeUWingFloor(1, '2nd Floor (2F)', 'U-Wing Courtyard Apartments (2A–2E)', {
+            coreUp: true, coreDown: true, nwName: 'Apt 2A', nwKind: 'living', midName: 'Central Hallway', midKind: 'hall',
+            neName: 'Apt 2B', neKind: 'living', westName: 'Apt 2C (West Wing)', westKind: 'living', eastName: 'Apt 2D (East Wing)', eastKind: 'living'
+          }, false);
+          makeUWingFloor(2, `Mid-Rise (${midF}F)`, `U-Wing High-Rise Apartments (${midF} of ${stories}F)`, {
+            coreUp: true, coreDown: true, nwName: `Apt ${midF}A`, nwKind: 'living', midName: 'Central Hallway', midKind: 'hall',
+            neName: `Apt ${midF}B`, neKind: 'living', westName: `Apt ${midF}C`, westKind: 'living', eastName: `Apt ${midF}D`, eastKind: 'living'
+          }, false);
+          makeUWingFloor(3, `Penthouse (${stories}F)`, 'U-Wing Penthouse Suites', {
+            coreDown: true, nwName: `Suite ${stories}A`, nwKind: 'living', midName: 'Penthouse Gallery', midKind: 'hall',
+            neName: `Suite ${stories}B`, neKind: 'living', westName: 'West Penthouse Wing', westKind: 'living', eastName: 'East Penthouse Wing', eastKind: 'living'
+          }, false);
+        } else {
+          makeUWingFloor(0, 'Ground Floor (1F)', 'U-Wing Forecourt Tenement & Street Shops', {
+            coreUp: true, nwName: 'Tenant Store', nwKind: 'storage', midName: 'Forecourt Entry Hall', midKind: 'hall',
+            neName: 'Porter\'s Lodge', neKind: 'living', westName: 'West Street Shop', westKind: 'shop', eastName: 'East Street Workshop', eastKind: 'workshop'
+          }, false);
+          for (let f = 1; f < stories; f++) {
+            makeUWingFloor(f, `${f + 1}${f === 1 ? 'nd' : f === 2 ? 'rd' : 'th'} Floor (${f + 1}F)`, 'U-Wing Tenement Flats', {
+              coreUp: f < stories - 1, coreDown: true, nwName: `Flat ${f + 1}A`, nwKind: 'living', midName: 'Hallway', midKind: 'hall',
+              neName: `Flat ${f + 1}B`, neKind: 'living', westName: `Flat ${f + 1}C`, westKind: 'living', eastName: `Flat ${f + 1}D`, eastKind: 'living'
+            }, false);
+          }
+        }
+      } else {
+        // U-shaped Museum/Library, University, Department Arcade, Tech Campus, or Civic Complex
+        const isTech = building.typeId === 'tech_industrial_park';
+        const isMuseum = building.typeId === 'museum_library';
+        const isMall = building.typeId === 'department_arcade';
+        totalStories = isModernEra || isMuseum ? 3 : 2;
+        makeUWingFloor(0, 'Main Floor (1F)', `U-Wing ${building.typeName.split(' (')[0]} Forecourt & Wings`, {
+          coreUp: true,
+          nwName: isTech ? 'Security Lobby' : isMuseum ? 'Ticket & Coat Check' : 'West Wing Office',
+          nwKind: isTech ? 'guard' : 'shop',
+          midName: isTech ? 'Central Cleanroom / Atrium' : isMuseum ? 'Grand Exhibition Rotunda' : isMall ? 'Glass Shopping Atrium' : 'Central Assembly & Forecourt Lobby',
+          midKind: 'hall',
+          neName: isTech ? 'Shipping Dock' : isMuseum ? 'Artifact Vault' : 'Archives & Vault',
+          neKind: 'storage',
+          westName: isTech ? 'Robotics Assembly Wing' : isMuseum ? 'West Exhibition Gallery' : isMall ? 'West Anchor Store' : 'West Lecture / Reading Wing',
+          westKind: isTech ? 'workshop' : isMall ? 'shop' : 'office',
+          eastName: isTech ? 'Testing & Prototyping Wing' : isMuseum ? 'East Public Stacks & Café' : isMall ? 'East Boutique Gallery' : 'East Seminar & Administration Wing',
+          eastKind: isMall ? 'shop' : 'office'
+        }, false);
+        makeUWingFloor(1, '2nd Floor (2F)', 'U-Wing Upper Galleries, Labs & Offices', {
+          coreDown: true, coreUp: totalStories >= 3,
+          nwName: isTech ? 'Server Vault' : 'Special Collections', nwKind: 'storage',
+          midName: 'Upper Mezzanine & Overlook', midKind: 'hall',
+          neName: isTech ? 'Executive Office' : 'Curator / Dean Suite', neKind: 'office',
+          westName: isTech ? 'West R&D Labs' : isMuseum ? 'Rare Manuscripts Wing' : 'West Upper Wing', westKind: 'office',
+          eastName: isTech ? 'East Engineering Wing' : isMuseum ? 'Restoration & Art Wing' : 'East Upper Wing', eastKind: 'office'
+        }, false);
+        if (totalStories >= 3) {
+          makeUWingFloor(2, '3rd Floor (3F)', 'U-Wing Top Floor Executive & Auditorium Wing', {
+            coreDown: true, nwName: 'Mechanical / HVAC', nwKind: 'storage',
+            midName: isMuseum ? 'Skylight Auditorium' : 'Executive Conference Center', midKind: 'hall',
+            neName: 'Records & IT', neKind: 'storage',
+            westName: 'West Executive Suite', westKind: 'office', eastName: 'East Research / Lounge Wing', eastKind: 'hall'
+          }, false);
+        }
+      }
+    } else if (archetype === 'oval_arena') {
       const isStadium = building.typeId === 'stadium_arena' || isModernEra;
       const isAmphitheatre = building.typeId === 'amphitheatre';
       const innerX = Math.max(3, Math.round(cols * 0.22));
@@ -3069,6 +3717,39 @@
     const parcelRng = rng.fork('parcel');
     const parcel = generateBuildingParcel(building, archetype, cols, rows, floors, cultureId, originEra, parcelRng);
 
+    // Populate the open-air L-cutout or U-forecourt pocket with a contextual outdoor feature!
+    if (cutoutPocket && parcel && Array.isArray(parcel.props)) {
+      const { x: cx, y: cy, w: cw, h: ch, kind: pk } = cutoutPocket;
+      if (cw >= 3 && ch >= 3) {
+        if (isModernEra) {
+          if (archetype === 'domus') {
+            parcel.props.push(Object.assign(makeProp('patio_pool', cx + 0.5, cy + 0.5, Math.min(cw - 1, 4.2), Math.min(ch - 1, 2.6), 'Courtyard Patio & Plunge Pool'), { isYard: true }));
+          } else if (archetype === 'hospital') {
+            parcel.props.push(Object.assign(makeProp('truck', cx + 0.6, cy + 0.6, Math.min(cw - 1.2, 3.2), 1.6, 'Forecourt Ambulance Drop-Off'), { isYard: true }));
+          } else {
+            parcel.props.push(Object.assign(makeProp('tree', cx + cw * 0.5 - 0.8, cy + ch * 0.5 - 0.8, 1.6, 1.6, pk === 'u_forecourt' ? 'Forecourt Plaza Tree & Planter' : 'Courtyard Shade Tree'), { isYard: true }));
+            if (cw >= 4) {
+              parcel.props.push(Object.assign(makeProp('bench', cx + 0.5, cy + ch - 1.2, 1.8, 0.7, 'Courtyard Concrete Bench'), { isYard: true }));
+            }
+          }
+        } else {
+          parcel.props.push(Object.assign(makeProp('well', cx + cw * 0.5 - 0.7, cy + ch * 0.5 - 0.7, 1.4, 1.4, pk === 'u_forecourt' ? 'Forecourt Stone Fountain / Well' : 'Courtyard Stone Well'), { isYard: true }));
+          if (cw >= 4 && ch >= 4) {
+            parcel.props.push(Object.assign(makeProp('garden_bed', cx + 0.5, cy + 0.5, Math.min(2.2, cw * 0.4), 1.4, 'Courtyard Herb & Flower Bed'), { isYard: true }));
+          }
+        }
+        parcel.zones.unshift({
+          id: 'yard-cutout',
+          name: pk === 'u_forecourt' ? 'Open U-Wing Forecourt' : 'Open L-Wing Courtyard Terrace',
+          kind: 'yard',
+          x: cx,
+          y: cy,
+          w: cw,
+          h: ch
+        });
+      }
+    }
+
     return {
       buildingId: building.id,
       buildingName: building.name,
@@ -3101,8 +3782,874 @@
     };
   }
 
+  /**
+   * Generate a freeform vector-polygon, era- & culture-aware tactical floorplan for any City Landmark
+   * (Castle Keep / Acropolis / Citadel, Market Square / Forum / Plaza, Harbor Quays, or Necropolis).
+   *
+   * Starts from the exact world-space `landmark.polygon` & real size, automatically projects any
+   * placed city buildings inside/on the landmark (e.g. cisterns, summit temples, barracks) at their
+   * exact map coordinates/shapes, and populates remaining open space cleanly inside the polygon!
+   */
+  function generateLandmarkFloorplan(params) {
+    const landmark = params.landmark;
+    const manifest = params.manifest;
+    const layout = params.layout || null;
+    const buildingData = params.buildingData || null;
+    const populationData = params.populationData || null;
+    if (!landmark || !manifest) {
+      throw new Error('generateLandmarkFloorplan requires { landmark, manifest }.');
+    }
+
+    const G = CityGen.core.geom;
+    const eraId = manifest.meta.eraId;
+    const originEra = landmark.originEra || eraId;
+    const eraStyle = getInteriorEraStyle(originEra);
+    const cultureId = manifest.meta.cultureId || 'roman';
+    const isModern = eraId === 'modern';
+    const isIndustrial = eraId === 'industrial';
+    const isEarlyModern = eraId === 'early_modern';
+    const isClassical = eraId === 'classical';
+    const isIslamic = cultureId === 'islamic_caliphate' || cultureId === 'ottoman_imperial' || cultureId === 'middle_eastern_gulf';
+    const isEastAsian = cultureId === 'edo_east' || cultureId === 'meiji_modernizing' || cultureId === 'east_asian_megacity';
+
+    const rng = CityGen.core
+      .createRNG(manifest.meta.seed)
+      .fork(`landmark-fp:${eraId}:${cultureId}:${landmark.id}`);
+
+    // 1. Resolve exact world-space landmark polygon & real tactical scale
+    const lmPt = landmark.point || { x: 0, y: 0 };
+    const lmRadius = Math.max(16, Number(landmark.radius) || 24);
+    let worldPoly =
+      Array.isArray(landmark.polygon) && landmark.polygon.length >= 3
+        ? landmark.polygon.map((p) => ({ x: p.x, y: p.y }))
+        : null;
+    if (!worldPoly && landmark.kind !== 'harbor') {
+      worldPoly = [];
+      const sides = landmark.kind === 'civic' ? 8 : 12;
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const rx = landmark.kind === 'civic' ? lmRadius * 0.92 : lmRadius;
+        const ry = landmark.kind === 'civic' ? lmRadius * 0.72 : lmRadius * 0.92;
+        worldPoly.push({ x: lmPt.x + Math.cos(a) * rx, y: lmPt.y + Math.sin(a) * ry });
+      }
+    }
+
+    let cellMeters = CELL_METERS;
+    let cellFeet = CELL_FEET;
+    let wb = null;
+    let localPoly = null;
+    let cols = 22;
+    let rows = 18;
+
+    if (worldPoly) {
+      wb = G.polygonBounds(worldPoly);
+      const spanMeters = Math.max(wb.width, wb.height);
+      // Use 5-ft cells for compact landmarks (<= 48m) and 10-ft cells for grand citadels/plazas (> 48m)
+      cellMeters = spanMeters > 48 ? 3.0 : 1.5;
+      cellFeet = cellMeters === 3.0 ? 10 : 5;
+      // Guarantee minimum playable canvas dimensions while preserving exact aspect ratio!
+      const rawCols = wb.width / cellMeters;
+      const rawRows = wb.height / cellMeters;
+      const minScale = Math.max(1.0, 14 / Math.max(1, Math.min(rawCols, rawRows)));
+      const effectiveCellM = cellMeters / minScale;
+      localPoly = G.ensureWinding(
+        worldPoly.map((p) => ({
+          x: Number(((p.x - wb.minX) / effectiveCellM).toFixed(2)),
+          y: Number(((p.y - wb.minY) / effectiveCellM).toFixed(2))
+        })),
+        true
+      );
+      const lb = G.polygonBounds(localPoly);
+      cols = Number(Math.max(14, lb.maxX).toFixed(2));
+      rows = Number(Math.max(12, lb.maxY).toFixed(2));
+      // Keep effective scale for exact world->local projection of embedded city buildings
+      wb._effCellM = effectiveCellM;
+    }
+
+    const toLocalPt = (wp) => {
+      if (!wb) return { x: 0, y: 0 };
+      const sc = wb._effCellM || cellMeters;
+      return {
+        x: Number(((wp.x - wb.minX) / sc).toFixed(2)),
+        y: Number(((wp.y - wb.minY) / sc).toFixed(2))
+      };
+    };
+
+    // 2. Discover & Project All Real City Buildings Located Inside / On This Landmark!
+    const embeddedBuildings = [];
+    const occupiedBoxes = [];
+
+    if (worldPoly && buildingData && Array.isArray(buildingData.buildings)) {
+      const worldPolyExpanded = G.insetPolygon(worldPoly, -1.5);
+      const queryPoly = worldPolyExpanded.length >= 3 ? worldPolyExpanded : worldPoly;
+      for (let i = 0; i < buildingData.buildings.length; i++) {
+        const b = buildingData.buildings[i];
+        const inside =
+          (landmark.kind === 'citadel' && b.inCitadelPrecinct) ||
+          G.pointInPolygon({ x: b.x, y: b.y }, queryPoly);
+        if (!inside) continue;
+
+        const wFoot =
+          Array.isArray(b.footprintPolygon) && b.footprintPolygon.length >= 3
+            ? b.footprintPolygon
+            : G.transformPolygon(G.buildBuildingFootprintPolygon(b.width, b.depth, b.shape), b.x, b.y, b.angle || 0);
+        const lFoot = G.ensureWinding(wFoot.map(toLocalPt), true);
+        const fb = G.polygonBounds(lFoot);
+        const lc = toLocalPt({ x: b.x, y: b.y });
+        const emb = {
+          id: `emb-${b.id}`,
+          buildingId: b.id,
+          name: b.name,
+          typeId: b.typeId,
+          typeName: b.typeName,
+          category: b.category,
+          shape: b.shape || 'rect',
+          angle: Number(b.angle || 0),
+          x: Number(fb.minX.toFixed(2)),
+          y: Number(fb.minY.toFixed(2)),
+          w: Number(fb.width.toFixed(2)),
+          h: Number(fb.height.toFixed(2)),
+          cx: lc.x,
+          cy: lc.y,
+          polygon: lFoot,
+          workers: b.workers || 0,
+          households: b.households || 0,
+          originEra: b.originEra || eraId,
+          isCistern: b.typeId === 'aqueduct_cistern' || b.typeId === 'public_fountain',
+          isTemple: b.typeId === 'major_temple' || b.typeId === 'neighborhood_shrine',
+          isMilitary: b.typeId === 'barracks' || b.typeId === 'watch_station',
+          buildingRef: b
+        };
+        embeddedBuildings.push(emb);
+        occupiedBoxes.push({ x: fb.minX - 0.45, y: fb.minY - 0.45, w: fb.width + 0.9, h: fb.height + 0.9, polygon: lFoot });
+      }
+    }
+
+    // Helper: check whether an axis-aligned rectangle fits strictly inside `poly` and clear of `occupiedBoxes`
+    function rectFitsInPoly(rx, ry, rw, rh, poly, extraMargin) {
+      const m = extraMargin || 0;
+      const pts = [
+        { x: rx, y: ry },
+        { x: rx + rw, y: ry },
+        { x: rx + rw, y: ry + rh },
+        { x: rx, y: ry + rh },
+        { x: rx + rw * 0.5, y: ry },
+        { x: rx + rw * 0.5, y: ry + rh },
+        { x: rx, y: ry + rh * 0.5 },
+        { x: rx + rw, y: ry + rh * 0.5 },
+        { x: rx + rw * 0.5, y: ry + rh * 0.5 }
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        if (!G.pointInPolygon(pts[i], poly)) return false;
+      }
+      for (let i = 0; i < occupiedBoxes.length; i++) {
+        const ob = occupiedBoxes[i];
+        if (rx - m < ob.x + ob.w && rx + rw + m > ob.x && ry - m < ob.y + ob.h && ry + rh + m > ob.y) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    // Helper: find best free rectangle of size (rw, rh) inside `poly` closest to `preferPt` (shrinking slightly if tight)
+    function placeFreeRectInPoly(rw, rh, poly, preferPt, opts) {
+      const options = opts || {};
+      const minScale = options.minScale || 0.65;
+      const pad = options.pad || 0.35;
+      const pb = G.polygonBounds(poly);
+      const step = Math.max(0.6, Math.min(1.2, Math.min(pb.width, pb.height) / 18));
+
+      for (const sc of [1.0, 0.85, minScale]) {
+        const w = Number(Math.max(options.minW || 2.0, rw * sc).toFixed(2));
+        const h = Number(Math.max(options.minH || 1.8, rh * sc).toFixed(2));
+        let best = null;
+        let bestScore = Infinity;
+        for (let y = pb.minY + 0.3; y <= pb.maxY - h - 0.2; y += step) {
+          for (let x = pb.minX + 0.3; x <= pb.maxX - w - 0.2; x += step) {
+            if (!rectFitsInPoly(x, y, w, h, poly, pad)) continue;
+            const cx = x + w * 0.5;
+            const cy = y + h * 0.5;
+            const d = preferPt ? Math.hypot(cx - preferPt.x, cy - preferPt.y) : 0;
+            if (d < bestScore) {
+              bestScore = d;
+              best = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)), w, h };
+            }
+          }
+        }
+        if (best) {
+          if (options.reserve !== false) {
+            occupiedBoxes.push({ x: best.x, y: best.y, w: best.w, h: best.h });
+          }
+          return best;
+        }
+      }
+      return null;
+    }
+
+    const floors = [];
+    const archetype = `landmark_${landmark.kind}`;
+    let parcelSurface = isModern ? 'concrete_plaza' : isIndustrial ? 'cobbles' : 'packed_earth';
+    let streetSurface = isModern ? 'asphalt' : isIndustrial ? 'granite_setts' : 'cobbles';
+
+    function pushFloor(level, label, subtitle, rooms, doors, windows, isRoof, floorExtras) {
+      const extras = floorExtras || {};
+      let propSeq = 0;
+      for (const rm of rooms) {
+        for (const p of rm.props || []) {
+          p.id = `fl${level}-p${propSeq++}`;
+        }
+      }
+      doors.forEach((d, idx) => {
+        d.id = `fl${level}-d${idx}`;
+      });
+      floors.push({
+        level,
+        label,
+        subtitle,
+        shape: extras.shape || 'polygon',
+        exteriorPolygon: extras.exteriorPolygon || null,
+        wallWalkRing: extras.wallWalkRing || null,
+        towers: extras.towers || [],
+        embeddedBuildings: extras.embeddedBuildings || [],
+        isRoof: Boolean(isRoof),
+        isCircular: false,
+        isOval: false,
+        rooms,
+        doors,
+        windows: windows || []
+      });
+    }
+
+    let approachEdgeIdx = 0;
+
+    if (landmark.kind === 'citadel') {
+      // FREEFORM POLYGON CASTLE KEEP / ACROPOLIS / QASBAH / CITADEL (Matches exact map polygon + embedded buildings!)
+      parcelSurface = isModern ? 'suburban_lawn' : 'sand_gravel';
+      const wallThick = cellMeters >= 3.0 ? 0.75 : 1.05;
+      const innerRaw = G.insetPolygon(localPoly, wallThick);
+      const innerPoly = innerRaw.length >= 3 ? innerRaw : localPoly;
+      const centroid = G.polygonCentroid(innerPoly);
+
+      // 1. Place salient stone watchtowers directly on the actual curtain wall vertices
+      const towers = [];
+      const minTowerDist = Math.max(3.8, Math.min(cols, rows) * 0.22);
+      for (let i = 0; i < localPoly.length; i++) {
+        const v = localPoly[i];
+        if (towers.some((t) => Math.hypot(t.x - v.x, t.y - v.y) < minTowerDist)) continue;
+        towers.push({
+          id: `ct-tower-${towers.length}`,
+          name: `Curtain Bastion Tower ${towers.length + 1}`,
+          x: v.x,
+          y: v.y,
+          r: cellMeters >= 3.0 ? 1.15 : 1.45
+        });
+      }
+
+      // 2. Pick the road/civic-facing curtain wall edge for the Twin-Tower Portcullis Gatehouse
+      const civicLm = layout && Array.isArray(layout.landmarks) ? layout.landmarks.find((l) => l.kind === 'civic') : null;
+      const civicDir = civicLm
+        ? G.normalize(G.sub(civicLm.point, lmPt))
+        : { x: 0, y: 1 };
+      let bestGateScore = -Infinity;
+      for (let i = 0; i < localPoly.length; i++) {
+        const a = localPoly[i];
+        const b = localPoly[(i + 1) % localPoly.length];
+        const mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+        const outDir = G.normalize(G.sub(mid, centroid));
+        const sc = G.dot(outDir, civicDir);
+        if (sc > bestGateScore) {
+          bestGateScore = sc;
+          approachEdgeIdx = i;
+        }
+      }
+      const ga = localPoly[approachEdgeIdx];
+      const gb = localPoly[(approachEdgeIdx + 1) % localPoly.length];
+      const gateMid = { x: (ga.x + gb.x) * 0.5, y: (ga.y + gb.y) * 0.5 };
+      const gateInDir = G.normalize(G.sub(centroid, gateMid));
+      const gatePlaceTarget = { x: gateMid.x + gateInDir.x * 2.1, y: gateMid.y + gateInDir.y * 2.1 };
+      const keepPlaceTarget = { x: centroid.x + gateInDir.x * (Math.min(cols, rows) * 0.28), y: centroid.y + gateInDir.y * (Math.min(cols, rows) * 0.28) };
+
+      // 3. Place Gatehouse Passage, Stone Keep & Bailey Facilities strictly inside `innerPoly` & clear of embedded buildings!
+      const gateBox = placeFreeRectInPoly(3.6, 2.4, innerPoly, gatePlaceTarget, { minW: 2.6, minH: 1.8, pad: 0.2 }) || {
+        x: Number((gatePlaceTarget.x - 1.5).toFixed(2)),
+        y: Number((gatePlaceTarget.y - 1.1).toFixed(2)),
+        w: 3.0,
+        h: 2.2
+      };
+
+      const keepWTarget = Math.max(5.5, Math.min(8.5, cols * 0.34));
+      const keepHTarget = Math.max(4.6, Math.min(7.2, rows * 0.32));
+      const keepBox = placeFreeRectInPoly(keepWTarget, keepHTarget, innerPoly, keepPlaceTarget, { minW: 4.5, minH: 4.0, pad: 0.45 }) || {
+        x: Number((centroid.x - 2.6).toFixed(2)),
+        y: Number((centroid.y - 2.2).toFixed(2)),
+        w: 5.2,
+        h: 4.4
+      };
+      const keepX = keepBox.x;
+      const keepY = keepBox.y;
+      const keepW = keepBox.w;
+      const keepH = keepBox.h;
+      const keepStairW = Math.min(1.8, Math.max(1.3, keepW * 0.25));
+      const keepStairX = Number((keepX + keepW - keepStairW).toFixed(2));
+      const keepStairY = keepY;
+      const keepPoly = [
+        { x: keepX, y: keepY },
+        { x: Number((keepX + keepW).toFixed(2)), y: keepY },
+        { x: Number((keepX + keepW).toFixed(2)), y: Number((keepY + keepH).toFixed(2)) },
+        { x: keepX, y: Number((keepY + keepH).toFixed(2)) }
+      ];
+
+      // Flank targets along the left & right bailey walls relative to gate axis
+      const flankPerp = { x: -gateInDir.y, y: gateInDir.x };
+      const sideR = Math.min(cols, rows) * 0.34;
+      const stableBox = placeFreeRectInPoly(3.6, 4.2, innerPoly, { x: centroid.x - flankPerp.x * sideR, y: centroid.y - flankPerp.y * sideR }, { minW: 2.4, minH: 2.4, pad: 0.35 });
+      const smithyBox = placeFreeRectInPoly(3.2, 3.4, innerPoly, { x: centroid.x - flankPerp.x * sideR + gateInDir.x * 3, y: centroid.y - flankPerp.y * sideR + gateInDir.y * 3 }, { minW: 2.2, minH: 2.2, pad: 0.35 });
+      const barrBox = placeFreeRectInPoly(3.6, 4.4, innerPoly, { x: centroid.x + flankPerp.x * sideR, y: centroid.y + flankPerp.y * sideR }, { minW: 2.4, minH: 2.4, pad: 0.35 });
+      const chapelBox = placeFreeRectInPoly(3.2, 3.4, innerPoly, { x: centroid.x + flankPerp.x * sideR - gateInDir.x * 2.5, y: centroid.y + flankPerp.y * sideR - gateInDir.y * 2.5 }, { minW: 2.2, minH: 2.0, pad: 0.35 });
+
+      // --- B1: Subterranean Keep Dungeons, Cistern Vault & Postern Escape Tunnel ---
+      const postW = Math.min(3.5, Math.max(2.0, keepX - 1.0));
+      const bRooms = [
+        makeRoom('cb-stair', 'Keep Spiral Stair', 'stairwell', keepStairX, keepStairY, keepStairW, Number((keepH * 0.48).toFixed(2))),
+        makeRoom('cb-guard', 'Gaoler\'s Chamber & Passage', 'guard', keepX, Number((keepY + keepH * 0.48).toFixed(2)), keepW, Number((keepH * 0.52).toFixed(2))),
+        makeRoom('cb-c1', 'Iron-Barred Dungeon Cell 1', 'cell', keepX, keepY, Number(((keepW - keepStairW) * 0.5).toFixed(2)), Number((keepH * 0.48).toFixed(2))),
+        makeRoom('cb-c2', 'Strong Cell / Under-Cistern Vault', 'cell', Number((keepX + (keepW - keepStairW) * 0.5).toFixed(2)), keepY, Number(((keepW - keepStairW) * 0.5).toFixed(2)), Number((keepH * 0.48).toFixed(2)))
+      ];
+      bRooms[0].props.push(makeProp('stairs_up', keepStairX + 0.15, keepStairY + 0.2, Math.min(1.4, keepStairW - 0.3), 1.2, 'Spiral Stair Up to Keep 1F'));
+      bRooms[1].props.push(makeProp('desk', keepX + 0.5, keepY + keepH * 0.62, Math.min(1.5, keepW * 0.28), 0.75, 'Gaoler\'s Key Desk'));
+      bRooms[2].props.push(makeProp('bed', keepX + 0.25, keepY + 0.3, 1.0, 0.65, 'Straw Pallet'));
+      bRooms[3].props.push(makeProp('pool', bRooms[3].x + 0.3, keepY + 0.35, Math.max(1.0, bRooms[3].w - 0.6), Math.max(1.0, bRooms[3].h - 0.7), 'Deep Castle Cistern Vault'));
+      if (postW >= 2.0) {
+        const postRoom = makeRoom('cb-post', 'Secret Postern Escape Tunnel', 'storage', Number((keepX - postW).toFixed(2)), Number((keepY + keepH * 0.56).toFixed(2)), postW, 1.6);
+        postRoom.props.push(makeProp('barrels', postRoom.x + 0.3, postRoom.y + 0.25, 1.1, 1.0, 'Siege Provision Casks'));
+        bRooms.push(postRoom);
+      }
+      const b1Poly = postW >= 2.0
+        ? [
+            { x: keepX, y: keepY },
+            { x: keepX + keepW, y: keepY },
+            { x: keepX + keepW, y: keepY + keepH },
+            { x: keepX, y: keepY + keepH },
+            { x: keepX, y: keepY + keepH * 0.56 + 1.6 },
+            { x: keepX - postW, y: keepY + keepH * 0.56 + 1.6 },
+            { x: keepX - postW, y: keepY + keepH * 0.56 },
+            { x: keepX, y: keepY + keepH * 0.56 }
+          ]
+        : keepPoly;
+      pushFloor(-1, 'Dungeons & Vault (B1)', 'Subterranean Keep Cells, Under-Cistern & Secret Postern Tunnel', bRooms, [
+        makeDoor(keepStairX, Number((keepY + keepH * 0.48).toFixed(2)), 'h', 'bars'),
+        makeDoor(Number((keepX + 0.8).toFixed(2)), Number((keepY + keepH * 0.48).toFixed(2)), 'h', 'bars'),
+        makeDoor(keepX, Number((keepY + keepH * 0.62).toFixed(2)), 'v', 'secret')
+      ], [], false, { exteriorPolygon: b1Poly });
+
+      // --- 1F: Exact Hilltop Curtain Wall Polygon + Vertex Towers + Gatehouse + Bailey + ALL Embedded City Buildings + Keep & Facilities ---
+      const keepLabel = isClassical
+        ? 'Citadel Inner Keep & Treasury Base'
+        : isEastAsian
+          ? 'Tenshu Stone Base & Armory'
+          : isModern
+            ? 'Restored Keep Museum / Command Center'
+            : 'Inner Stone Keep (Donjon) Vault & Armory';
+
+      const ib = G.polygonBounds(innerPoly);
+      const baileyRoom = makeRoom('cg-bailey', isClassical ? 'Upper Acropolis Sanctuary Bailey' : 'Outer Front Bailey & Precinct Yard', 'courtyard', ib.minX, ib.minY, ib.width, ib.height, {
+        isOpenAir: true,
+        polygon: innerPoly
+      });
+
+      // Place bailey well, training pell & provision cart cleanly in unoccupied pockets inside innerPoly
+      const wellBox = placeFreeRectInPoly(1.7, 1.7, innerPoly, centroid, { minW: 1.3, minH: 1.3, pad: 0.3 });
+      if (wellBox) {
+        baileyRoom.props.push(makeProp('well', wellBox.x, wellBox.y, wellBox.w, wellBox.h, 'Deep Bailey Stone Well'));
+      }
+      const pellBox = placeFreeRectInPoly(2.6, 1.6, innerPoly, { x: centroid.x + flankPerp.x * 2.5, y: centroid.y + flankPerp.y * 2.5 }, { minW: 1.8, minH: 1.2, pad: 0.3 });
+      if (pellBox) {
+        baileyRoom.props.push(makeProp('training_dummy', pellBox.x, pellBox.y, pellBox.w, pellBox.h, 'Archery Butt & Combat Pell'));
+      }
+      const cartBox = placeFreeRectInPoly(2.4, 1.4, innerPoly, { x: (centroid.x + gateMid.x) * 0.5, y: (centroid.y + gateMid.y) * 0.5 }, { minW: 1.8, minH: 1.1, pad: 0.3 });
+      if (cartBox) {
+        baileyRoom.props.push(makeProp(isModern ? 'car' : 'wagon', cartBox.x, cartBox.y, cartBox.w, cartBox.h, isModern ? 'Precinct Service Vehicle' : 'Castle Provision Cart'));
+      }
+
+      const gateRoom = makeRoom('cg-gate', 'Fortified Gate Passage & Portcullis', 'hall', gateBox.x, gateBox.y, gateBox.w, gateBox.h, { isOpenAir: true });
+      gateRoom.props.push(makeProp('portcullis', gateBox.x + 0.25, gateBox.y + gateBox.h * 0.32, Math.max(1.6, gateBox.w - 0.5), 0.7, 'Iron Portcullis & Gatehouse Arch'));
+
+      const keepRoom = makeRoom('cg-keep', keepLabel, 'guard', keepX, keepY, Number((keepW - keepStairW).toFixed(2)), keepH);
+      keepRoom.props.push(makeProp('weapon_rack', keepX + 0.35, keepY + 0.35, Math.min(2.2, keepRoom.w - 0.7), 0.6, 'Keep Armory Racks'));
+      keepRoom.props.push(makeProp('chest', keepX + 0.35, keepY + keepH - 1.1, 1.2, 0.8, 'Castle Treasury Coffer'));
+      if (keepRoom.w >= 3.2) {
+        keepRoom.props.push(makeProp('barrels', keepX + keepRoom.w - 1.6, keepY + keepH - 1.5, 1.3, 1.2, 'Siege Provision Casks'));
+      }
+      const keepStairRoom = makeRoom('cg-kstair', 'Keep Spiral Stair', 'stairwell', keepStairX, keepStairY, keepStairW, keepH);
+      keepStairRoom.props.push(makeProp('stairs_up', keepStairX + 0.15, keepStairY + 0.25, Math.min(1.4, keepStairW - 0.3), 1.3, 'Up to Keep Great Hall (2F)'));
+      keepStairRoom.props.push(makeProp('stairs_down', keepStairX + 0.15, keepStairY + keepH - 1.55, Math.min(1.4, keepStairW - 0.3), 1.3, 'Down to Dungeons (B1)'));
+
+      const gRooms = [baileyRoom, gateRoom, keepRoom, keepStairRoom];
+      const gDoors = [
+        makeDoor(Number((keepX + keepRoom.w * 0.5).toFixed(2)), Number((keepY + keepH).toFixed(2)), 'h', 'main'),
+        makeDoor(keepStairX, Number((keepY + keepH * 0.5).toFixed(2)), 'v', 'wood')
+      ];
+
+      if (stableBox) {
+        const rm = makeRoom('cg-stable', isModern ? 'Security Vehicle Garage' : 'Castle Stables & Tack House', 'storage', stableBox.x, stableBox.y, stableBox.w, stableBox.h);
+        rm.props.push(makeProp(isModern ? 'car' : 'hitching_post', rm.x + 0.35, rm.y + 0.4, Math.min(2.2, rm.w - 0.7), Math.min(1.4, rm.h * 0.42), isModern ? 'Patrol Vehicle' : 'Horse Stalls & Hay Trough'));
+        gRooms.push(rm);
+        gDoors.push(makeDoor(Number((rm.x + rm.w).toFixed(2)), Number((rm.y + rm.h * 0.5).toFixed(2)), 'v', 'arch'));
+      }
+      if (smithyBox) {
+        const rm = makeRoom('cg-smithy', isModern ? 'Maintenance & Generator Shed' : 'Castle Smithy & Armorer Forge', 'workshop', smithyBox.x, smithyBox.y, smithyBox.w, smithyBox.h);
+        rm.props.push(makeProp('hearth', rm.x + 0.3, rm.y + 0.35, Math.min(1.4, rm.w * 0.45), Math.min(1.1, rm.h * 0.4), 'Armorer\'s Forge'));
+        rm.props.push(makeProp('anvil', rm.x + rm.w - 1.1, rm.y + rm.h - 1.1, 0.8, 0.8, 'Heavy Anvil'));
+        gRooms.push(rm);
+        gDoors.push(makeDoor(Number((rm.x + rm.w).toFixed(2)), Number((rm.y + rm.h * 0.5).toFixed(2)), 'v', 'wood'));
+      }
+      if (barrBox) {
+        const rm = makeRoom('cg-barr', isModern ? 'Garrison / Security Quarters' : 'Garrison Barracks & Mess Hall', 'bedroom', barrBox.x, barrBox.y, barrBox.w, barrBox.h);
+        rm.props.push(makeProp('bed', rm.x + 0.35, rm.y + 0.4, Math.min(1.3, rm.w * 0.45), 0.8, 'Guard Bunks'));
+        rm.props.push(makeProp('table', rm.x + 0.35, rm.y + rm.h - 1.3, Math.min(2.0, rm.w - 0.7), 0.9, 'Garrison Mess Table'));
+        gRooms.push(rm);
+        gDoors.push(makeDoor(rm.x, Number((rm.y + rm.h * 0.5).toFixed(2)), 'v', 'wood'));
+      }
+      if (chapelBox) {
+        const rm = makeRoom('cg-chapel', isIslamic ? 'Qasbah Prayer Hall & Steward' : 'Castle Chapel & Steward\'s House', 'sanctuary', chapelBox.x, chapelBox.y, chapelBox.w, chapelBox.h);
+        rm.props.push(makeProp('altar', rm.x + rm.w * 0.25, rm.y + 0.4, Math.min(1.5, rm.w * 0.5), 0.85, 'Castle Altar / Shrine'));
+        gRooms.push(rm);
+        gDoors.push(makeDoor(rm.x, Number((rm.y + rm.h * 0.5).toFixed(2)), 'v', 'wood'));
+      }
+
+      const embSummary = embeddedBuildings.length > 0
+        ? ` + ${embeddedBuildings.length} Placed Precinct Building${embeddedBuildings.length > 1 ? 's' : ''} (${embeddedBuildings.map((e) => e.typeName).slice(0, 3).join(', ')})`
+        : '';
+
+      pushFloor(0, 'Bailey & Keep Base (1F)', `Exact Hilltop Curtain Wall, Gatehouse, Bailey & Keep${embSummary}`, gRooms, gDoors, [], false, {
+        exteriorPolygon: localPoly,
+        towers,
+        embeddedBuildings
+      });
+
+      // --- 2F: Exact Polygonal Curtain Wall-Walk Battlements + Keep Great Hall ---
+      const walkInner = G.insetPolygon(localPoly, cellMeters >= 3.0 ? 1.1 : 1.5);
+      const f2WalkRoom = makeRoom('c2-walk', 'Curtain Wall-Walk & Crenellated Battlements', 'hall', 0, 0, cols, rows, {
+        isOpenAir: true,
+        polygon: localPoly,
+        holePolygon: walkInner.length >= 3 ? walkInner : null
+      });
+      for (let t = 0; t < Math.min(4, towers.length); t++) {
+        const tw = towers[t];
+        f2WalkRoom.props.push(makeProp('battlement', tw.x - 0.8, tw.y - 0.8, 1.6, 1.6, isEarlyModern ? `Artillery Bastion ${t + 1}` : `Tower ${t + 1} Battlement & Arrow Slits`));
+      }
+      const f2Hall = makeRoom('c2-hall', isClassical ? 'Sanctuary Upper Colonnade' : 'Keep Great Hall & High Dais', 'hall', keepX, keepY, Number((keepW - keepStairW).toFixed(2)), keepH);
+      f2Hall.props.push(makeProp('dais', keepX + 0.5, keepY + 0.4, Math.max(1.6, f2Hall.w - 1.0), 1.0, 'Lord\'s / Governor\'s High Dais'));
+      f2Hall.props.push(makeProp('table', keepX + 0.6, keepY + keepH * 0.45, Math.max(1.8, f2Hall.w - 1.2), 1.1, 'Great Banquet Table'));
+      f2Hall.props.push(makeProp('hearth', keepX + 0.35, keepY + keepH - 1.15, Math.min(1.8, f2Hall.w * 0.42), 0.9, 'Grand Stone Fireplace'));
+      const f2Stair = makeRoom('c2-kstair', 'Keep Spiral Stair', 'stairwell', keepStairX, keepStairY, keepStairW, keepH);
+      f2Stair.props.push(makeProp('stairs_up', keepStairX + 0.15, keepStairY + 0.25, Math.min(1.4, keepStairW - 0.3), 1.3, 'Up to Lord\'s Solar (3F)'));
+      f2Stair.props.push(makeProp('stairs_down', keepStairX + 0.15, keepStairY + keepH - 1.55, Math.min(1.4, keepStairW - 0.3), 1.3, 'Down to Keep 1F'));
+
+      pushFloor(1, 'Battlements & Great Hall (2F)', 'Polygonal Wall-Walk Battlements, Bastion Towers & Keep Great Hall', [f2WalkRoom, f2Hall, f2Stair], [
+        makeDoor(keepStairX, Number((keepY + keepH * 0.5).toFixed(2)), 'v', 'wood')
+      ], [], false, {
+        exteriorPolygon: localPoly,
+        wallWalkRing: { outer: localPoly, inner: walkInner.length >= 3 ? walkInner : null },
+        towers,
+        embeddedBuildings: embeddedBuildings.map((e) => Object.assign({}, e, { isUpperGhost: true }))
+      });
+
+      // --- 3F: Keep Lord's Solar, War Room & Watch Roof ---
+      const splitY = Number((keepY + keepH * 0.52).toFixed(2));
+      const f3Rooms = [
+        makeRoom('c3-solar', isModern ? 'Observatory & Heritage Gallery' : 'Lord\'s Solar & War Room', 'office', keepX, keepY, Number((keepW - keepStairW).toFixed(2)), Number((keepH * 0.52).toFixed(2))),
+        makeRoom('c3-bed', isModern ? 'Communications & Security Watch' : 'Castellan\'s Private Bedchamber', 'bedroom', keepX, splitY, Number((keepW - keepStairW).toFixed(2)), Number((keepH * 0.48).toFixed(2))),
+        makeRoom('c3-kstair', 'Keep Stair & Roof Watch', 'stairwell', keepStairX, keepStairY, keepStairW, keepH)
+      ];
+      f3Rooms[0].props.push(makeProp('table', keepX + 0.6, keepY + 0.6, Math.max(1.6, f3Rooms[0].w - 1.2), Math.min(1.2, f3Rooms[0].h - 0.9), 'Campaign Map & Strategy Table'));
+      f3Rooms[1].props.push(makeProp('bed', keepX + 0.4, splitY + 0.4, Math.min(1.6, f3Rooms[1].w * 0.45), 1.0, 'Canopied Master Bed'));
+      f3Rooms[2].props.push(makeProp('stairs_down', keepStairX + 0.15, keepStairY + 0.35, Math.min(1.4, keepStairW - 0.3), 1.3, 'Down to Great Hall (2F)'));
+      pushFloor(2, 'Keep Solar & Watch (3F)', 'Lord\'s Solar, Strategy Map Room & Keep Roof Parapet', f3Rooms, [
+        makeDoor(Number((keepX + f3Rooms[0].w * 0.5).toFixed(2)), splitY, 'h', 'wood'),
+        makeDoor(keepStairX, Number((keepY + keepH * 0.35).toFixed(2)), 'v', 'wood')
+      ], [], true, {
+        exteriorPolygon: keepPoly
+      });
+    } else if (landmark.kind === 'civic') {
+      // FREEFORM POLYGON MARKET SQUARE / FORUM / AGORA / GRAND BAZAAR / PLAZA (Matches exact map polygon!)
+      parcelSurface = isModern ? 'concrete_plaza' : isClassical ? 'flagstones' : 'cobbles';
+      const pb = G.polygonBounds(localPoly);
+      const sqInset = G.insetPolygon(localPoly, 0.9);
+      const stallPoly = sqInset.length >= 3 ? sqInset : localPoly;
+      const centroid = G.polygonCentroid(localPoly);
+
+      const sqRoom = makeRoom('mq-square', landmark.name || 'Open Market Square', 'courtyard', pb.minX, pb.minY, pb.width, pb.height, {
+        isOpenAir: true,
+        polygon: localPoly
+      });
+
+      // Place a Perimeter Guild Weigh House / Arcade Hall along the top edge (if space permits)
+      const hallTarget = { x: centroid.x, y: pb.minY + 2.2 };
+      const hallBox = placeFreeRectInPoly(Math.min(7.2, pb.width * 0.42), 3.0, stallPoly, hallTarget, { minW: 4.0, minH: 2.2, pad: 0.35 });
+      const gRooms = [sqRoom];
+      const gDoors = [];
+
+      if (hallBox) {
+        const stairW = 1.6;
+        const hMain = makeRoom('mq-guild', isModern ? 'Civic Information Center & Transit Kiosk' : isClassical ? 'Basilica & Magistrate Rostra' : 'Guild Weigh House & Market Hall', 'hall', hallBox.x, hallBox.y, Number((hallBox.w - stairW).toFixed(2)), hallBox.h);
+        const hStair = makeRoom('mq-stair', 'Balcony Stair', 'stairwell', Number((hallBox.x + hallBox.w - stairW).toFixed(2)), hallBox.y, stairW, hallBox.h);
+        hMain.props.push(makeProp('dais', hMain.x + 0.5, hMain.y + 0.4, Math.max(1.6, hMain.w - 1.0), 0.9, isModern ? 'Civic Stage & Podium' : 'Magistrate Rostra / Weigh Scales'));
+        hStair.props.push(makeProp('stairs_up', hStair.x + 0.15, hStair.y + 0.35, 1.3, 1.2, 'Up to Overwatch Balcony (2F)'));
+        gRooms.push(hMain, hStair);
+        gDoors.push(makeDoor(Number((hMain.x + hMain.w * 0.5).toFixed(2)), Number((hMain.y + hMain.h).toFixed(2)), 'h', 'arch'));
+        gDoors.push(makeDoor(hStair.x, Number((hStair.y + hStair.h * 0.5).toFixed(2)), 'v', 'wood'));
+      }
+
+      // Central Monument Fountain / Market Cross (clear of embedded buildings & Weigh House)
+      const ftnBox = placeFreeRectInPoly(2.4, 2.4, stallPoly, centroid, { minW: 1.8, minH: 1.8, pad: 0.65 });
+      if (ftnBox) {
+        sqRoom.props.push(makeProp('fountain_monument', ftnBox.x, ftnBox.y, ftnBox.w, ftnBox.h, isModern ? 'Central Plaza Monument & Fountain' : isClassical ? 'Civic Statue Plinth & Fountain' : 'Stone Market Cross, Fountain & Pillory'));
+      }
+
+      // Populate Canopied Market Stalls & Marked Open Vendor Pitches strictly inside `stallPoly`!
+      const stallNames = isModern
+        ? ['Farmers\' Produce Booth', 'Artisan Bakery Stand', 'Street Food Kiosk', 'Flower & Book Stall', 'Craft Coffee Cart', 'Local Crafts Canopy', 'Organic Market Stand', 'Pop-Up Vinyl & Art Booth']
+        : ['Produce & Orchard Stall', 'Spice & Cloth Canopy', 'Fresh Bread & Pie Stall', 'Fishmonger & Cheese Booth', 'Pottery & Ironware Stall', 'Wine & Cider Cask Booth', 'Draper & Wool Canopy', 'Herb & Honey Stand'];
+      const sb = G.polygonBounds(stallPoly);
+      const stallW = 2.1;
+      const stallH = 1.35;
+      const pitchW = 2.0;
+      const pitchH = 1.45;
+      let stallsPlaced = 0;
+      let pitchesPlaced = 0;
+
+      // Scan organized market aisles inside the exact polygon (leaving a clear central promenade around centroid)
+      const stepX = 2.85;
+      const stepY = 2.35;
+      const candidateSlots = [];
+      for (let sy = sb.minY + 0.4; sy <= sb.maxY - stallH - 0.3; sy += stepY) {
+        for (let sx = sb.minX + 0.4; sx <= sb.maxX - stallW - 0.3; sx += stepX) {
+          const cx = sx + stallW * 0.5;
+          const cy = sy + stallH * 0.5;
+          // Leave clean cross-avenue walkway through center
+          if (Math.abs(cx - centroid.x) < 1.1 || Math.abs(cy - centroid.y) < 1.0) continue;
+          if (!rectFitsInPoly(sx, sy, stallW, stallH, stallPoly, 0.35)) continue;
+          candidateSlots.push({ x: Number(sx.toFixed(2)), y: Number(sy.toFixed(2)), d: Math.hypot(cx - centroid.x, cy - centroid.y) });
+        }
+      }
+      // If polygon is tight, relax cross-avenue filter so we always get rich market stalls + pitches
+      if (candidateSlots.length < 9) {
+        for (let sy = sb.minY + 0.3; sy <= sb.maxY - stallH - 0.2; sy += 2.2) {
+          for (let sx = sb.minX + 0.3; sx <= sb.maxX - stallW - 0.2; sx += 2.5) {
+            if (!rectFitsInPoly(sx, sy, stallW, stallH, stallPoly, 0.25)) continue;
+            if (candidateSlots.some((c) => Math.abs(c.x - sx) < 2.1 && Math.abs(c.y - sy) < 1.6)) continue;
+            candidateSlots.push({ x: Number(sx.toFixed(2)), y: Number(sy.toFixed(2)), d: Math.hypot(sx - centroid.x, sy - centroid.y) });
+          }
+        }
+      }
+
+      const maxStalls = Math.min(8, Math.max(6, Math.floor(candidateSlots.length * 0.65)));
+      for (let i = 0; i < candidateSlots.length && (stallsPlaced < maxStalls || pitchesPlaced < 4); i++) {
+        const sl = candidateSlots[i];
+        if (!rectFitsInPoly(sl.x, sl.y, stallW, stallH, stallPoly, 0.2)) continue;
+        if (stallsPlaced < maxStalls && (i % 3 !== 2 || pitchesPlaced >= 4)) {
+          sqRoom.props.push(makeProp('market_stall', sl.x, sl.y, stallW, stallH, stallNames[stallsPlaced % stallNames.length]));
+          occupiedBoxes.push({ x: sl.x, y: sl.y, w: stallW, h: stallH });
+          stallsPlaced++;
+        } else if (pitchesPlaced < 4) {
+          sqRoom.props.push(makeProp('market_pitch', sl.x, sl.y, pitchW, pitchH, pitchesPlaced === 2 ? 'Reserved Cart / Livestock Pitch' : 'Open Market Stall Pitch (Timber Frame)'));
+          occupiedBoxes.push({ x: sl.x, y: sl.y, w: pitchW, h: pitchH });
+          pitchesPlaced++;
+        }
+      }
+
+      // Add a merchant cart / delivery van in any remaining open slot
+      const cartBox = placeFreeRectInPoly(2.4, 1.35, stallPoly, { x: centroid.x, y: sb.maxY - 1.6 }, { minW: 1.8, minH: 1.1, pad: 0.25 });
+      if (cartBox) {
+        sqRoom.props.push(makeProp(isModern ? 'truck' : 'wagon', cartBox.x, cartBox.y, cartBox.w, cartBox.h, isModern ? 'Farmers\' Market Delivery Van' : 'Unloading Merchant Cart'));
+      }
+
+      pushFloor(0, 'Market Square (1F)', `Exact Plaza Polygon, Fountain, ${stallsPlaced} Market Stalls & ${pitchesPlaced} Open Vendor Pitches`, gRooms, gDoors, [], false, {
+        exteriorPolygon: localPoly,
+        embeddedBuildings
+      });
+
+      // 2F: Overwatch Balcony atop the Guild Weigh House (or northern rim pavilion)
+      const f2Box = hallBox || { x: Number((centroid.x - 3.0).toFixed(2)), y: Number((pb.minY + 1.0).toFixed(2)), w: 6.0, h: 3.0 };
+      const f2StairW = 1.6;
+      const f2Rooms = [
+        makeRoom('m2-balc', isModern ? 'Civic Terrace & Media Balcony' : 'Guildmaster\'s Balcony & Council Room', 'office', f2Box.x, f2Box.y, Number((f2Box.w - f2StairW).toFixed(2)), f2Box.h),
+        makeRoom('m2-stair', 'Upper Landing', 'stairwell', Number((f2Box.x + f2Box.w - f2StairW).toFixed(2)), f2Box.y, f2StairW, f2Box.h)
+      ];
+      f2Rooms[0].props.push(makeProp('table', f2Box.x + 0.6, f2Box.y + 0.7, Math.max(1.5, f2Rooms[0].w - 1.2), 1.1, 'Guild Council & Tax Ledger Table'));
+      f2Rooms[1].props.push(makeProp('stairs_down', f2Rooms[1].x + 0.15, f2Box.y + 0.35, 1.3, 1.2, 'Down to Square (1F)'));
+      const f2Poly = [
+        { x: f2Box.x, y: f2Box.y },
+        { x: Number((f2Box.x + f2Box.w).toFixed(2)), y: f2Box.y },
+        { x: Number((f2Box.x + f2Box.w).toFixed(2)), y: Number((f2Box.y + f2Box.h).toFixed(2)) },
+        { x: f2Box.x, y: Number((f2Box.y + f2Box.h).toFixed(2)) }
+      ];
+      pushFloor(1, 'Overwatch Balcony (2F)', 'Guild Council Room & Overwatch Balcony above the Square', f2Rooms, [
+        makeDoor(f2Rooms[1].x, Number((f2Box.y + f2Box.h * 0.5).toFixed(2)), 'v', 'wood')
+      ], [], false, {
+        exteriorPolygon: f2Poly
+      });
+    } else if (landmark.kind === 'harbor') {
+      // HARBOR & RIVER QUAYS (22 × 16 sq = 110 × 80 ft)
+      cols = 22;
+      rows = 16;
+      parcelSurface = isModern ? 'asphalt_lot' : 'cobbles';
+      const waterH = 6;
+      const apronH = 4;
+
+      const gRooms = [
+        makeRoom('hb-water', 'Sheltered Harbor Basin & Piers', 'bath', 0, 0, cols, waterH, { isOpenAir: true }),
+        makeRoom('hb-quay', 'Stone Quay Apron & Loading Wharves', 'courtyard', 0, waterH, cols, apronH, { isOpenAir: true }),
+        makeRoom('hb-cust', 'Harbormaster & Customs House', 'office', 0, waterH + apronH, 7, rows - (waterH + apronH)),
+        makeRoom('hb-stair', 'Lookout Stair', 'stairwell', 7, waterH + apronH, 2, rows - (waterH + apronH)),
+        makeRoom('hb-ware', 'Bonded Cargo Warehouse', 'storage', 9, waterH + apronH, 8, rows - (waterH + apronH)),
+        makeRoom('hb-tav', isModern ? 'Port Authority Security & Diner' : 'Dockside Sailors\' Tavern & Watch', 'hall', 17, waterH + apronH, cols - 17, rows - (waterH + apronH))
+      ];
+      gRooms[0].props.push(makeProp('pool', 0.2, 0.2, cols - 0.4, waterH - 0.4, 'Deep Harbor Water (15–30 ft deep)'));
+      gRooms[0].props.push(makeProp('boat', 2.0, 1.0, 5.2, 2.2, isModern ? 'Moored Harbor Tug / Patrol Boat' : 'Moored Merchant Coaster'));
+      gRooms[0].props.push(makeProp('boat', 12.5, 1.2, 6.0, 2.4, isModern ? 'Coastal Freighter / Barge' : 'Docked Cargo Galley / Cog'));
+      gRooms[1].props.push(makeProp('crane', 3.5, waterH + 1.0, 2.2, 2.2, isModern ? 'Steel Dockside Gantry Crane' : 'Timber Harbor Loading Crane'));
+      gRooms[1].props.push(makeProp('crates', 10.0, waterH + 1.0, 3.0, 1.8, 'Staged Import Cargo Crates'));
+      gRooms[1].props.push(makeProp('barrels', 15.0, waterH + 1.2, 2.2, 1.8, 'Tar, Wine & Salted Fish Casks'));
+      gRooms[2].props.push(makeProp('desk', 1.4, waterH + apronH + 1.5, 2.2, 1.0, 'Customs Manifest Desk'));
+      gRooms[2].props.push(makeProp('chest', 4.6, waterH + apronH + 1.2, 1.4, 0.9, 'Harbor Duties Strongbox'));
+      gRooms[3].props.push(makeProp('stairs_up', 7.2, waterH + apronH + 0.5, 1.6, 1.4, 'Up to Lookout Loft'));
+      gRooms[4].props.push(makeProp('crates', 10.2, waterH + apronH + 1.0, 2.6, 2.0, 'Bonded Warehouse Stock'));
+      gRooms[4].props.push(makeProp('barrels', 14.0, waterH + apronH + 2.4, 2.0, 1.8, 'Sealed Amphorae & Casks'));
+      gRooms[5].props.push(makeProp('counter', 17.6, waterH + apronH + 1.0, 3.2, 0.8, 'Dockside Taproom / Watch Desk'));
+
+      pushFloor(0, 'Quays & Docks (1F)', 'Harbor Basin, Moored Vessels, Loading Crane, Customs & Warehouse', gRooms, [
+        makeDoor(3, waterH + apronH, 'h', 'main'),
+        makeDoor(8, waterH + apronH, 'h', 'wood'),
+        makeDoor(13, waterH + apronH, 'h', 'arch'),
+        makeDoor(19, waterH + apronH, 'h', 'main'),
+        makeDoor(13, rows, 'h', 'main')
+      ], [], false, { shape: 'rect' });
+
+      const f2Rooms = [
+        makeRoom('h2-look', 'Harbormaster\'s Signal & Lookout Loft', 'office', 0, waterH + apronH, 7, rows - (waterH + apronH)),
+        makeRoom('h2-stair', 'Upper Landing', 'stairwell', 7, waterH + apronH, 2, rows - (waterH + apronH))
+      ];
+      f2Rooms[0].props.push(makeProp('desk', 1.8, waterH + apronH + 1.6, 2.4, 1.0, 'Harbor Charts & Signal Flags Desk'));
+      f2Rooms[1].props.push(makeProp('stairs_down', 7.2, waterH + apronH + 0.5, 1.6, 1.4, 'Down to Customs House'));
+      pushFloor(1, 'Harbormaster Loft (2F)', 'Signal Lookout & Chart Room Overlooking the Basin', f2Rooms, [
+        makeDoor(7, waterH + apronH + 2, 'v', 'wood')
+      ], [{ x: 2, y: waterH + apronH, orientation: 'h' }], false, {
+        shape: 'rect',
+        exteriorPolygon: [
+          { x: 0, y: waterH + apronH }, { x: 9, y: waterH + apronH }, { x: 9, y: rows }, { x: 0, y: rows }
+        ]
+      });
+    } else {
+      // FREEFORM POLYGON NECROPOLIS / HISTORIC CEMETERY (Matches exact map polygon + B1 Catacombs!)
+      parcelSurface = 'grass_garden';
+      const innerRaw = G.insetPolygon(localPoly, 0.85);
+      const innerPoly = innerRaw.length >= 3 ? innerRaw : localPoly;
+      const pb = G.polygonBounds(localPoly);
+      const centroid = G.polygonCentroid(innerPoly);
+
+      const mausBox = placeFreeRectInPoly(5.2, 4.2, innerPoly, centroid, { minW: 3.8, minH: 3.0, pad: 0.45 }) || {
+        x: Number((centroid.x - 2.2).toFixed(2)),
+        y: Number((centroid.y - 1.8).toFixed(2)),
+        w: 4.4,
+        h: 3.6
+      };
+      const mX = mausBox.x;
+      const mY = mausBox.y;
+      const mW = mausBox.w;
+      const mH = mausBox.h;
+      const mStairW = 1.6;
+
+      // B1: Subterranean Catacombs beneath the Mausoleum
+      const bRooms = [
+        makeRoom('nb-stair', 'Crypt Steps', 'stairwell', Number((mX + mW - mStairW).toFixed(2)), mY, mStairW, Number((mH * 0.6).toFixed(2))),
+        makeRoom('nb-cat', 'Vaulted Catacombs & Ossuary', 'sanctuary', Number((mX - 1.2).toFixed(2)), mY, Number((mW - mStairW + 1.2).toFixed(2)), Number((mH + 1.8).toFixed(2))),
+        makeRoom('nb-vault', 'Sealed Noble Tomb & Reliquary', 'storage', Number((mX - 1.2).toFixed(2)), Number((mY + mH + 1.8).toFixed(2)), Number((mW + 1.2).toFixed(2)), 2.4)
+      ];
+      bRooms[0].props.push(makeProp('stairs_up', bRooms[0].x + 0.15, mY + 0.25, 1.3, 1.2, 'Up to Mausoleum'));
+      bRooms[1].props.push(makeProp('altar', mX, mY + 1.4, 2.0, 1.1, 'Stone Sarcophagus & Ossuary'));
+      bRooms[2].props.push(makeProp('chest', mX + 0.6, mY + mH + 2.3, 1.4, 0.9, 'Grave Goods & Sealed Urns'));
+      pushFloor(-1, 'Catacombs (B1)', 'Subterranean Burial Vaults, Ossuary & Sealed Tomb', bRooms, [
+        makeDoor(bRooms[0].x, Number((mY + 1.0).toFixed(2)), 'v', 'bars'),
+        makeDoor(Number((mX + 0.8).toFixed(2)), Number((mY + mH + 1.8).toFixed(2)), 'h', 'secret')
+      ], [], false, {
+        exteriorPolygon: [
+          { x: mX - 1.2, y: mY },
+          { x: mX + mW, y: mY },
+          { x: mX + mW, y: mY + mH + 4.2 },
+          { x: mX - 1.2, y: mY + mH + 4.2 }
+        ]
+      });
+
+      const groundsRoom = makeRoom('ng-grounds', 'Walled Burial Grounds & Tombs', 'courtyard', pb.minX, pb.minY, pb.width, pb.height, {
+        isOpenAir: true,
+        polygon: localPoly
+      });
+      const mausRoom = makeRoom('ng-maus', 'Central Stone Mausoleum & Chapel', 'sanctuary', mX, mY, Number((mW - mStairW).toFixed(2)), mH);
+      const stairRoom = makeRoom('ng-stair', 'Crypt Access', 'stairwell', Number((mX + mW - mStairW).toFixed(2)), mY, mStairW, mH);
+      mausRoom.props.push(makeProp('altar', mX + 0.6, mY + 0.6, Math.max(1.4, mausRoom.w - 1.2), 0.95, 'Mortuary Shrine & Bier'));
+      stairRoom.props.push(makeProp('stairs_down', stairRoom.x + 0.15, mY + 0.3, 1.3, 1.2, 'Down to Catacombs (B1)'));
+
+      const gRooms = [groundsRoom, mausRoom, stairRoom];
+      const gDoors = [
+        makeDoor(Number((mX + mausRoom.w * 0.5).toFixed(2)), Number((mY + mH).toFixed(2)), 'h', 'bars'),
+        makeDoor(stairRoom.x, Number((mY + mH * 0.5).toFixed(2)), 'v', 'wood')
+      ];
+
+      const lodgeBox = placeFreeRectInPoly(3.6, 3.0, innerPoly, { x: pb.minX + 2.6, y: pb.maxY - 2.6 }, { minW: 2.6, minH: 2.2, pad: 0.35 });
+      if (lodgeBox) {
+        const lodge = makeRoom('ng-lodge', 'Caretaker\'s & Gravedigger\'s Lodge', 'living', lodgeBox.x, lodgeBox.y, lodgeBox.w, lodgeBox.h);
+        lodge.props.push(makeProp('bed', lodge.x + 0.35, lodge.y + 0.4, 1.2, 0.8, 'Caretaker\'s Bunk'));
+        lodge.props.push(makeProp('desk', lodge.x + lodge.w - 1.5, lodge.y + 0.4, 1.2, 0.75, 'Burial Registry Desk'));
+        gRooms.push(lodge);
+        gDoors.push(makeDoor(Number((lodge.x + lodge.w).toFixed(2)), Number((lodge.y + lodge.h * 0.5).toFixed(2)), 'v', 'wood'));
+      }
+
+      // Scatter tombstones & cypress trees strictly inside `innerPoly`
+      for (const target of [
+        { x: pb.minX + pb.width * 0.25, y: pb.minY + pb.height * 0.28 },
+        { x: pb.minX + pb.width * 0.75, y: pb.minY + pb.height * 0.28 },
+        { x: pb.minX + pb.width * 0.72, y: pb.minY + pb.height * 0.72 }
+      ]) {
+        const gb = placeFreeRectInPoly(3.4, 3.0, innerPoly, target, { minW: 2.0, minH: 1.8, pad: 0.35 });
+        if (gb) groundsRoom.props.push(makeProp('grave_stones', gb.x, gb.y, gb.w, gb.h, 'Weathered Family Tombstones & Stelae'));
+      }
+      for (const tTarget of [
+        { x: pb.minX + pb.width * 0.22, y: pb.minY + pb.height * 0.65 },
+        { x: pb.minX + pb.width * 0.80, y: pb.minY + pb.height * 0.55 }
+      ]) {
+        const tb = placeFreeRectInPoly(1.8, 1.8, innerPoly, tTarget, { minW: 1.3, minH: 1.3, pad: 0.3 });
+        if (tb) groundsRoom.props.push(makeProp('tree', tb.x, tb.y, tb.w, tb.h, 'Ancient Cemetery Yew / Cypress'));
+      }
+
+      pushFloor(0, 'Cemetery Grounds (1F)', 'Exact Walled Necropolis Polygon, Stone Mausoleum, Tombstones & Lodge', gRooms, gDoors, [], false, {
+        exteriorPolygon: localPoly,
+        embeddedBuildings
+      });
+    }
+
+    floors.sort((a, b) => a.level - b.level);
+
+    // Place up to 4 relevant notable/guard NPCs onto the landmark map strictly inside valid rooms/polygons
+    if (populationData && Array.isArray(populationData.notables)) {
+      const gf = floors.find((f) => f.level === 0) || floors[0];
+      const validRooms = gf.rooms.filter((r) => r.kind !== 'stairwell');
+      const relevant = populationData.notables.slice(0, 4);
+      relevant.forEach((p, idx) => {
+        const rm = validRooms[idx % validRooms.length];
+        if (!rm) return;
+        const initials = p.name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
+        let gx = rm.x + Math.min(rm.w - 0.6, 0.8 + ((rm.occupants.length * 1.4) % Math.max(1, rm.w - 1)));
+        let gy = rm.y + Math.min(rm.h - 0.6, 0.8 + Math.floor(rm.occupants.length / 2));
+        if (Array.isArray(rm.polygon) && rm.polygon.length >= 3) {
+          const c = G.polygonCentroid(rm.polygon);
+          gx = c.x + ((idx % 2 === 0 ? -1 : 1) * (0.9 + idx * 0.35));
+          gy = c.y + ((idx < 2 ? -0.7 : 0.7));
+          if (!G.pointInPolygon({ x: gx, y: gy }, rm.polygon)) {
+            gx = c.x;
+            gy = c.y;
+          }
+        }
+        rm.occupants.push({
+          id: p.id,
+          name: p.name,
+          initials,
+          occupation: p.occupation,
+          socialClass: p.socialClass || '',
+          cultureName: p.cultureName || '',
+          religion: p.religion || '',
+          hook: p.hook || '',
+          employmentStatus: p.employmentStatus,
+          isNotable: true,
+          gx: Number(gx.toFixed(2)),
+          gy: Number(gy.toFixed(2))
+        });
+      });
+    }
+
+    // Build clean surrounding approach polygon around the exact landmark shape!
+    const padL = 2.0, padR = 2.0, padT = 2.0, apronD = 1.0, streetD = 2.0;
+    const totalCols = Number((cols + padL + padR).toFixed(2));
+    const totalRows = Number((rows + padT + apronD + streetD).toFixed(2));
+    const approachPoly =
+      localPoly && localPoly.length >= 3
+        ? G.insetPolygon(localPoly, -1.6)
+        : [
+            { x: -padL, y: -padT },
+            { x: cols + padR, y: -padT },
+            { x: cols + padR, y: rows + apronD },
+            { x: -padL, y: rows + apronD }
+          ];
+    const safeApproachPoly = approachPoly.length >= 3 ? approachPoly : [
+      { x: -padL, y: -padT },
+      { x: cols + padR, y: -padT },
+      { x: cols + padR, y: rows + apronD },
+      { x: -padL, y: rows + apronD }
+    ];
+
+    const parcel = {
+      padLeft: padL,
+      padRight: padR,
+      padTop: padT,
+      padBottom: apronD + streetD,
+      apronDepth: apronD,
+      streetDepth: streetD,
+      streetY: rows + apronD,
+      totalCols,
+      totalRows,
+      totalWidthFeet: Math.round(totalCols * cellFeet),
+      totalDepthFeet: Math.round(totalRows * cellFeet),
+      isRealParcel: Boolean(localPoly),
+      polygon: safeApproachPoly,
+      frontageEdgeIndex: approachEdgeIdx % safeApproachPoly.length,
+      surface: parcelSurface,
+      streetSurface,
+      enclosure: { kind: 'open', label: 'Landmark Approach & Perimeter Slope' },
+      zones: [
+        { id: 'lm-approach', name: 'Perimeter Approach & Grounds', kind: 'yard', x: -padL, y: -padT, w: totalCols, h: padT + rows + apronD }
+      ],
+      props: []
+    };
+
+    return {
+      buildingId: landmark.id,
+      buildingName: landmark.name,
+      typeName: landmark.subtitle || `${landmark.kind.charAt(0).toUpperCase() + landmark.kind.slice(1)} Landmark`,
+      category: 'civic',
+      streetName: `${landmark.name} Approach`,
+      districtName: 'City Landmark',
+      cultureId,
+      originEra,
+      status: landmark.status || 'active',
+      repurposedFrom: landmark.repurposedFrom || null,
+      historicalNote: landmark.historicalNote || null,
+      history: Array.isArray(landmark.history) ? landmark.history : [],
+      eraStyleLabel: eraStyle.label,
+      footprintShape: localPoly ? 'polygon' : 'compound',
+      buildingAngle: 0,
+      archetype,
+      isLandmark: true,
+      landmarkKind: landmark.kind,
+      embeddedBuildings,
+      cols,
+      rows,
+      cellMeters,
+      cellFeet,
+      widthMeters: Number((cols * cellMeters).toFixed(1)),
+      depthMeters: Number((rows * cellMeters).toFixed(1)),
+      widthFeet: Math.round(cols * cellFeet),
+      depthFeet: Math.round(rows * cellFeet),
+      parcel,
+      totalStories: floors.filter((f) => f.level >= 0 && !f.isRoof).length || 1,
+      defaultFloorIndex: Math.max(0, floors.findIndex((f) => f.level === 0)),
+      floors
+    };
+  }
+
   CityGen.sim = CityGen.sim || {};
   CityGen.sim.registerInteriorEraStyle = registerInteriorEraStyle;
   CityGen.sim.getInteriorEraStyle = getInteriorEraStyle;
   CityGen.sim.generateFloorplan = generateFloorplan;
+  CityGen.sim.generateLandmarkFloorplan = generateLandmarkFloorplan;
 })(globalThis.CityGen = globalThis.CityGen || {});

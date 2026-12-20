@@ -8,7 +8,8 @@
 (function (CityGen) {
   'use strict';
 
-  const GRID_SIZE = 128; // 128x128 elevation & water grid (~16k samples, fast & smooth)
+  const DEFAULT_GRID_SIZE = 128; // 128x128 elevation & water grid (~16k samples, fast & smooth)
+  const LARGE_GRID_SIZE = 160;   // 160x160 grid for wide Industrial/Modern metropolitan basins
 
   /**
    * Extract smooth contour polylines from a 2D scalar grid using Marching Squares.
@@ -109,10 +110,15 @@
     const features = Array.isArray(params.terrainFeatures) ? params.terrainFeatures : ['plains', 'river'];
     const tSet = new Set(features);
 
-    // Terrain scale depends only on referenceRadiusMeters (never culture/era density)
-    // so switching cultures or advancing eras preserves the exact physical terrain bit-for-bit!
+    // Terrain scale separates historic siteRadius (keeps river/coast/acropolis anchored to the founding core)
+    // from peakUrbanRadius (extends worldRadius cleanly for Industrial/Modern sprawl and multi-era continuity).
     const urbanRadius = Math.max(70, Number(params.referenceRadiusMeters || params.urbanRadiusMeters) || 220);
-    const worldRadius = Math.max(460, Math.round(urbanRadius * 2.85));
+    const peakUrbanRadius = Math.max(urbanRadius, Number(params.peakUrbanRadiusMeters) || urbanRadius);
+    const defaultMarginMult = peakUrbanRadius > 650 ? 3.25 : 2.85;
+    const worldMarginMult = Number(params.worldMarginMultiplier) || defaultMarginMult;
+    const noiseScale = Math.max(460, Math.round(urbanRadius * 2.85));
+    const worldRadius = Math.max(noiseScale, Math.round(peakUrbanRadius * worldMarginMult));
+    const GRID_SIZE = worldRadius > 2600 ? LARGE_GRID_SIZE : DEFAULT_GRID_SIZE;
 
     const rootRng = CityGen.core.createRNG(seed);
     const rng = rootRng.fork('terrain:v1');
@@ -144,11 +150,11 @@
       ? seaAngle + (rng.chance(0.5) ? 1.55 : -1.55) + rng.float(-0.25, 0.25)
       : mountainAngle + Math.PI + rng.float(-0.7, 0.7);
     const lakeCenter = {
-      x: Math.cos(lakeAngle) * worldRadius * 0.56,
-      y: Math.sin(lakeAngle) * worldRadius * 0.56
+      x: Math.cos(lakeAngle) * noiseScale * 0.56,
+      y: Math.sin(lakeAngle) * noiseScale * 0.56
     };
-    const lakeRadiusX = worldRadius * rng.float(0.24, 0.34);
-    const lakeRadiusY = worldRadius * rng.float(0.18, 0.28);
+    const lakeRadiusX = noiseScale * rng.float(0.24, 0.34);
+    const lakeRadiusY = noiseScale * rng.float(0.18, 0.28);
 
     // Prominent acropolis/hilltop knoll near the settlement core when hills/mountains exist
     const knollAngle = hasSea
@@ -181,9 +187,10 @@
       const wy = -worldRadius + j * cellWorld;
       for (let i = 0; i < GRID_SIZE; i++) {
         const wx = -worldRadius + i * cellWorld;
-        const nx = wx / worldRadius; // [-1, 1]
-        const ny = wy / worldRadius;
-        const r = Math.hypot(nx, ny);
+        // Sample noise relative to noiseScale so expanding worldRadius preserves inner geography bit-for-bit!
+        const nx = wx / noiseScale;
+        const ny = wy / noiseScale;
+        const r = Math.hypot(wx / worldRadius, wy / worldRadius);
 
         const baseFbm = heightNoise.fbm(nx * 1.85 + 4.1, ny * 1.85 + 2.7, { octaves: 4, gain: 0.5 });
         const fineFbm = detailNoise.fbm(nx * 4.2 - 1.3, ny * 4.2 + 5.9, { octaves: 3, gain: 0.45 });
@@ -208,10 +215,10 @@
         }
 
         if (hasMountains) {
-          const mProj = nx * mtnDir.x + ny * mtnDir.y; // [-1, 1]
+          const mProj = (wx / worldRadius) * mtnDir.x + (wy / worldRadius) * mtnDir.y; // [-1, 1]
           const mFactor = G.smoothstep(-0.08, 0.95, mProj + (baseFbm - 0.5) * 0.35);
           // Carve a gentle pass through the ridge near perpendicular center
-          const perpM = Math.abs(-nx * mtnDir.y + ny * mtnDir.x);
+          const perpM = Math.abs(-(wx / worldRadius) * mtnDir.y + (wy / worldRadius) * mtnDir.x);
           const passDip = 1 - 0.32 * Math.exp(-perpM * perpM * 8);
           h += mFactor * mFactor * 128 * passDip + (fineFbm - 0.5) * 16 * mFactor;
 
@@ -238,8 +245,8 @@
           const proj = wx * seaDir.x + wy * seaDir.y;
           const along = -wx * seaDir.y + wy * seaDir.x;
           const coastWave =
-            (heightNoise.fbm((along / worldRadius) * 2.4 + 3.1, 1.7, { octaves: 3 }) - 0.5) *
-            worldRadius *
+            (heightNoise.fbm((along / noiseScale) * 2.4 + 3.1, 1.7, { octaves: 3 }) - 0.5) *
+            noiseScale *
             0.28;
           // Sheltered cove indentation near bayCenter
           const bayDist = Math.hypot(wx - bayCenter.x, wy - bayCenter.y) / (urbanRadius * 0.52);
@@ -312,27 +319,30 @@
       const flowPerp = { x: -flowDir.y, y: flowDir.x };
       // Offset slightly from (0,0) so the main civic core sits comfortably on one bank
       const bankOffset = (rng.chance(0.5) ? 1 : -1) * urbanRadius * rng.float(0.24, 0.42);
-      const meanderAmp = worldRadius * rng.float(0.08, 0.15);
+      const meanderAmp = noiseScale * rng.float(0.08, 0.15);
       const meanderFreq = rng.float(1.6, 2.5);
       const meanderPhase = rng.float(0, Math.PI * 2);
-      const baseWidth = G.clamp(urbanRadius * 0.11, 20, 56);
+      const maxRiverW = peakUrbanRadius > 650 ? 140 : 56;
+      const baseWidth = G.clamp(Math.max(urbanRadius, peakUrbanRadius * 0.35) * 0.11, 20, maxRiverW);
 
       const points = [];
       const widths = [];
-      const steps = 64;
+      const steps = Math.min(160, Math.max(64, Math.round((worldRadius / noiseScale) * 64)));
       for (let s = 0; s <= steps; s++) {
         const t = s / steps; // 0 = upstream, 1 = downstream
         const along = G.lerp(-worldRadius * 1.1, worldRadius * 1.1, t);
+        // Normalized coordinate relative to noiseScale so river path near core stays invariant when worldRadius expands
+        const sNorm = 0.5 + along / (2.2 * noiseScale);
         const wave =
-          Math.sin(t * Math.PI * meanderFreq + meanderPhase) * meanderAmp +
-          Math.sin(t * Math.PI * meanderFreq * 2.1 + meanderPhase * 0.7) * (meanderAmp * 0.25);
+          Math.sin(sNorm * Math.PI * meanderFreq + meanderPhase) * meanderAmp +
+          Math.sin(sNorm * Math.PI * meanderFreq * 2.1 + meanderPhase * 0.7) * (meanderAmp * 0.25);
         // Pin closer to bankOffset near center so river reliably skirts the city
-        const centerPin = Math.exp(-Math.pow((t - 0.5) * 3.5, 2));
+        const centerPin = Math.exp(-Math.pow((sNorm - 0.5) * 3.5, 2));
         const lateral = bankOffset * centerPin + wave * (1 - centerPin * 0.55);
 
         const px = flowDir.x * along + flowPerp.x * lateral;
         const py = flowDir.y * along + flowPerp.y * lateral;
-        const w = baseWidth * (0.82 + t * 0.42);
+        const w = baseWidth * (0.82 + G.clamp(sNorm, 0, 1.35) * 0.42);
 
         points.push({ x: px, y: py });
         widths.push(w);
@@ -344,6 +354,7 @@
       }
 
       // Carve a subtle riverbed valley depression into the heightmap
+      const maxValleyHalf = baseWidth * 4.2;
       for (let j = 0; j < GRID_SIZE; j++) {
         const wy = -worldRadius + j * cellWorld;
         for (let i = 0; i < GRID_SIZE; i++) {
@@ -351,7 +362,15 @@
           let minDist = Infinity;
           let nearestW = baseWidth;
           for (let k = 0; k < points.length - 1; k++) {
-            const d = G.pointToSegmentDist({ x: wx, y: wy }, points[k], points[k + 1]);
+            const a = points[k];
+            const b = points[k + 1];
+            const minX = a.x < b.x ? a.x : b.x;
+            const maxX = a.x > b.x ? a.x : b.x;
+            if (wx < minX - maxValleyHalf || wx > maxX + maxValleyHalf) continue;
+            const minY = a.y < b.y ? a.y : b.y;
+            const maxY = a.y > b.y ? a.y : b.y;
+            if (wy < minY - maxValleyHalf || wy > maxY + maxValleyHalf) continue;
+            const d = G.pointToSegmentDist({ x: wx, y: wy }, a, b);
             if (d < minDist) {
               minDist = d;
               nearestW = widths[k];
@@ -578,6 +597,8 @@
         gridSize: GRID_SIZE,
         worldRadius,
         urbanRadius,
+        peakUrbanRadius,
+        noiseScale,
         seaAngle,
         mountainAngle
       },

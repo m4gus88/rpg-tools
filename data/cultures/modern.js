@@ -16,11 +16,11 @@
       'Preserved pedestrian Old Town plazas, heritage cathedrals and museums, ring-boulevard trams and metro rail, mid-rise apartment avenues, outdoor café culture, and outer tech parks.',
     densityMultiplier: 1.15,
     layoutStyle: {
-      roadPattern: 'citadel_bazaar_radial',
+      roadPattern: 'organic_european_web',
       centerLabel: 'OLD TOWN PLAZA',
       citadelLabel: 'HERITAGE HILL',
       axes: ['RING BOULEVARD', 'CENTRAL AVENUE'],
-      wallShape: 'circular_or_octagonal'
+      wallShape: 'contour_polygon'
     },
     tierLabels: {
       vicus: 'Commuter Town',
@@ -95,7 +95,7 @@
       centerLabel: 'DOWNTOWN PLAZA',
       citadelLabel: 'CIVIC OVERLOOK',
       axes: ['MAIN STREET', 'METRO PARKWAY'],
-      wallShape: 'rectilinear_enclosure'
+      wallShape: 'contour_polygon'
     },
     tierLabels: {
       vicus: 'Suburban Town',
@@ -169,7 +169,7 @@
       'Ultra-dense transit-oriented skyline centered on bullet-rail and subway super-hubs, glowing commercial arcades, corporate skyscrapers, robotics and electronics campuses, and quiet historic shrines tucked between towers.',
     densityMultiplier: 1.55,
     layoutStyle: {
-      roadPattern: 'hippodamian_grid',
+      roadPattern: 'asian_patchwork_metro',
       centerLabel: 'STATION SQUARE',
       citadelLabel: 'HERITAGE CASTLE PARK',
       axes: ['CHUO DORI', 'BAYSHORE EXPRESSWAY'],

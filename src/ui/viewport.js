@@ -38,6 +38,7 @@
         contours: true,
         districts: true,
         roads: true,
+        parcels: false,
         buildings: true,
         walls: true,
         landmarks: true,
@@ -404,13 +405,17 @@
 
     fitToSettlement() {
       if (this.terrain && this.layout) {
+        const wr = this.terrain.meta.worldRadius || 800;
+        const minDim = Math.min(this._width, this._height);
+        // Scale minZoom dynamically so wide Industrial/Modern metropolitan maps can zoom all the way out to the edges
+        this.camera.minZoom = Math.min(0.08, Math.max(0.008, (minDim * 0.42) / Math.max(1000, wr * 1.1)));
         const civic = this.terrain.anchors.civicCenter;
         this.camera.x = civic.x;
         this.camera.y = civic.y;
         const r = Math.max(this.layout.meta.urbanRadius * 1.45, 180);
-        const minDim = Math.min(this._width, this._height);
         this.camera.zoom = CityGen.core.geom.clamp((minDim * 0.42) / r, this.camera.minZoom, this.camera.maxZoom);
       } else {
+        this.camera.minZoom = 0.08;
         this.camera.x = 0;
         this.camera.y = 0;
         this.camera.zoom = 0.75;
@@ -705,7 +710,7 @@
         this.hud.zoomReadout.textContent = `${Math.round(this.camera.zoom * 100)}%`;
       }
       if (this.hud.scaleBarLine && this.hud.scaleBarLabel) {
-        const niceMeters = [10, 20, 40, 50, 100, 200, 500, 1000, 2000, 5000];
+        const niceMeters = [10, 20, 40, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
         let chosen = 100;
         for (const m of niceMeters) {
           const px = m * this.camera.zoom;
@@ -734,7 +739,7 @@
       const worldTop = this.camera.y - (this._height * 0.5) / this.camera.zoom;
       const worldBottom = this.camera.y + (this._height * 0.5) / this.camera.zoom;
 
-      const steps = [25, 50, 100, 250, 500, 1000];
+      const steps = [25, 50, 100, 250, 500, 1000, 2500, 5000];
       let minorStep = 100;
       for (const s of steps) {
         if (s * this.camera.zoom >= 36) {
@@ -1354,6 +1359,38 @@
         ctx.fillStyle = th.ovalInnerFill;
         ctx.fill();
         ctx.stroke();
+      } else if (b.shape === 'l_shape') {
+        const hw = b.width * 0.5;
+        const hd = b.depth * 0.5;
+        const wx = -hw + b.width * 0.44;
+        const wy = -hd + b.depth * 0.46;
+        ctx.beginPath();
+        ctx.moveTo(-hw, -hd);
+        ctx.lineTo(hw, -hd);
+        ctx.lineTo(hw, wy);
+        ctx.lineTo(wx, wy);
+        ctx.lineTo(wx, hd);
+        ctx.lineTo(-hw, hd);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (b.shape === 'u_shape') {
+        const hw = b.width * 0.5;
+        const hd = b.depth * 0.5;
+        const ix = b.width * 0.22;
+        const iy = -hd + b.depth * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(-hw, -hd);
+        ctx.lineTo(hw, -hd);
+        ctx.lineTo(hw, hd);
+        ctx.lineTo(ix, hd);
+        ctx.lineTo(ix, iy);
+        ctx.lineTo(-ix, iy);
+        ctx.lineTo(-ix, hd);
+        ctx.lineTo(-hw, hd);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       } else {
         const hw = b.width * 0.5;
         const hd = b.depth * 0.5;
@@ -1369,6 +1406,75 @@
         }
       }
 
+      ctx.restore();
+    }
+
+    _drawParcelsWorld(ctx) {
+      if (!this.buildingData || !this.buildingData.buildings || this.buildingData.buildings.length === 0) return;
+      const showAll = Boolean(this.layers.parcels);
+      const selectedBld = this._selected && this._selected.type === 'building' ? this._selected.item : null;
+      const hoveredBld = this._hovered && this._hovered.type === 'building' ? this._hovered.item : null;
+      if (!showAll && !selectedBld && !hoveredBld) return;
+
+      const theme = this.getTheme();
+      const strokeCol =
+        theme.id === 'blueprint'
+          ? 'rgba(147, 197, 253, 0.36)'
+          : theme.id === 'parchment'
+            ? 'rgba(120, 86, 52, 0.34)'
+            : 'rgba(100, 116, 139, 0.38)';
+      const fillCol =
+        theme.id === 'blueprint'
+          ? 'rgba(30, 58, 138, 0.10)'
+          : theme.id === 'parchment'
+            ? 'rgba(180, 142, 92, 0.08)'
+            : 'rgba(148, 163, 184, 0.09)';
+
+      const halfW = (this._width * 0.5) / this.camera.zoom + 60;
+      const halfH = (this._height * 0.5) / this.camera.zoom + 60;
+      const minX = this.camera.x - halfW;
+      const maxX = this.camera.x + halfW;
+      const minY = this.camera.y - halfH;
+      const maxY = this.camera.y + halfH;
+
+      ctx.save();
+      if (showAll) {
+        const list = this.buildingData.buildings;
+        ctx.fillStyle = fillCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = Math.max(0.45, Math.min(1.15, 0.9 / this.camera.zoom));
+        ctx.setLineDash([3.5 / this.camera.zoom, 2.5 / this.camera.zoom]);
+        ctx.beginPath();
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i];
+          if (!b.parcel || !b.parcel.polygon || b.parcel.polygon.length < 3) continue;
+          if (b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
+          const poly = b.parcel.polygon;
+          ctx.moveTo(poly[0].x, poly[0].y);
+          for (let k = 1; k < poly.length; k++) ctx.lineTo(poly[k].x, poly[k].y);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Always outline the selected (or closely hovered) building's exact parcel boundary cleanly
+      const focusBld = selectedBld || (this.camera.zoom >= 0.65 ? hoveredBld : null);
+      if (focusBld && focusBld.parcel && focusBld.parcel.polygon && focusBld.parcel.polygon.length >= 3) {
+        const poly = focusBld.parcel.polygon;
+        ctx.beginPath();
+        ctx.moveTo(poly[0].x, poly[0].y);
+        for (let k = 1; k < poly.length; k++) ctx.lineTo(poly[k].x, poly[k].y);
+        ctx.closePath();
+        ctx.fillStyle = theme.id === 'blueprint' ? 'rgba(253, 224, 71, 0.12)' : 'rgba(245, 158, 11, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = theme.id === 'blueprint' ? '#fde047' : '#d97706';
+        ctx.lineWidth = (selectedBld ? 1.8 : 1.2) / this.camera.zoom;
+        ctx.setLineDash([5 / this.camera.zoom, 3 / this.camera.zoom]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     }
 
@@ -1584,18 +1690,28 @@
 
         ctx.save();
         if (lm.kind === 'civic') {
-          const w = lm.radius * 1.45;
-          const h = lm.radius * 1.05;
           ctx.fillStyle = lmc.civicFill;
           ctx.strokeStyle = isSelected || isHovered ? theme.selectedBuildingStroke : lmc.civicStroke;
           ctx.lineWidth = (isSelected ? 2.4 : 1.6) / this.camera.zoom;
           ctx.beginPath();
-          ctx.rect(lm.point.x - w * 0.5, lm.point.y - h * 0.5, w, h);
+          if (Array.isArray(lm.polygon) && lm.polygon.length >= 3) {
+            lm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+            ctx.closePath();
+          } else {
+            const w = lm.radius * 1.45;
+            const h = lm.radius * 1.05;
+            ctx.rect(lm.point.x - w * 0.5, lm.point.y - h * 0.5, w, h);
+          }
           ctx.fill();
           ctx.stroke();
         } else if (lm.kind === 'citadel') {
           ctx.beginPath();
-          ctx.arc(lm.point.x, lm.point.y, lm.radius, 0, Math.PI * 2);
+          if (Array.isArray(lm.polygon) && lm.polygon.length >= 3) {
+            lm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+            ctx.closePath();
+          } else {
+            ctx.arc(lm.point.x, lm.point.y, lm.radius, 0, Math.PI * 2);
+          }
           ctx.fillStyle = lmc.citadelFill;
           ctx.fill();
           ctx.strokeStyle = isSelected || isHovered ? theme.selectedBuildingStroke : lmc.citadelStroke;
@@ -1619,7 +1735,12 @@
           }
         } else if (lm.kind === 'necropolis') {
           ctx.beginPath();
-          ctx.arc(lm.point.x, lm.point.y, lm.radius * 0.85, 0, Math.PI * 2);
+          if (Array.isArray(lm.polygon) && lm.polygon.length >= 3) {
+            lm.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+            ctx.closePath();
+          } else {
+            ctx.arc(lm.point.x, lm.point.y, lm.radius * 0.85, 0, Math.PI * 2);
+          }
           ctx.fillStyle = lmc.necropolisFill;
           ctx.fill();
           ctx.strokeStyle = lmc.necropolisStroke;
@@ -1765,7 +1886,14 @@
         const pts = rail.points;
         if (!pts || pts.length < 2) continue;
 
-        // Track ballast & steel rail spine
+        // Light ballast under-casing so rail corridors stay clearly legible over dense modern street grids
+        ctx.beginPath();
+        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.strokeStyle = theme.id === 'blueprint' ? 'rgba(13, 34, 59, 0.85)' : 'rgba(248, 250, 252, 0.88)';
+        ctx.lineWidth = Math.max(5.0, 6.2 / this.camera.zoom);
+        ctx.stroke();
+
+        // Steel rail spine
         ctx.beginPath();
         pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.strokeStyle = railCol;
@@ -2003,6 +2131,7 @@
       this._drawRailwaysWorld(ctx);
       this._drawLandmarkGroundsWorld(ctx);
       this._drawHistoricRuinsWorld(ctx);
+      this._drawParcelsWorld(ctx);
       this._drawBuildingsWorld(ctx);
       this._drawWallsWorld(ctx);
       this._drawFactionFocusOverlayWorld(ctx);

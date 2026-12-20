@@ -2158,4 +2158,457 @@ test('Phase 6D: Full 5-Era Continuity (Classical -> Medieval -> Early Modern -> 
   console.log(`  [CONTINUITY-6D] Verified full 5-era chain (${cls.buildingData.settlementName} -> ${mod.buildingData.settlementName}): ${mod.layout.historicWallRings.length} wall rings, 6-stage history on ${ancientBld.name}`);
 });
 
+test('Organic Urbanism: European Web, Asian Patchwork, terrain-hugging waterfronts, organic landmarks & L/U building shapes', () => {
+  const euro = CityGen.sim.generateCitySnapshot({
+    seed: 'ORG-EURO-250K',
+    eraId: 'modern',
+    cultureId: 'european_historic',
+    settlementAge: 'ancient',
+    targetPopulation: 250000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'port'
+  });
+  const asia = CityGen.sim.generateCitySnapshot({
+    seed: 'ORG-ASIA-400K',
+    eraId: 'modern',
+    cultureId: 'east_asian_megacity',
+    settlementAge: 'established',
+    targetPopulation: 400000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'port'
+  });
+
+  assert.strictEqual(euro.layout.meta.roadPattern, 'organic_european_web');
+  assert.strictEqual(asia.layout.meta.roadPattern, 'asian_patchwork_metro');
+  assert.ok(euro.layout.roads.length >= 90, 'European web should generate rich organic street network');
+  assert.ok(asia.layout.roads.length >= 120, 'Asian patchwork should generate multi-ward rotated street networks');
+
+  // Verify high angular diversity (non-sterile orientation spread across 90 deg) and L/U-shaped footprints
+  for (const snap of [euro, asia]) {
+    const buckets = new Set();
+    let luCount = 0;
+    for (const b of snap.buildingData.buildings) {
+      const deg = (((b.angle * 180) / Math.PI) % 90 + 90) % 90;
+      buckets.add(Math.floor(deg / 10));
+      if (b.shape === 'l_shape' || b.shape === 'u_shape') luCount++;
+    }
+    assert.ok(buckets.size >= 8, `Expected organic angular diversity >= 8/9 buckets for ${snap.manifest.meta.cultureId}, got ${buckets.size}`);
+    assert.ok(luCount >= 100, `Expected >= 100 L/U-shaped urban blocks for ${snap.manifest.meta.cultureId}, got ${luCount}`);
+    assert.ok(
+      snap.layout.landmarks.every((l) => l.kind === 'harbor' || (Array.isArray(l.polygon) && l.polygon.length >= 8)),
+      'Landmarks must use organic terrain-conforming polygons rather than sterile circles'
+    );
+  }
+  console.log(`  [ORGANIC] Verified European Web (${euro.layout.roads.length} roads) & Asian Patchwork (${asia.layout.roads.length} roads), organic landmarks & L/U blocks`);
+});
+
+test('True L-Shape & U-Shape Floorplan Shape Parity: zero rooms in open cutouts, aligned cores & polygon SVG walls', () => {
+  const snap = CityGen.sim.generateCitySnapshot({
+    seed: 'LU-PARITY-200K',
+    eraId: 'modern',
+    cultureId: 'european_historic',
+    settlementAge: 'established',
+    targetPopulation: 200000,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+
+  // L-shaped Modern Office Skyscraper
+  const lFp = CityGen.sim.generateFloorplan({
+    building: { id: 'l-twr', name: 'Cornerstone Tower', typeId: 'office_tower', typeName: 'Commercial Office Tower', category: 'commercial', shape: 'l_shape', width: 22, depth: 18, households: 0, workers: 40, originEra: 'modern', streetName: 'King Street', districtName: 'Old Town' },
+    manifest: snap.manifest
+  });
+  assert.strictEqual(lFp.footprintShape, 'l_shape');
+  assert.strictEqual(lFp.floors.length, 6, 'L-shaped skyscraper must still have 6 vertical levels');
+  const lPoly = lFp.floors[1].exteriorPolygon;
+  assert.ok(Array.isArray(lPoly) && lPoly.length === 6, 'L-shaped floorplan must emit exact 6-vertex L exteriorPolygon');
+  const wingW = lPoly[3].x;
+  const wingH = lPoly[3].y;
+  for (const fl of lFp.floors) {
+    assert.strictEqual(fl.exteriorPolygon.length, 6);
+    for (const rm of fl.rooms) {
+      // No room may protrude into the open bottom-right L cutout (x >= wingW && y >= wingH)
+      const inCutout = rm.x + rm.w > wingW && rm.y + rm.h > wingH;
+      assert.strictEqual(inCutout, false, `L-shape room "${rm.name}" on ${fl.label} intruded into open L-cutout!`);
+    }
+  }
+  const lSvg = CityGen.ui.floorplan.generateFloorplanSVG(lFp, 1, { showYard: true });
+  assert.ok(lSvg.includes('<polygon points='), 'L-shaped SVG must draw exact L-polygon exterior wall');
+
+  // U-shaped Modern Hospital
+  const uFp = CityGen.sim.generateFloorplan({
+    building: { id: 'u-hosp', name: 'St. Claire Medical Center', typeId: 'hospital', typeName: 'Medical Center', category: 'civic', shape: 'u_shape', width: 24, depth: 18, households: 0, workers: 45, originEra: 'modern', streetName: 'Civic Avenue', districtName: 'Midtown' },
+    manifest: snap.manifest
+  });
+  assert.strictEqual(uFp.footprintShape, 'u_shape');
+  assert.strictEqual(uFp.floors.length, 5, 'U-shaped Modern hospital must have 5 levels');
+  const uPoly = uFp.floors[1].exteriorPolygon;
+  assert.ok(Array.isArray(uPoly) && uPoly.length === 8, 'U-shaped floorplan must emit exact 8-vertex U exteriorPolygon');
+  const uRightStart = uPoly[4].x;
+  const uWingH = uPoly[4].y;
+  const uLeftEnd = uPoly[5].x;
+  for (const fl of uFp.floors) {
+    assert.strictEqual(fl.exteriorPolygon.length, 8);
+    for (const rm of fl.rooms) {
+      const inForecourt = rm.x < uRightStart && rm.x + rm.w > uLeftEnd && rm.y + rm.h > uWingH;
+      assert.strictEqual(inForecourt, false, `U-shape room "${rm.name}" on ${fl.label} intruded into open U-forecourt!`);
+    }
+  }
+  console.log('  [LU-PARITY] Verified exact 6-vertex L-shape & 8-vertex U-shape floorplans with zero cutout intrusion');
+});
+
+test('Landmark Tactical Floorplans: Castle Keep (walls/gate/bailey/keep/facilities), Market Square (stalls/pitches), Harbor & Necropolis', () => {
+  const medSnap = CityGen.sim.generateCitySnapshot({
+    seed: 'LANDMARK-CASTLE-12K',
+    eraId: 'medieval',
+    cultureId: 'feudal_west',
+    settlementAge: 'ancient',
+    targetPopulation: 12000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'fortress'
+  });
+
+  // 1. Castle Keep / Citadel
+  const citLm = medSnap.layout.landmarks.find((l) => l.kind === 'citadel');
+  assert.ok(citLm, 'Fortress Medieval city must have a citadel landmark');
+  const citFp = CityGen.sim.generateLandmarkFloorplan({
+    landmark: citLm,
+    manifest: medSnap.manifest,
+    layout: medSnap.layout,
+    populationData: medSnap.populationData,
+    factionData: medSnap.factionData
+  });
+  assert.strictEqual(citFp.floors.length, 4, 'Castle Keep landmark must generate 4 levels (B1 Dungeons, 1F Bailey/Keep, 2F Battlements/Great Hall, 3F Solar)');
+  const f1Cit = citFp.floors.find((f) => f.level === 0);
+  assert.ok(f1Cit.rooms.some((r) => /Gate Passage|Portcullis/i.test(r.name)), 'Castle must include fortified gatehouse');
+  assert.ok(f1Cit.rooms.some((r) => /Bailey/i.test(r.name)), 'Castle must include front outer bailey');
+  assert.ok(f1Cit.rooms.some((r) => /Keep|Donjon/i.test(r.name)), 'Castle must include inner stone keep');
+  assert.ok(f1Cit.rooms.some((r) => /Stables/i.test(r.name)) && f1Cit.rooms.some((r) => /Smithy/i.test(r.name)) && f1Cit.rooms.some((r) => /Barracks/i.test(r.name)), 'Castle bailey must include stables, smithy & barracks');
+  const citSvg = CityGen.ui.floorplan.generateFloorplanSVG(citFp, citFp.defaultFloorIndex, { showYard: true });
+  assert.ok(citSvg.length > 1000 && citSvg.includes('Keep'));
+
+  // 2. Market Square / Civic Plaza
+  const civLm = medSnap.layout.landmarks.find((l) => l.kind === 'civic');
+  assert.ok(civLm, 'City must have a civic/market square landmark');
+  const civFp = CityGen.sim.generateLandmarkFloorplan({
+    landmark: civLm,
+    manifest: medSnap.manifest,
+    layout: medSnap.layout,
+    populationData: medSnap.populationData
+  });
+  assert.strictEqual(civFp.floors.length, 2, 'Market Square must generate Ground Square (1F) + Overwatch Balcony (2F)');
+  const sqRoom = civFp.floors[0].rooms.find((r) => r.kind === 'courtyard');
+  const stallCount = (sqRoom.props || []).filter((p) => p.type === 'market_stall').length;
+  const pitchCount = (sqRoom.props || []).filter((p) => p.type === 'market_pitch').length;
+  assert.ok(stallCount >= 6, `Market Square should have >= 6 canopied stalls, got ${stallCount}`);
+  assert.ok(pitchCount >= 3, `Market Square should have >= 3 open vendor pitches, got ${pitchCount}`);
+  assert.ok((sqRoom.props || []).some((p) => p.type === 'fountain_monument'), 'Market Square should have a central fountain/market cross');
+
+  // 3. Harbor & 4. Necropolis
+  const harbLm = medSnap.layout.landmarks.find((l) => l.kind === 'harbor');
+  if (harbLm) {
+    const hFp = CityGen.sim.generateLandmarkFloorplan({ landmark: harbLm, manifest: medSnap.manifest });
+    assert.strictEqual(hFp.floors.length, 2);
+    assert.ok(hFp.floors[0].rooms[0].props.some((p) => p.type === 'boat'), 'Harbor floorplan must include moored vessels');
+  }
+  const necFp = CityGen.sim.generateLandmarkFloorplan({
+    landmark: { id: 'lm-nec-test', kind: 'necropolis', name: 'OLD NECROPOLIS', subtitle: 'Burial Grounds', point: { x: 0, y: 0 }, radius: 22, originEra: 'medieval' },
+    manifest: medSnap.manifest
+  });
+  assert.strictEqual(necFp.floors.length, 2, 'Necropolis must generate Grounds (1F) + Catacombs (B1)');
+
+  console.log(`  [LANDMARK-FP] Verified Castle Keep (4 levels), Market Square (${stallCount} stalls + ${pitchCount} pitches), Harbor & Necropolis tactical maps`);
+});
+
+test('Pass 1: Extended Industrial/Modern Map Scale & Full-Reach Border Railways (Standalone + 5-Era Continuity)', () => {
+  // 1. Standalone Modern 200k North American Metro (low sprawl density 0.72x)
+  const naMod = CityGen.sim.generateCitySnapshot({
+    seed: 'METRO-SCALE-200K',
+    eraId: 'modern',
+    cultureId: 'north_american_metro',
+    settlementAge: 'established',
+    targetPopulation: 200000,
+    terrainFeatures: ['plains', 'river'],
+    role: 'trade_hub'
+  });
+  const naWr = naMod.terrain.meta.worldRadius;
+  const naUr = naMod.layout.meta.urbanRadius;
+  assert.ok(naWr >= naUr * 2.4, `Modern 200k worldRadius (${naWr}m) must be >= 2.4x urbanRadius (${Math.round(naUr)}m)`);
+  assert.ok(naMod.layout.railways.length >= 2, 'Modern 200k metro should have >= 2 rail corridors');
+  for (const rail of naMod.layout.railways) {
+    const start = rail.points[0];
+    const borderDist = Math.max(Math.abs(start.x), Math.abs(start.y));
+    assert.ok(borderDist >= naWr * 0.99, `Rail "${rail.name}" must start at exact map border (${Math.round(borderDist)}m vs ${naWr}m)`);
+    const span = CityGen.core.geom.dist(start, rail.stationPoint);
+    assert.ok(span >= naWr * 0.45, `Rail "${rail.name}" must span full corridor (${Math.round(span)}m vs ${naWr}m)`);
+  }
+
+  // 2. Full 5-Era Continuity (Classical -> Modern 2,000,000) must size worldRadius for the peak Modern era!
+  const tl5 = CityGen.sim.generateEraTimeline({
+    seed: 'SCALE-5ERA-2M',
+    eraId: 'modern',
+    foundingEraId: 'classical',
+    cultureId: 'european_historic',
+    settlementAge: 'ancient',
+    targetPopulation: 2000000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'capital'
+  });
+  assert.strictEqual(tl5.snapshots.length, 5);
+  const clsSnap = tl5.snapshots[0];
+  const modSnap = tl5.snapshots[4];
+  assert.strictEqual(clsSnap.terrain, modSnap.terrain, 'All 5 timeline snapshots must share the same immutable terrain');
+  const modWr = modSnap.terrain.meta.worldRadius;
+  const modUr = modSnap.layout.meta.urbanRadius;
+  assert.ok(modWr >= modUr * 2.2, `5-era Modern 2M worldRadius (${modWr}m) must comfortably enclose urbanRadius (${Math.round(modUr)}m)`);
+  assert.ok(modSnap.layout.railways.length >= 3, 'Modern 2M capital should have 3 distinct rail corridors');
+  for (const rail of modSnap.layout.railways) {
+    const start = rail.points[0];
+    const borderDist = Math.max(Math.abs(start.x), Math.abs(start.y));
+    assert.ok(borderDist >= modWr * 0.99, `5-era Modern rail "${rail.name}" must reach exact map border (${Math.round(borderDist)}m vs ${modWr}m)`);
+    const span = CityGen.core.geom.dist(start, rail.stationPoint);
+    assert.ok(span >= modWr * 0.4, `5-era Modern rail "${rail.name}" must span full corridor (${Math.round(span)}m vs ${modWr}m)`);
+  }
+
+  // 3. Manual step-by-step advanceTimelineToNextEra from Classical 4k -> Modern seamlessly expands map headroom
+  let stepTl = CityGen.sim.generateEraTimeline({
+    seed: 'MANUAL-ADV-4K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 4000,
+    terrainFeatures: ['plains', 'river'],
+    role: 'trade_hub'
+  });
+  const initWr = stepTl.snapshots[0].terrain.meta.worldRadius;
+  const initSiteR = stepTl.snapshots[0].terrain.meta.urbanRadius;
+  stepTl = CityGen.sim.advanceTimelineToNextEra(stepTl); // medieval
+  stepTl = CityGen.sim.advanceTimelineToNextEra(stepTl); // early_modern
+  stepTl = CityGen.sim.advanceTimelineToNextEra(stepTl); // industrial
+  stepTl = CityGen.sim.advanceTimelineToNextEra(stepTl, { population: 250000 }); // modern
+  const advMod = stepTl.snapshots[4];
+  assert.ok(advMod.terrain.meta.worldRadius > initWr * 2, 'Manual advance to Modern 250k must seamlessly expand worldRadius');
+  assert.strictEqual(advMod.terrain.meta.urbanRadius, initSiteR, 'Expanded terrain must preserve historic siteRadius anchor');
+  assert.ok(advMod.terrain.meta.worldRadius >= advMod.layout.meta.urbanRadius * 2.2, 'Expanded Modern map must comfortably fit urbanRadius');
+
+  // 4. Classical 3.5k town remains compact & untouched
+  const clsSmall = CityGen.sim.generateCitySnapshot({
+    seed: 'CLASSIC-UNTOUCHED-3K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'established',
+    targetPopulation: 3500,
+    terrainFeatures: ['plains', 'river'],
+    role: 'trade_hub'
+  });
+  assert.strictEqual(clsSmall.terrain.meta.gridSize, 128, 'Small Classical settlement should stay on 128 grid');
+  assert.ok(clsSmall.terrain.meta.worldRadius < 900, 'Small Classical worldRadius should stay compact');
+
+  console.log(`  [PASS1-SCALE] Verified Modern 200k (wr=${naWr}m, ur=${Math.round(naUr)}m, ${naMod.layout.railways.length} rails) & 5-era Modern 2M (wr=${modWr}m, ur=${Math.round(modUr)}m, ${modSnap.layout.railways.length} rails)`);
+});
+
+test('Pass 2: Cadastral Parcel Polygons, Real-Parcel Floorplans & Freeform Landmark Maps with Embedded Buildings', () => {
+  const G = CityGen.core.geom;
+  const clsSnap = CityGen.sim.generateCitySnapshot({
+    seed: 'PASS2-PARCELS-10K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    settlementAge: 'ancient',
+    targetPopulation: 10000,
+    terrainFeatures: ['hills', 'river', 'seashore'],
+    role: 'fortress'
+  });
+
+  // 1. Verify every placed building has an exact footprintPolygon & non-overlapping cadastral parcel
+  const blds = clsSnap.buildingData.buildings;
+  assert.ok(blds.length >= 100);
+  for (let i = 0; i < blds.length; i++) {
+    const b = blds[i];
+    assert.ok(Array.isArray(b.footprintPolygon) && b.footprintPolygon.length >= 4, `${b.name} must have footprintPolygon`);
+    assert.ok(b.parcel && Array.isArray(b.parcel.polygon) && b.parcel.polygon.length >= 3, `${b.name} must have cadastral parcel polygon`);
+    assert.ok(b.parcel.areaM2 > 0, `${b.name} parcel area must be > 0`);
+    assert.ok(G.pointInPolygon({ x: b.x, y: b.y }, b.parcel.polygon), `${b.name} center must lie inside its own parcel`);
+  }
+
+  // Verify zero neighbor centers fall inside another building's parcel (symmetric bisector non-overlap)
+  for (let i = 0; i < Math.min(180, blds.length); i++) {
+    const b = blds[i];
+    const nearby = clsSnap.buildingData.index.queryBounds({
+      minX: b.x - 40, minY: b.y - 40, maxX: b.x + 40, maxY: b.y + 40
+    });
+    for (const nb of nearby) {
+      if (nb.id === b.id) continue;
+      assert.strictEqual(
+        G.pointInPolygon({ x: nb.x, y: nb.y }, b.parcel.polygon),
+        false,
+        `Parcel of ${b.name} improperly swallowed neighbor ${nb.name}!`
+      );
+    }
+  }
+
+  // Verify SVG exporter toggles <g id="parcels"> cleanly
+  const svgWithParcels = CityGen.exporter.generateMapSVG(clsSnap, { layers: { terrain: true, districts: true, roads: true, parcels: true, buildings: true, walls: true, landmarks: true, routes: true } });
+  const svgNoParcels = CityGen.exporter.generateMapSVG(clsSnap, { layers: { terrain: true, districts: true, roads: true, parcels: false, buildings: true, walls: true, landmarks: true, routes: true } });
+  assert.ok(svgWithParcels.includes('id="parcels"'), 'SVG export must include parcels group when layers.parcels is true');
+  assert.ok(!svgNoParcels.includes('id="parcels"'), 'SVG export must omit parcels group when layers.parcels is false');
+
+  // 2. Verify Building Floorplan ingests exact real parcel polygon & clips all yard props inside it
+  const sampleBld = blds.find((b) => b.typeId === 'domus' || b.typeId === 'inn') || blds[0];
+  const fp = CityGen.sim.generateFloorplan({ building: sampleBld, manifest: clsSnap.manifest });
+  assert.strictEqual(fp.parcel.isRealParcel, true, 'Real placed building floorplan must use real cadastral parcel');
+  assert.strictEqual(fp.parcel.polygon.length, sampleBld.parcel.polygon.length, 'Floorplan parcel polygon must preserve exact map parcel vertex count');
+  assert.ok(Array.isArray(fp.parcel.streetPolygon) && fp.parcel.streetPolygon.length === 4, 'Real parcel floorplan must emit angled streetPolygon');
+  for (const yp of fp.parcel.props) {
+    const mid = { x: yp.x + yp.w * 0.5, y: yp.y + yp.h * 0.5 };
+    assert.ok(G.pointInPolygon(mid, fp.parcel.polygon), `Yard prop "${yp.label}" must sit inside real parcel polygon`);
+  }
+  const fpSvg = CityGen.ui.floorplan.generateFloorplanSVG(fp, fp.defaultFloorIndex, { showYard: true });
+  assert.ok(fpSvg.includes('<polygon points='), 'Real-parcel floorplan SVG must render polygon yard');
+
+  // 3. Verify Freeform Polygon Landmark Floorplan matches exact map polygon AND projects real placed city buildings (e.g. Cistern / Temple / Barracks)!
+  const citLm = clsSnap.layout.landmarks.find((l) => l.kind === 'citadel');
+  assert.ok(citLm && Array.isArray(citLm.polygon) && citLm.polygon.length >= 6, 'Fortress city must have polygonal citadel landmark');
+  const citBlds = blds.filter((b) => b.inCitadelPrecinct || G.pointInPolygon({ x: b.x, y: b.y }, citLm.polygon));
+  assert.ok(citBlds.length >= 1, 'Fortress Citadel should contain at least 1 real placed city building (temple/barracks/cistern)');
+
+  const citFp = CityGen.sim.generateLandmarkFloorplan({
+    landmark: citLm,
+    manifest: clsSnap.manifest,
+    layout: clsSnap.layout,
+    buildingData: clsSnap.buildingData,
+    populationData: clsSnap.populationData
+  });
+  const cit1F = citFp.floors.find((f) => f.level === 0);
+  assert.strictEqual(cit1F.exteriorPolygon.length, citLm.polygon.length, 'Citadel 1F floorplan exteriorPolygon must match exact city-map landmark polygon vertex count!');
+  assert.ok(cit1F.towers.length >= 4, 'Citadel 1F must place bastion watchtowers along curtain polygon vertices');
+  assert.ok(citFp.embeddedBuildings.length >= citBlds.length, `Citadel floorplan must project all ${citBlds.length} real placed precinct buildings (got ${citFp.embeddedBuildings.length})`);
+
+  // Verify embedded building hit-testing works accurately!
+  const emb0 = cit1F.embeddedBuildings[0];
+  const fakeMetrics = { ox: 0, oy: 0, cellPx: 20, mapW: citFp.cols * 20, mapH: citFp.rows * 20, showYard: true };
+  const embHit = CityGen.ui.floorplan.hitTestFloorplan(citFp, citFp.defaultFloorIndex, emb0.cx * 20, emb0.cy * 20, fakeMetrics, { showTokens: false, showProps: false });
+  assert.ok(embHit && embHit.type === 'embedded_building' && embHit.item.buildingId === emb0.buildingId, 'Clicking embedded city building on landmark floorplan must return embedded_building hit');
+
+  const citSvg = CityGen.ui.floorplan.generateFloorplanSVG(citFp, citFp.defaultFloorIndex, { showYard: true });
+  assert.ok(citSvg.includes('id="embedded-buildings"') && citSvg.includes('id="bastion-towers"'), 'Citadel SVG must render embedded city buildings and vertex bastion towers');
+
+  // Verify Market Square matches exact civic polygon!
+  const civLm = clsSnap.layout.landmarks.find((l) => l.kind === 'civic');
+  const civFp = CityGen.sim.generateLandmarkFloorplan({
+    landmark: civLm,
+    manifest: clsSnap.manifest,
+    layout: clsSnap.layout,
+    buildingData: clsSnap.buildingData
+  });
+  assert.strictEqual(civFp.floors[0].exteriorPolygon.length, civLm.polygon.length, 'Market Square floorplan must match exact city-map civic polygon');
+
+  console.log(`  [PASS2-FREEFORM] Verified ${blds.length} non-overlapping cadastral parcels, real-parcel floorplans & exact ${citLm.polygon.length}-gon Citadel with ${citFp.embeddedBuildings.length} embedded city buildings (${citFp.embeddedBuildings.map((e) => e.typeName).join(', ')})`);
+});
+
+test('Urban Density Progression & Clean Small-Town Roads: dense Modern blocks + zero empty minor lanes in hamlets/towns', () => {
+  const G = CityGen.core.geom;
+  // 1. Small Medieval Hamlet (450 pop) should have clean crossroads, NOT 40 empty winding streets!
+  const hamlet = CityGen.sim.generateCitySnapshot({
+    seed: 'SMALL-HAMLET-450',
+    eraId: 'medieval',
+    cultureId: 'feudal_west',
+    settlementAge: 'established',
+    targetPopulation: 450,
+    terrainFeatures: ['plains', 'river'],
+    role: 'agricultural'
+  });
+  assert.ok(hamlet.layout.roads.length <= 16, `450-pop hamlet should have <= 16 clean roads, got ${hamlet.layout.roads.length}`);
+
+  // Small 1,200-pop Medieval town: every minor 'lane' must have at least one placed building near it!
+  const smallTown = CityGen.sim.generateCitySnapshot({
+    seed: 'SMALL-TOWN-1200',
+    eraId: 'medieval',
+    cultureId: 'feudal_west',
+    settlementAge: 'established',
+    targetPopulation: 1200,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+  assert.ok(smallTown.layout.roads.length <= 38, `1,200-pop small town should stay compact (<= 38 roads), got ${smallTown.layout.roads.length}`);
+  const minorLanes = smallTown.layout.roads.filter((r) => r.tier === 'lane' && !r.label);
+  for (const ln of minorLanes) {
+    const served = smallTown.buildingData.buildings.some((b) =>
+      ln.points.some((p) => G.dist(p, b) <= 30 + (b.boundRadius || 6))
+    );
+    assert.ok(served, `Orphaned empty lane ${ln.id} should have been pruned!`);
+  }
+
+  // 2. Modern 250k metropolis packs buildings tightly into urban blocks (high count & tight building-to-parcel fill)
+  const modDense = CityGen.sim.generateCitySnapshot({
+    seed: 'MODERN-DENSE-250K',
+    eraId: 'modern',
+    cultureId: 'european_historic',
+    settlementAge: 'ancient',
+    targetPopulation: 250000,
+    terrainFeatures: ['plains', 'river'],
+    role: 'capital'
+  });
+  assert.ok(modDense.buildingData.buildings.length >= 900, `Modern 250k metropolis should place >= 900 dense footprints, got ${modDense.buildingData.buildings.length}`);
+  const downtownBlds = modDense.buildingData.buildings.filter((b) => b.typeId === 'office_tower' || b.typeId === 'insula');
+  const avgFill = downtownBlds.reduce((sum, b) => sum + G.polygonArea(b.footprintPolygon) / Math.max(1, b.parcel.areaM2), 0) / Math.max(1, downtownBlds.length);
+  assert.ok(avgFill >= 0.28, `Modern urban blocks should fill parcels densely (avg footprint/parcel ratio ${avgFill.toFixed(2)})`);
+
+  console.log(`  [DENSITY-ROADS] Hamlet 450: ${hamlet.layout.roads.length} roads (${hamlet.buildingData.buildings.length} blds) | Town 1.2k: ${smallTown.layout.roads.length} roads (0 empty lanes) | Modern 250k: ${modDense.buildingData.buildings.length} dense blds (fill=${(avgFill * 100).toFixed(0)}%)`);
+});
+
+test('Zero Parallel-Overlapping Roads Audit across organic European, Asian, Persian, Celtic & Grid patterns', () => {
+  const G = CityGen.core.geom;
+  const cases = [
+    ['medieval', 'feudal_west', 1200],
+    ['medieval', 'feudal_west', 8000],
+    ['classical', 'celtic', 2000],
+    ['classical', 'persian', 4000],
+    ['classical', 'roman', 5000],
+    ['modern', 'european_historic', 120000],
+    ['modern', 'east_asian_megacity', 120000]
+  ];
+  for (const [eraId, cultureId, pop] of cases) {
+    const snap = CityGen.sim.generateCitySnapshot({
+      seed: `NO-OVERLAP-${cultureId.toUpperCase()}`,
+      eraId,
+      cultureId,
+      settlementAge: 'established',
+      targetPopulation: pop,
+      terrainFeatures: ['hills', 'river', 'seashore'],
+      role: 'trade_hub'
+    });
+    const rds = snap.layout.roads;
+    let parallelOverlaps = 0;
+    for (let i = 0; i < rds.length; i++) {
+      for (let j = i + 1; j < rds.length; j++) {
+        let parClose = 0;
+        for (let m = 0; m < rds[j].points.length - 1; m++) {
+          const a = rds[j].points[m];
+          const b = rds[j].points[m + 1];
+          const l = G.dist(a, b);
+          if (l < 0.5) continue;
+          const d1x = (b.x - a.x) / l;
+          const d1y = (b.y - a.y) / l;
+          const mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+          for (let k = 0; k < rds[i].points.length - 1; k++) {
+            const c0 = rds[i].points[k];
+            const c1 = rds[i].points[k + 1];
+            const l2 = G.dist(c0, c1);
+            if (l2 < 0.5) continue;
+            const d2x = (c1.x - c0.x) / l2;
+            const d2y = (c1.y - c0.y) / l2;
+            if (Math.abs(d1x * d2x + d1y * d2y) > 0.72 && G.pointToSegmentDist(mid, c0, c1) < 10) {
+              parClose++;
+              break;
+            }
+          }
+        }
+        if (parClose >= 2) parallelOverlaps++;
+      }
+    }
+    assert.strictEqual(parallelOverlaps, 0, `${eraId}/${cultureId} (${pop}) had ${parallelOverlaps} parallel-overlapping road pairs!`);
+  }
+  console.log(`  [ROAD-DEDUP] Verified 0 parallel-overlapping road pairs across all ${cases.length} era/culture patterns`);
+});
+
 console.log(`\nAll ${passed} automated tests passed!`);

@@ -510,6 +510,12 @@
               <span class="stat-key">Footprint &amp; Elevation</span>
               <span class="stat-val">${item.width}m × ${item.depth}m · ${elev}m elev</span>
             </div>
+            ${item.parcel && item.parcel.areaM2 ? `
+              <div class="stat-row">
+                <span class="stat-key">Cadastral Parcel</span>
+                <span class="stat-val">${fmt(item.parcel.areaM2)} m² (${fmt(Math.round(item.parcel.areaM2 * 10.764))} sq ft)</span>
+              </div>
+            ` : ''}
             ${item.representedUnits > 1.2 ? `
               <div class="stat-row">
                 <span class="stat-key">Cluster Scale</span>
@@ -645,6 +651,11 @@
         <section class="section-card">
           <h3 class="section-title">${escapeHtml(item.name)}</h3>
           <p class="section-desc">${escapeHtml(item.subtitle || 'Major civic anchor.')}</p>
+          <div style="margin-bottom:10px">
+            <button type="button" class="btn btn-primary btn-sm" data-open-landmark-floorplan="${escapeHtml(item.id)}">
+              Open Tactical Floorplan (5-ft Grid) →
+            </button>
+          </div>
           <div class="stat-list">
             <div class="stat-row"><span class="stat-key">Anchor Type</span><span class="stat-val">${escapeHtml(item.kind)}</span></div>
             <div class="stat-row"><span class="stat-key">Elevation</span><span class="stat-val">${elev} m</span></div>
@@ -831,6 +842,16 @@
           const bid = btn.getAttribute('data-open-floorplan');
           const b = buildingData && buildingData.buildings.find((x) => x.id === bid);
           if (b) onOpenFloorplan(b);
+        });
+      });
+    }
+    const onOpenLandmarkFloorplan = callbacks && callbacks.onOpenLandmarkFloorplan;
+    if (typeof onOpenLandmarkFloorplan === 'function') {
+      container.querySelectorAll('[data-open-landmark-floorplan]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const lid = btn.getAttribute('data-open-landmark-floorplan');
+          const lm = layout && layout.landmarks && layout.landmarks.find((x) => x.id === lid);
+          if (lm) onOpenLandmarkFloorplan(lm);
         });
       });
     }

@@ -266,36 +266,43 @@
   function traceTerrainRoad(startPt, endPt, terrain, rng, wobbleScale) {
     const G = CityGen.core.geom;
     const totalDist = G.dist(startPt, endPt);
-    const segments = Math.max(6, Math.min(26, Math.round(totalDist / 38)));
+    const segments = Math.max(6, Math.min(28, Math.round(totalDist / Math.max(32, totalDist / 20))));
     const pts = [startPt];
     const dir = G.normalize(G.sub(endPt, startPt));
     const perp = G.perp(dir);
     const phase = rng.float(0, Math.PI * 2);
+    const phase2 = rng.float(0, Math.PI * 2);
     const wobble = (wobbleScale || 0.06) * totalDist;
+    const startElev = terrain.sampleElevation(startPt.x, startPt.y);
+    const endElev = terrain.sampleElevation(endPt.x, endPt.y);
+    const probeStep = Math.max(12, Math.min(44, totalDist * 0.032));
 
     for (let i = 1; i < segments; i++) {
       const t = i / segments;
       const base = G.lerpVec(startPt, endPt, t);
+      const targetElev = G.lerp(startElev, endElev, t);
       const env = Math.sin(t * Math.PI);
-      const offset = Math.sin(t * Math.PI * 2 + phase) * wobble * env;
+      const offset = (Math.sin(t * Math.PI * 2 + phase) * 0.72 + Math.sin(t * Math.PI * 3 + phase2) * 0.28) * wobble * env;
       const candidate = G.add(base, G.scale(perp, offset));
 
-      // Search lateral offsets for dry, river-clear, low-slope footing
+      // Search lateral offsets for dry, river-clear, contour-hugging, low-slope footing
       let bestPt = candidate;
       let bestCost = Infinity;
-      for (let k = -5; k <= 5; k++) {
-        const probe = G.add(candidate, G.scale(perp, k * 14));
+      for (let k = -6; k <= 6; k++) {
+        const probe = G.add(candidate, G.scale(perp, k * probeStep));
         const h = terrain.sampleElevation(probe.x, probe.y);
         const slope = terrain.sampleSlope(probe.x, probe.y);
-        let waterPenalty = h < 1.1 ? 1200 - h * 50 : 0;
+        let waterPenalty = h < 1.1 ? 1400 - h * 60 : 0;
         if (terrain.river) {
           const rInfo = terrain.distToRiver(probe.x, probe.y);
           const safeDist = rInfo.width * 0.72 + 6;
           if (rInfo.dist < safeDist) {
-            waterPenalty += 950 + (safeDist - rInfo.dist) * 25;
+            waterPenalty += 1050 + (safeDist - rInfo.dist) * 28;
           }
         }
-        const cost = waterPenalty + slope * 110 + Math.abs(k) * 3.0;
+        const contourCost = Math.abs(h - targetElev) * 1.15;
+        const slopeCost = slope * 290 + (slope > 0.22 ? (slope - 0.22) * 600 : 0);
+        const cost = waterPenalty + slopeCost + contourCost + Math.abs(k) * 2.4;
         if (cost < bestCost) {
           bestCost = cost;
           bestPt = probe;
@@ -305,6 +312,52 @@
     }
     pts.push(endPt);
     return smoothPolyline(pts, 1);
+  }
+
+  /**
+   * Build an organic, terrain-hugging polygon for landmarks (Acropolis/Citadel hilltop,
+   * Necropolis precinct, or oriented Civic Plaza) so they never look like sterile circles.
+   */
+  function buildOrganicLandmarkPolygon(center, radius, terrain, rng, sides, orientAngle, kind) {
+    const G = CityGen.core.geom;
+    if (kind === 'civic') {
+      const hw = radius * 0.76;
+      const hd = radius * 0.56;
+      const ang = orientAngle || 0;
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      const rot = (lx, ly) => ({ x: center.x + lx * c - ly * s, y: center.y + lx * s + ly * c });
+      // Slightly chamfered organic plaza aligned to main city axis
+      const ch = Math.min(hw, hd) * 0.18;
+      return [
+        rot(-hw + ch, -hd),
+        rot(hw - ch, -hd),
+        rot(hw, -hd + ch),
+        rot(hw, hd - ch),
+        rot(hw - ch, hd),
+        rot(-hw + ch, hd),
+        rot(-hw, hd - ch),
+        rot(-hw, -hd + ch)
+      ];
+    }
+    const n = sides || 12;
+    const p1 = rng.float(0, Math.PI * 2);
+    const p2 = rng.float(0, Math.PI * 2);
+    const centerElev = terrain ? terrain.sampleElevation(center.x, center.y) : 10;
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (orientAngle || 0);
+      let r = radius * (1 + 0.13 * Math.sin(a * 2 + p1) + 0.08 * Math.sin(a * 3 + p2) + rng.float(-0.05, 0.05));
+      if (terrain && kind === 'citadel') {
+        // Hug the hilltop crest: extend slightly along high ridges, pull in on steep drops
+        const probe = { x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r };
+        const h = terrain.sampleElevation(probe.x, probe.y);
+        if (h < centerElev - 6) r *= 0.88;
+        else if (h >= centerElev - 2) r *= 1.07;
+      }
+      pts.push({ x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r });
+    }
+    return pts;
   }
 
   /**
@@ -376,30 +429,72 @@
         rawPts.push({ x: center.x + rot.x, y: center.y + rot.y });
       }
     } else if (wallShape === 'circular_or_octagonal') {
-      const sides = 12;
+      const sides = 16;
+      const p1 = rng.float(0, Math.PI * 2);
       for (let i = 0; i < sides; i++) {
         const ang = (i / sides) * Math.PI * 2 + orientAngle;
-        const r = walledRadius * rng.float(0.95, 1.05);
+        const r = walledRadius * (1 + 0.07 * Math.sin(ang * 2 + p1) + rng.float(-0.04, 0.04));
         rawPts.push({ x: center.x + Math.cos(ang) * r, y: center.y + Math.sin(ang) * r });
       }
     } else {
-      // Greek contour polygon or Celtic organic hillfort
-      const sides = wallShape === 'organic_hillfort' ? 18 : 14;
-      const jitter = wallShape === 'organic_hillfort' ? 0.17 : 0.11;
+      // Organic terrain-conforming contour polygon (multi-lobed valley expansion & ridge hugging — never a sterile circle!)
+      const sides = wallShape === 'organic_hillfort' ? 24 : 26;
+      const ph1 = rng.float(0, Math.PI * 2);
+      const ph2 = rng.float(0, Math.PI * 2);
+      const ph3 = rng.float(0, Math.PI * 2);
+      const amp1 = wallShape === 'organic_hillfort' ? 0.16 : 0.13;
+      const amp2 = wallShape === 'organic_hillfort' ? 0.10 : 0.085;
+      const amp3 = 0.045;
+
+      const radii = [];
       for (let i = 0; i < sides; i++) {
         const ang = (i / sides) * Math.PI * 2;
-        let r = walledRadius * rng.float(1 - jitter, 1 + jitter);
-        // Stretch polygon slightly to enclose the Acropolis / Hilltop Dun
+        const harmonic =
+          1.0 +
+          amp1 * Math.sin(ang * 2 + ph1) +
+          amp2 * Math.sin(ang * 3 + ph2) +
+          amp3 * Math.sin(ang * 5 + ph3);
+        let baseR = walledRadius * harmonic;
+
+        // Probe terrain along this ray: expand gently into flat valleys, pull in tightly along steep slopes
+        let bestR = baseR;
+        let bestScore = Infinity;
+        for (const mult of [0.84, 0.92, 1.0, 1.09, 1.18]) {
+          const testR = baseR * mult;
+          const px = center.x + Math.cos(ang) * testR;
+          const py = center.y + Math.sin(ang) * testR;
+          const h = terrain.sampleElevation(px, py);
+          const slope = terrain.sampleSlope(px, py);
+          const waterPen = h < 1.2 ? 600 : 0;
+          const riverBonus = terrain.river && terrain.distToRiver(px, py).dist < walledRadius * 0.24 ? -12 : 0;
+          const slopePen = slope * 180;
+          const devPen = Math.abs(mult - 1.0) * 32;
+          const sc = waterPen + slopePen + devPen + riverBonus;
+          if (sc < bestScore) {
+            bestScore = sc;
+            bestR = testR;
+          }
+        }
+        let r = bestR;
+
+        // Stretch polygon organically to enclose the Acropolis / Castle Hill
         if (hasAcropolis && citadel) {
           const toCitadel = G.sub(citadel, center);
           const citAng = Math.atan2(toCitadel.y, toCitadel.x);
           const diff = Math.abs(Math.atan2(Math.sin(ang - citAng), Math.cos(ang - citAng)));
-          if (diff < 0.75) {
+          if (diff < 0.78) {
             const needed = G.len(toCitadel) + walledRadius * 0.24;
-            r = Math.max(r, G.lerp(r, needed, Math.cos((diff / 0.75) * Math.PI * 0.5)));
+            r = Math.max(r, G.lerp(r, needed, Math.cos((diff / 0.78) * Math.PI * 0.5)));
           }
         }
-        rawPts.push({ x: center.x + Math.cos(ang) * r, y: center.y + Math.sin(ang) * r });
+        radii.push(r);
+      }
+
+      // Smooth adjacent radii slightly so the perimeter sweeps organically without jagged spikes
+      for (let i = 0; i < sides; i++) {
+        const ang = (i / sides) * Math.PI * 2;
+        const rSm = radii[(i - 1 + sides) % sides] * 0.22 + radii[i] * 0.56 + radii[(i + 1) % sides] * 0.22;
+        rawPts.push({ x: center.x + Math.cos(ang) * rSm, y: center.y + Math.sin(ang) * rSm });
       }
     }
 
@@ -1199,6 +1294,100 @@
     const gates = [];
     const roads = [];
     let roadCounter = 0;
+    const roadSegHash = new G.SpatialHash(Math.max(48, Math.min(260, Math.round(walledRadius * 0.22))));
+    const usedRadialAngles = [];
+
+    function angDiffRad(a, b) {
+      let d = Math.abs(a - b) % (Math.PI * 2);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      return d;
+    }
+
+    function registerRoadSegments(roadObj) {
+      const pts = roadObj.points;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const len = G.dist(a, b);
+        if (len < 0.5) continue;
+        const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+        const seg = { a, b, dir, tier: roadObj.tier, roadId: roadObj.id };
+        roadSegHash.insert(seg, {
+          minX: Math.min(a.x, b.x) - 2,
+          minY: Math.min(a.y, b.y) - 2,
+          maxX: Math.max(a.x, b.x) + 2,
+          maxY: Math.max(a.y, b.y) + 2
+        });
+      }
+    }
+
+    /**
+     * Suppress/trim near-parallel segments that would lie directly on top of an already-placed road,
+     * while preserving clean perpendicular / angled street intersections and crisp T-junction joins!
+     */
+    function filterOverlappingRoadRuns(pts, tier) {
+      if (!pts || pts.length < 2) return [];
+      const overlapTol = tier === 'highway' ? 11 : tier === 'arterial' ? 14 : 11.5;
+      const cosThresh = 0.72; // ~44 deg: only flags parallel/coincident runs, never perpendicular crossings
+
+      const segFlags = [];
+      let totalLen = 0;
+      let overlapLen = 0;
+
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const len = G.dist(a, b);
+        totalLen += len;
+        if (len < 0.5) {
+          segFlags.push(true);
+          continue;
+        }
+        const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+        const mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+        const nearby = roadSegHash.queryBounds({
+          minX: Math.min(a.x, b.x) - overlapTol,
+          minY: Math.min(a.y, b.y) - overlapTol,
+          maxX: Math.max(a.x, b.x) + overlapTol,
+          maxY: Math.max(a.y, b.y) + overlapTol
+        });
+
+        let overlaps = false;
+        for (let k = 0; k < nearby.length; k++) {
+          const es = nearby[k];
+          if (Math.abs(dir.x * es.dir.x + dir.y * es.dir.y) < cosThresh) continue;
+          const dMid = G.pointToSegmentDist(mid, es.a, es.b);
+          if (dMid < overlapTol) {
+            overlaps = true;
+            break;
+          }
+        }
+        segFlags.push(overlaps);
+        if (overlaps) overlapLen += len;
+      }
+
+      if (totalLen < 1) return [];
+      // If a non-highway road mostly duplicates an existing road, discard it completely
+      if (tier !== 'highway' && overlapLen / totalLen > 0.52) return [];
+
+      const runs = [];
+      let cur = [];
+      for (let i = 0; i < segFlags.length; i++) {
+        if (!segFlags[i]) {
+          if (cur.length === 0) cur.push(pts[i]);
+          cur.push(pts[i + 1]);
+        } else {
+          if (cur.length >= 2) {
+            runs.push(cur);
+          }
+          cur = [];
+        }
+      }
+      if (cur.length >= 2) runs.push(cur);
+
+      const minRunLen = tier === 'highway' ? 22 : 16;
+      return runs.filter((r) => polylineLength(r) >= minRunLen);
+    }
 
     // Exclude roads from slicing underneath Citadel summit temples (roads stop neatly at the precinct rim)
     const roadExclusions = [];
@@ -1211,16 +1400,24 @@
       if (!points || points.length < 2) return;
       const cleanChunks = sanitizePolylineAgainstWater(points, terrain, bridges, Boolean(allowBridges), roadExclusions);
       const baseDetails = describeRoad(tier, cultureId, manifest.summary.population, manifest.meta.settlementAge);
+      let labelUsed = false;
       for (let i = 0; i < cleanChunks.length; i++) {
-        roads.push({
-          id: `road-${roadCounter++}`,
-          tier,
-          label: i === 0 ? label || '' : '',
-          points: cleanChunks[i],
-          details: Object.assign({ lengthMeters: polylineLength(cleanChunks[i]) }, baseDetails),
-          originEra: eraId,
-          status: 'active'
-        });
+        const nonOverlapping = filterOverlappingRoadRuns(cleanChunks[i], tier);
+        for (let j = 0; j < nonOverlapping.length; j++) {
+          const run = nonOverlapping[j];
+          const roadObj = {
+            id: `road-${roadCounter++}`,
+            tier,
+            label: !labelUsed && label ? label : '',
+            points: run,
+            details: Object.assign({ lengthMeters: polylineLength(run) }, baseDetails),
+            originEra: eraId,
+            status: 'active'
+          };
+          if (roadObj.label) labelUsed = true;
+          roads.push(roadObj);
+          registerRoadSegments(roadObj);
+        }
       }
     }
 
@@ -1299,9 +1496,29 @@
     }
 
     const neighbors = (region && Array.isArray(region.neighbors)) ? region.neighbors : [];
-    const mapEdgeR = terrain.meta.worldRadius * 0.96;
+    const wr = terrain.meta.worldRadius;
     const seaNeighbors = neighbors.filter((n) => n.routeType === 'sea_lane');
     let seaLaneIndex = 0;
+
+    function rayToMapBorder(origin, angle, radius, margin) {
+      const bound = radius * (margin || 0.995);
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      let tMin = Infinity;
+      if (Math.abs(dx) > 1e-6) {
+        const tx = (dx > 0 ? bound - origin.x : -bound - origin.x) / dx;
+        if (tx > 0 && tx < tMin) tMin = tx;
+      }
+      if (Math.abs(dy) > 1e-6) {
+        const ty = (dy > 0 ? bound - origin.y : -bound - origin.y) / dy;
+        if (ty > 0 && ty < tMin) tMin = ty;
+      }
+      if (!Number.isFinite(tMin)) tMin = bound;
+      return {
+        x: origin.x + dx * tMin,
+        y: origin.y + dy * tMin
+      };
+    }
 
     for (const nb of neighbors) {
       const rad = ((nb.bearingDeg - 90) * Math.PI) / 180;
@@ -1317,7 +1534,7 @@
           : terrain.meta.seaAngle + fanOffset;
         const startPt = harbor.point;
         const mouthPt = G.add(startPt, G.scale(harbor.waterDir, Math.max(55, urbanRadius * 0.36)));
-        const edgePt = { x: Math.cos(exitAngle) * mapEdgeR, y: Math.sin(exitAngle) * mapEdgeR };
+        const edgePt = rayToMapBorder(civic, exitAngle, wr, 0.995);
         const midPt = G.lerpVec(mouthPt, edgePt, 0.5);
         externalRoutes.push({
           id: `route-${nb.id}`,
@@ -1329,15 +1546,18 @@
       }
 
       // Land highway or river-bank trade road
-      // Find a dry, river-clear map-edge entry near the neighbor's bearing
+      // Find a dry, river-clear map-edge entry near the neighbor's bearing, separated cleanly from other highways
       let entryAngle = rad;
-      let edgePt = { x: Math.cos(entryAngle) * mapEdgeR, y: Math.sin(entryAngle) * mapEdgeR };
-      if (!isStrictlyDry(edgePt, terrain, 12)) {
-        for (let step = 1; step <= 14; step++) {
+      let edgePt = rayToMapBorder(civic, entryAngle, wr, 0.995);
+      const isGoodEntry = (ang, pt) =>
+        isStrictlyDry(pt, terrain, 12) && !usedRadialAngles.some((u) => angDiffRad(u, ang) < 0.45);
+
+      if (!isGoodEntry(entryAngle, edgePt)) {
+        for (let step = 1; step <= 18; step++) {
           for (const sign of [1, -1]) {
             const testAng = rad + sign * step * 0.14;
-            const testPt = { x: Math.cos(testAng) * mapEdgeR, y: Math.sin(testAng) * mapEdgeR };
-            if (isStrictlyDry(testPt, terrain, 12)) {
+            const testPt = rayToMapBorder(civic, testAng, wr, 0.995);
+            if (isGoodEntry(testAng, testPt)) {
               entryAngle = testAng;
               edgePt = testPt;
               step = 99;
@@ -1346,6 +1566,7 @@
           }
         }
       }
+      usedRadialAngles.push(entryAngle);
 
       // Route highway cleanly across bridges whenever it meets the meandering river
       const routed = routeRoadWithBridges(edgePt, civic, 0.06);
@@ -1389,11 +1610,15 @@
       }
     }
 
-    // Add a Harbor Gate if harbor lies just outside the wall
+    // Add a Harbor Gate & Harbor Way if harbor exists (tracked so cultural patterns don't draw a duplicate road on top!)
+    let harborRoadAdded = false;
     if (fort.wallType !== 'none' && harbor) {
       const harborRouted = routeRoadWithBridges(civic, harbor.point, 0.03);
       const toHarbor = harborRouted.points;
-      addRoad(toHarbor, 'arterial', 'Harbor Way', true);
+      const harborLabel = roadPattern === 'river_processional_axis' ? 'Processional Way (Dromos)' : roadPattern === 'asian_patchwork_metro' ? 'Bayshore Dori' : 'Harbor Way';
+      addRoad(toHarbor, 'arterial', harborLabel, true);
+      harborRoadAdded = true;
+      usedRadialAngles.push(Math.atan2(harbor.point.y - civic.y, harbor.point.x - civic.x));
       for (let i = 0; i < toHarbor.length - 1; i++) {
         let hitFound = false;
         for (let j = 0; j < wallPolygon.length; j++) {
@@ -1460,8 +1685,325 @@
     const gridBasisY = { x: -gridBasisX.y, y: gridBasisX.x };
     const isMetroLayout = walledRadius > 620;
 
-    if (roadPattern === 'roman_castrum_grid') {
-      // Roman / Modern Grid: Cardo & Decumanus + rectilinear insulae/avenue grid spanning full envelope
+    /**
+     * Trace scenic riverbank embankments & coastal waterfront promenades hugging real terrain waterlines.
+     */
+    function addWaterfrontRoads(tier) {
+      const roadTier = tier || 'secondary';
+      // 1. Riverbank Embankment Roads (parallel to meandering river on both dry banks)
+      if (terrain.river && Array.isArray(terrain.river.points) && terrain.river.points.length >= 4) {
+        const rPts = terrain.river.points;
+        const rHalf = (terrain.river.width || 24) * 0.5;
+        const bankOff = rHalf + Math.max(15, Math.min(34, walledRadius * 0.04));
+        for (const side of [-1, 1]) {
+          let strip = [];
+          for (let i = 0; i < rPts.length; i++) {
+            const prev = rPts[Math.max(0, i - 1)];
+            const next = rPts[Math.min(rPts.length - 1, i + 1)];
+            const tang = G.normalize(G.sub(next, prev));
+            const nrm = G.perp(tang);
+            const pt = {
+              x: rPts[i].x + nrm.x * bankOff * side,
+              y: rPts[i].y + nrm.y * bankOff * side
+            };
+            const inRange = G.dist(pt, civic) <= walledRadius * 1.06;
+            const inside = !clipBounds || G.pointInPolygon(pt, clipBounds);
+            if (inRange && inside && isStrictlyDry(pt, terrain, 3.0) && terrain.sampleSlope(pt.x, pt.y) < 0.34) {
+              strip.push(pt);
+            } else {
+              if (strip.length >= 3) addRoad(smoothPolyline(strip, 1), roadTier);
+              strip = [];
+            }
+          }
+          if (strip.length >= 3) addRoad(smoothPolyline(strip, 1), roadTier);
+        }
+      }
+      // 2. Coastal Corniche / Waterfront Drive along shoreline bays
+      if (terrain.meta.features.includes('seashore') && wallPolygon.length >= 8) {
+        let coastStrip = [];
+        for (let i = 0; i <= wallPolygon.length; i++) {
+          const wp = wallPolygon[i % wallPolygon.length];
+          const toCenter = G.normalize(G.sub(civic, wp));
+          const seaProbe = G.add(wp, G.scale(toCenter, -Math.max(24, walledRadius * 0.09)));
+          const nearSea = terrain.sampleElevation(seaProbe.x, seaProbe.y) < 1.2;
+          if (nearSea) {
+            const inland = G.add(wp, G.scale(toCenter, Math.max(16, walledRadius * 0.045)));
+            if (isStrictlyDry(inland, terrain, 3.0)) {
+              coastStrip.push(inland);
+            } else {
+              if (coastStrip.length >= 3) addRoad(smoothPolyline(coastStrip, 1), roadTier);
+              coastStrip = [];
+            }
+          } else {
+            if (coastStrip.length >= 3) addRoad(smoothPolyline(coastStrip, 1), roadTier);
+            coastStrip = [];
+          }
+        }
+        if (coastStrip.length >= 3) addRoad(smoothPolyline(coastStrip, 1), roadTier);
+      }
+    }
+
+    /**
+     * Trace an organic ring road that mirrors the actual deformed terrain perimeter (NOT a sterile circle!).
+     */
+    function addWallConformingRing(ratio, tier, wobbleAmt) {
+      if (!wallPolygon || wallPolygon.length < 6) return;
+      const wAmp = wobbleAmt || 0.05;
+      const ph = rng.float(0, Math.PI * 2);
+      const pts = [];
+      const n = wallPolygon.length;
+      for (let i = 0; i <= n; i++) {
+        const wp = wallPolygon[i % n];
+        const ang = Math.atan2(wp.y - civic.y, wp.x - civic.x);
+        const rScale = ratio * (1 + wAmp * Math.sin(ang * 3 + ph) + rng.float(-0.025, 0.025));
+        let pt = G.lerpVec(civic, wp, G.clamp(rScale, 0.16, 0.94));
+        // Nudge away from steep slopes onto gentler elevation contours
+        if (terrain.sampleSlope(pt.x, pt.y) > 0.22) {
+          const dir = G.normalize(G.sub(pt, civic));
+          const altIn = G.add(pt, G.scale(dir, -Math.max(14, walledRadius * 0.05)));
+          const altOut = G.add(pt, G.scale(dir, Math.max(14, walledRadius * 0.05)));
+          if (terrain.sampleSlope(altIn.x, altIn.y) < terrain.sampleSlope(pt.x, pt.y)) pt = altIn;
+          else if (terrain.sampleSlope(altOut.x, altOut.y) < terrain.sampleSlope(pt.x, pt.y)) pt = altOut;
+        }
+        pts.push(pt);
+      }
+      const smoothed = smoothPolyline(pts, 1);
+      addRoad(smoothed, tier, '', false);
+    }
+
+    /**
+     * Subdivide the urban footprint into organic Voronoi neighborhood wards, each with its own
+     * locally rotated street orientation (aligned to local river bend, hillside contour, or arterial!)
+     * so European and East Asian cities form a rich, authentic patchwork instead of one sterile grid.
+     */
+    function addPatchworkWardStreets(wardCount, spacingMult, styleMode) {
+      const envPoly = clipBounds && clipBounds.length >= 3 ? clipBounds : wallPolygon;
+      if (!envPoly || envPoly.length < 3) return;
+      const isAsian = styleMode === 'asian';
+      const seeds = [];
+      // Place organic ward seeds inside the city envelope using golden-angle spiral + jitter
+      const golden = 2.399963229728653;
+      for (let i = 0; i < wardCount; i++) {
+        const frac = (i + 0.5) / wardCount;
+        const r = Math.sqrt(frac) * walledRadius * 0.88;
+        const ang = i * golden + orientAngle + rng.float(-0.28, 0.28);
+        const pt = { x: civic.x + Math.cos(ang) * r, y: civic.y + Math.sin(ang) * r };
+        if (!G.pointInPolygon(pt, envPoly) || !isStrictlyDry(pt, terrain, 4)) continue;
+
+        // Pick a locally meaningful street orientation for THIS ward:
+        // align to river tangent if near river, contour tangent if on a hillside, or radial tangent + local drift!
+        let localAng = ang + rng.float(-0.55, 0.55);
+        if (terrain.river && terrain.distToRiver(pt.x, pt.y).dist < walledRadius * 0.28) {
+          localAng = terrain.river.flowAngle + rng.float(-0.22, 0.22);
+        } else if (terrain.sampleSlope(pt.x, pt.y) > 0.14) {
+          // Follow elevation contour perpendicular to steepest gradient
+          const eps = 12;
+          const gx = terrain.sampleElevation(pt.x + eps, pt.y) - terrain.sampleElevation(pt.x - eps, pt.y);
+          const gy = terrain.sampleElevation(pt.x, pt.y + eps) - terrain.sampleElevation(pt.x, pt.y - eps);
+          localAng = Math.atan2(gy, gx) + Math.PI * 0.5 + rng.float(-0.15, 0.15);
+        } else if (isAsian) {
+          // East Asian patchwork: crisp local grids rotated at distinct 15–70° angles from neighbors
+          localAng = orientAngle + rng.float(-1.1, 1.1);
+        }
+        seeds.push({ x: pt.x, y: pt.y, angle: localAng, dist: r });
+      }
+      if (seeds.length < 3) return;
+
+      const baseStep = isMetroLayout
+        ? Math.max(58, (walledRadius * 0.94) / Math.min(13, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 2.1))))
+        : G.clamp(walledRadius / 4.8, 28, 52);
+      const stepA = baseStep * (spacingMult || 1.0);
+      const stepB = stepA * (isAsian ? rng.float(0.85, 1.2) : rng.float(1.15, 1.55));
+      const clipStep = Math.max(8, Math.min(26, stepA * 0.25));
+
+      for (let i = 0; i < seeds.length; i++) {
+        const cell = buildVoronoiCell(seeds, i, envPoly);
+        if (!cell || cell.length < 3 || G.polygonArea(cell) < stepA * stepA * 0.65) continue;
+
+        const cent = G.polygonCentroid(cell);
+        let maxR = 0;
+        for (let v = 0; v < cell.length; v++) {
+          const d = G.dist(cent, cell[v]);
+          if (d > maxR) maxR = d;
+        }
+        const ux = { x: Math.cos(seeds[i].angle), y: Math.sin(seeds[i].angle) };
+        const uy = { x: -ux.y, y: ux.x };
+        const halfA = Math.min(6, Math.max(1, Math.floor(maxR / stepA)));
+        const halfB = Math.min(5, Math.max(1, Math.floor(maxR / stepB)));
+
+        // Subtle curved/organic deflection for European streets vs crisp angled mini-grids for Asian wards
+        const curveWobble = isAsian ? 0.0 : rng.float(0.025, 0.055);
+
+        for (let k = -halfA; k <= halfA; k++) {
+          const off = k * stepA + (isAsian ? 0 : rng.float(-stepA * 0.14, stepA * 0.14));
+          const p0 = G.add(G.add(cent, G.scale(ux, off)), G.scale(uy, -maxR * 1.05));
+          const p1 = G.add(G.add(cent, G.scale(ux, off)), G.scale(uy, maxR * 1.05));
+          const chunks = clipSegmentToDryPolygon(p0, p1, cell, terrain, false, clipStep);
+          for (const ch of chunks) {
+            if (polylineLength(ch) < stepA * 0.45) continue;
+            if (curveWobble > 0 && ch.length >= 3) {
+              const midIdx = Math.floor(ch.length * 0.5);
+              const bow = (k % 2 === 0 ? 1 : -1) * polylineLength(ch) * curveWobble;
+              const bent = ch.map((pt, idx) => {
+                const env = Math.sin((idx / (ch.length - 1)) * Math.PI);
+                return { x: pt.x + ux.x * bow * env, y: pt.y + ux.y * bow * env };
+              });
+              addRoad(bent, k === 0 ? 'secondary' : 'lane');
+            } else {
+              addRoad(ch, k === 0 && isAsian ? 'secondary' : 'lane');
+            }
+          }
+        }
+        for (let k = -halfB; k <= halfB; k++) {
+          if (!isAsian && rng.chance(0.28)) continue; // Organic European irregular T-junctions & longer blocks
+          const off = k * stepB + (isAsian ? 0 : rng.float(-stepB * 0.16, stepB * 0.16));
+          const p0 = G.add(G.add(cent, G.scale(uy, off)), G.scale(ux, -maxR * 1.05));
+          const p1 = G.add(G.add(cent, G.scale(uy, off)), G.scale(ux, maxR * 1.05));
+          const chunks = clipSegmentToDryPolygon(p0, p1, cell, terrain, false, clipStep);
+          for (const ch of chunks) {
+            if (polylineLength(ch) < stepA * 0.4) continue;
+            addRoad(ch, 'lane');
+          }
+        }
+      }
+    }
+
+    const popForRoads = manifest.summary.population || 1500;
+    const isHamlet = popForRoads < 750 || walledRadius < 110;
+    const isSmallTown = !isHamlet && (popForRoads < 2400 || walledRadius < 185);
+
+    if (roadPattern === 'organic_european_web') {
+      // European Historic & Modern Web (London / Prague / Paris / Vienna / Florence / Medieval Borough):
+      // Scales cleanly from quiet village crossroads (hamlets) to dense multi-ward historic metropolises!
+      if (!isHamlet) {
+        addWaterfrontRoads('secondary');
+      }
+
+      // 1. Organic arterial spines linking historic square to citadel & harbor (gates already sit on incoming highways!)
+      if (citadel) {
+        addRoad(routeRoadWithBridges(civic, citadel, 0.09).points, 'arterial', 'Castle Way', true);
+        usedRadialAngles.push(Math.atan2(citadel.y - civic.y, citadel.x - civic.x));
+      }
+      if (harbor && !harborRoadAdded) {
+        addRoad(routeRoadWithBridges(civic, harbor.point, 0.07).points, 'arterial', 'Harbor Street', true);
+        harborRoadAdded = true;
+        usedRadialAngles.push(Math.atan2(harbor.point.y - civic.y, harbor.point.x - civic.x));
+      }
+
+      if (isHamlet) {
+        // Quiet hamlet/village: external roads converging at the green + 1 short curving village lane
+        const ang1 = orientAngle + rng.float(-0.3, 0.3);
+        const pA = pullToDryLand({ x: civic.x + Math.cos(ang1) * walledRadius * 0.78, y: civic.y + Math.sin(ang1) * walledRadius * 0.78 }, civic, terrain, 1.2);
+        const pB = pullToDryLand({ x: civic.x - Math.cos(ang1) * walledRadius * 0.78, y: civic.y - Math.sin(ang1) * walledRadius * 0.78 }, civic, terrain, 1.2);
+        addRoad(traceTerrainRoad(pA, pB, terrain, rng, 0.06), 'secondary');
+      } else {
+        // Add asymmetric secondary historic avenues in open gaps between existing highways/radials!
+        const extraSpokes = isMetroLayout
+          ? Math.min(8, Math.max(4, Math.round(4 + Math.log2(walledRadius / 500) * 1.5)))
+          : isSmallTown
+            ? 1
+            : 3;
+        for (let s = 0; s < extraSpokes; s++) {
+          const ang = (s / Math.max(1, extraSpokes)) * Math.PI * 2 + orientAngle + rng.float(-0.34, 0.34);
+          if (usedRadialAngles.some((u) => angDiffRad(u, ang) < 0.42)) continue;
+          usedRadialAngles.push(ang);
+          const tip = pullToDryLand(
+            { x: civic.x + Math.cos(ang) * walledRadius * 0.94, y: civic.y + Math.sin(ang) * walledRadius * 0.94 },
+            civic,
+            terrain,
+            1.2
+          );
+          addRoad(traceTerrainRoad(civic, tip, terrain, rng, 0.09), s % 2 === 0 ? 'arterial' : 'secondary');
+        }
+
+        // 2. Asymmetric wall-conforming ring roads (never circular!)
+        const ringRatios = isMetroLayout
+          ? walledRadius > 2200
+            ? [0.28, 0.50, 0.70, 0.87]
+            : [0.34, 0.62, 0.84]
+          : isSmallTown
+            ? [0.56]
+            : walledRadius > 240
+              ? [0.42, 0.74]
+              : [0.56];
+        ringRatios.forEach((ratio, idx) => {
+          addWallConformingRing(ratio, idx === 0 || idx === ringRatios.length - 1 ? 'secondary' : 'lane', 0.06);
+        });
+
+        // 3. Patchwork organic European quarters (reserved for real cities >= 2,400 pop so small towns stay clean!)
+        if (isSmallTown) {
+          // 2 gentle cross-lanes linking the ring road to the central market green
+          for (let l = 0; l < 2; l++) {
+            const ang = orientAngle + l * Math.PI * 0.52 + rng.float(-0.2, 0.2);
+            const pA = pullToDryLand({ x: civic.x + Math.cos(ang) * walledRadius * 0.62, y: civic.y + Math.sin(ang) * walledRadius * 0.62 }, civic, terrain, 1.2);
+            const pB = pullToDryLand({ x: civic.x + Math.cos(ang + 1.55) * walledRadius * 0.62, y: civic.y + Math.sin(ang + 1.55) * walledRadius * 0.62 }, civic, terrain, 1.2);
+            addRoad(traceTerrainRoad(pA, pB, terrain, rng, 0.06), 'lane');
+          }
+        } else {
+          const wardCount = isMetroLayout
+            ? Math.min(20, Math.max(10, Math.round(9 + Math.log2(walledRadius / 500) * 3.5)))
+            : Math.max(5, Math.min(9, Math.round(walledRadius / 48)));
+          addPatchworkWardStreets(wardCount, 1.05, 'european');
+        }
+      }
+    } else if (roadPattern === 'asian_patchwork_metro') {
+      // East Asian Patchwork (Tokyo / Osaka / Edo / Seoul)
+      if (!isHamlet) {
+        addWaterfrontRoads('arterial');
+      }
+
+      if (citadel) {
+        addRoad(routeRoadWithBridges(civic, citadel, 0.06).points, 'arterial', 'Castle Approach', true);
+        usedRadialAngles.push(Math.atan2(citadel.y - civic.y, citadel.x - civic.x));
+      }
+      if (harbor && !harborRoadAdded) {
+        addRoad(routeRoadWithBridges(civic, harbor.point, 0.05).points, 'arterial', 'Bayshore Dori', true);
+        harborRoadAdded = true;
+        usedRadialAngles.push(Math.atan2(harbor.point.y - civic.y, harbor.point.x - civic.x));
+      }
+
+      if (isHamlet) {
+        const ang1 = orientAngle + rng.float(-0.2, 0.2);
+        const pA = pullToDryLand({ x: civic.x + Math.cos(ang1) * walledRadius * 0.76, y: civic.y + Math.sin(ang1) * walledRadius * 0.76 }, civic, terrain, 1.2);
+        const pB = pullToDryLand({ x: civic.x - Math.cos(ang1) * walledRadius * 0.76, y: civic.y - Math.sin(ang1) * walledRadius * 0.76 }, civic, terrain, 1.2);
+        addRoad(traceTerrainRoad(pA, pB, terrain, rng, 0.04), 'secondary');
+      } else {
+        const trunkSpokes = isMetroLayout
+          ? Math.min(7, Math.max(4, Math.round(4 + Math.log2(walledRadius / 500) * 1.2)))
+          : isSmallTown
+            ? 2
+            : 3;
+        for (let s = 0; s < trunkSpokes; s++) {
+          const ang = (s / trunkSpokes) * Math.PI * 2 + orientAngle + rng.float(-0.28, 0.28);
+          if (usedRadialAngles.some((u) => angDiffRad(u, ang) < 0.42)) continue;
+          usedRadialAngles.push(ang);
+          const tip = pullToDryLand(
+            { x: civic.x + Math.cos(ang) * walledRadius * 0.95, y: civic.y + Math.sin(ang) * walledRadius * 0.95 },
+            civic,
+            terrain,
+            1.2
+          );
+          addRoad(traceTerrainRoad(civic, tip, terrain, rng, 0.07), 'arterial');
+        }
+
+        const ringRatios = isMetroLayout
+          ? walledRadius > 2200
+            ? [0.30, 0.56, 0.80]
+            : [0.38, 0.72]
+          : isSmallTown
+            ? [0.58]
+            : [0.48, 0.78];
+        ringRatios.forEach((ratio) => addWallConformingRing(ratio, 'secondary', 0.045));
+
+        if (!isSmallTown) {
+          const wardCount = isMetroLayout
+            ? Math.min(22, Math.max(11, Math.round(10 + Math.log2(walledRadius / 500) * 4.0)))
+            : Math.max(6, Math.min(10, Math.round(walledRadius / 44)));
+          addPatchworkWardStreets(wardCount, 0.92, 'asian');
+        }
+      }
+    } else if (roadPattern === 'roman_castrum_grid') {
+      // Roman / North American / Colonial Grid: Crisp rectilinear avenues + waterfront drive & optional Broadway diagonal!
       const reach = walledRadius * 1.12;
       const cardoChunks = clipSegmentToDryPolygon(
         G.add(civic, G.scale(gridBasisY, -reach)),
@@ -1483,10 +2025,18 @@
 
       const halfGrid = isMetroLayout
         ? Math.min(12, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 2.0)))
-        : 6;
+        : isHamlet
+          ? 2
+          : isSmallTown
+            ? 3
+            : 6;
       const blockStep = isMetroLayout
         ? Math.max(64, (walledRadius * 0.96) / halfGrid)
-        : G.clamp(walledRadius / 4.2, 34, 64);
+        : isHamlet
+          ? G.clamp(walledRadius / 2.2, 34, 52)
+          : isSmallTown
+            ? G.clamp(walledRadius / 3.2, 36, 58)
+            : G.clamp(walledRadius / 4.2, 34, 64);
 
       for (let k = -halfGrid; k <= halfGrid; k++) {
         if (k === 0) continue;
@@ -1518,18 +2068,38 @@
         );
         hChunks.forEach((c) => addRoad(c, tier));
       }
+
+      // Modern/Industrial American & Latin American metros get waterfront drives + a historic diagonal avenue (like Broadway/Paseo)
+      if (eraId === 'modern' || eraId === 'industrial') {
+        addWaterfrontRoads('secondary');
+        if (gates.length > 0) {
+          addRoad(routeRoadWithBridges(civic, gates[0].point, 0.03).points, 'arterial', '', true);
+        }
+      }
     } else if (roadPattern === 'hippodamian_grid') {
-      // Greek / East Asian / Latin Metro: Elongated rectangular blocks spanning full city envelope
+      // Greek Hippodamian Grid: Elongated rectangular blocks + waterfront quay + winding Sacred Way to Acropolis
       const reach = walledRadius * 1.15;
       const halfX = isMetroLayout
         ? Math.min(12, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 2.0)))
-        : 6;
+        : isHamlet
+          ? 2
+          : isSmallTown
+            ? 3
+            : 6;
       const halfY = isMetroLayout
         ? Math.min(9, Math.max(6, Math.round(halfX * 0.72)))
-        : 5;
+        : isHamlet
+          ? 2
+          : isSmallTown
+            ? 3
+            : 5;
       const stepX = isMetroLayout
         ? Math.max(56, (walledRadius * 0.96) / halfX)
-        : G.clamp(walledRadius / 4.8, 30, 56);
+        : isHamlet
+          ? G.clamp(walledRadius / 2.3, 32, 48)
+          : isSmallTown
+            ? G.clamp(walledRadius / 3.4, 32, 54)
+            : G.clamp(walledRadius / 4.8, 30, 56);
       const stepY = isMetroLayout
         ? Math.max(86, (walledRadius * 0.96) / halfY)
         : stepX * 1.55;
@@ -1573,72 +2143,85 @@
         addRoad(routeRoadWithBridges(civic, citadel, 0.1).points, 'arterial', 'Sacred Way', true);
       }
     } else if (roadPattern === 'citadel_bazaar_radial') {
-      // Persian / European Haussmann / Gulf Radial: Concentric ring avenues + radial boulevards
+      // Persian / Islamic Medina / Ottoman / Eastern / Gulf:
+      // Scales cleanly from compact bazaar village to dense multi-ring Medina!
+      if (!isHamlet) {
+        addWaterfrontRoads('secondary');
+      }
+
       const ringCount = isMetroLayout
-        ? Math.min(7, Math.max(4, Math.round(3 + Math.log2(walledRadius / 480) * 1.4)))
-        : walledRadius > 260
-          ? 3
-          : 2;
-      const segs = isMetroLayout ? Math.min(44, Math.max(28, ringCount * 6)) : 24;
+        ? Math.min(6, Math.max(3, Math.round(3 + Math.log2(walledRadius / 480) * 1.2)))
+        : isHamlet
+          ? 1
+          : isSmallTown
+            ? 1
+            : walledRadius > 260
+              ? 3
+              : 2;
       for (let rIdx = 1; rIdx <= ringCount; rIdx++) {
-        const r = (walledRadius * rIdx) / (ringCount + (isMetroLayout ? 0.65 : 0.85));
-        let ringPts = [];
-        for (let s = 0; s <= segs; s++) {
-          const ang = (s / segs) * Math.PI * 2;
-          const pt = {
-            x: civic.x + Math.cos(ang) * r * rng.float(0.95, 1.05),
-            y: civic.y + Math.sin(ang) * r * rng.float(0.95, 1.05)
-          };
-          const dry = terrain.sampleElevation(pt.x, pt.y) >= 1.0 && !terrain.isInRiver(pt.x, pt.y);
-          const inside = !clipBounds || G.pointInPolygon(pt, clipBounds);
-          if (dry && inside) {
-            ringPts.push(pt);
-          } else {
-            if (ringPts.length >= 2) {
-              addRoad(smoothPolyline(ringPts, 1), rIdx === 1 || (isMetroLayout && rIdx % 2 === 1) ? 'secondary' : 'lane');
-            }
-            ringPts = [];
-          }
-        }
-        if (ringPts.length >= 2) {
-          addRoad(smoothPolyline(ringPts, 1), rIdx === 1 || (isMetroLayout && rIdx % 2 === 1) ? 'secondary' : 'lane');
-        }
+        const ratio = isHamlet ? 0.52 : rIdx / (ringCount + 0.55);
+        addWallConformingRing(ratio, rIdx === 1 || (isMetroLayout && rIdx % 2 === 1) ? 'secondary' : 'lane', 0.075);
       }
 
       const spokeCount = isMetroLayout
-        ? Math.min(14, Math.max(9, Math.round(7 + Math.log2(walledRadius / 480) * 2.2)))
-        : 7;
+        ? Math.min(12, Math.max(8, Math.round(7 + Math.log2(walledRadius / 480) * 1.8)))
+        : isHamlet
+          ? 2
+          : isSmallTown
+            ? 4
+            : 7;
       for (let s = 0; s < spokeCount; s++) {
-        const ang = (s / spokeCount) * Math.PI * 2 + orientAngle;
+        const ang = (s / spokeCount) * Math.PI * 2 + orientAngle + rng.float(-0.22, 0.22);
+        if (usedRadialAngles.some((u) => angDiffRad(u, ang) < 0.38)) continue;
+        usedRadialAngles.push(ang);
         const tip = pullToDryLand(
           { x: civic.x + Math.cos(ang) * walledRadius * 0.96, y: civic.y + Math.sin(ang) * walledRadius * 0.96 },
           civic,
           terrain,
           1.2
         );
-        addRoad(traceTerrainRoad(civic, tip, terrain, rng, 0.08), s % 2 === 0 ? 'arterial' : 'secondary');
+        addRoad(traceTerrainRoad(civic, tip, terrain, rng, 0.10), s % 2 === 0 ? 'arterial' : 'secondary');
       }
       if (citadel) {
-        addRoad(routeRoadWithBridges(civic, citadel, 0.05).points, 'arterial', 'Royal Citadel Road', true);
+        addRoad(routeRoadWithBridges(civic, citadel, 0.06).points, 'arterial', 'Royal Citadel Road', true);
+      }
+
+      // Crooked Medina / Mahalle / Bazaar neighborhood cross-alleys (reserved for full cities >= 2,400 pop!)
+      if (!isHamlet && !isSmallTown) {
+        const medinaWards = isMetroLayout
+          ? Math.min(14, Math.max(8, Math.round(7 + Math.log2(walledRadius / 480) * 2.5)))
+          : 5;
+        addPatchworkWardStreets(medinaWards, 1.18, 'european');
       }
     } else if (roadPattern === 'river_processional_axis') {
       // Egyptian / Waterfront Axial: Processional spine + river-parallel avenues spanning full envelope
       const reach = walledRadius * 1.12;
-      if (harbor) {
+      if (harbor && !harborRoadAdded) {
         addRoad(routeRoadWithBridges(harbor.point, civic, 0.02).points, 'arterial', 'Processional Way (Dromos)', true);
+        harborRoadAdded = true;
       }
       if (citadel) {
         addRoad(routeRoadWithBridges(civic, citadel, 0.03).points, 'arterial', 'Nomarch Avenue', true);
       }
       const halfLong = isMetroLayout
         ? Math.min(10, Math.max(6, Math.round(5 + Math.log2(walledRadius / 500) * 1.8)))
-        : 5;
+        : isHamlet
+          ? 2
+          : isSmallTown
+            ? 3
+            : 5;
       const halfCross = isMetroLayout
         ? Math.min(11, Math.max(7, Math.round(6 + Math.log2(walledRadius / 500) * 1.8)))
-        : 6;
+        : isHamlet
+          ? 2
+          : isSmallTown
+            ? 3
+            : 6;
       const stepLong = isMetroLayout
         ? Math.max(62, (walledRadius * 0.96) / halfLong)
-        : G.clamp(walledRadius / 4.2, 34, 62);
+        : isHamlet
+          ? G.clamp(walledRadius / 2.2, 34, 52)
+          : G.clamp(walledRadius / 4.2, 34, 62);
       const stepCross = isMetroLayout
         ? Math.max(52, (walledRadius * 0.96) / halfCross)
         : stepLong * 0.82;
@@ -1665,8 +2248,8 @@
         crossChunks.forEach((c) => addRoad(c, isMetroLayout && Math.abs(k) % 3 === 0 ? 'secondary' : 'lane'));
       }
     } else {
-      // Celtic Oppidum / Organic: Winding tracks from gates to Assembly & Dun + loose contour loops
-      const loopRatios = isMetroLayout ? [0.42, 0.72] : [0.56];
+      // Celtic Oppidum / Organic: Winding tracks from gates to Assembly & Dun + size-scaled contour loops
+      const loopRatios = isMetroLayout ? [0.42, 0.72] : isHamlet ? [] : [0.56];
       const segs = isMetroLayout ? 28 : 20;
       for (let lr = 0; lr < loopRatios.length; lr++) {
         const ringR = walledRadius * loopRatios[lr];
@@ -1687,13 +2270,14 @@
         if (loop.length >= 2) addRoad(smoothPolyline(loop, 1), 'secondary');
       }
 
-      // Organic curving lanes connecting gates & interior compounds
-      for (const gate of gates) {
-        addRoad(traceTerrainRoad(gate.point, civic, terrain, rng, 0.14), 'arterial');
-      }
+      // Organic curving interior lanes connecting compounds (gates already sit on incoming highways!)
       const laneCount = isMetroLayout
         ? Math.min(14, Math.max(8, Math.round(walledRadius / 120)))
-        : Math.min(8, Math.max(4, Math.round(walledRadius / 55)));
+        : isHamlet
+          ? 1
+          : isSmallTown
+            ? 2
+            : Math.min(8, Math.max(4, Math.round(walledRadius / 55)));
       for (let i = 0; i < laneCount; i++) {
         const a1 = (i / laneCount) * Math.PI * 2 + rng.float(-0.2, 0.2);
         const a2 = a1 + rng.float(0.8, 1.4);
@@ -1872,27 +2456,31 @@
       });
     }
 
-    // 6. Notable Landmarks (clickable in Phase 2 Viewport!)
+    // 6. Notable Landmarks (clickable in Phase 2 Viewport — organic terrain-conforming enclosures!)
     const landmarks = [];
+    const civicRadius = Math.max(18, Math.min(46, walledRadius * 0.12));
     landmarks.push({
       id: 'landmark-civic',
       kind: 'civic',
       name: layoutStyle.centerLabel || 'FORUM',
       subtitle: (manifest.buildings.find((b) => b.id === 'forum') || { name: 'Civic Center' }).name,
       point: civic,
-      radius: Math.max(18, Math.min(46, walledRadius * 0.12)),
+      radius: civicRadius,
+      polygon: buildOrganicLandmarkPolygon(civic, civicRadius, terrain, rng, 8, orientAngle, 'civic'),
       originEra: eraId,
       status: 'active'
     });
 
     if (citadel) {
+      const citRadius = Math.max(20, Math.min(54, walledRadius * 0.14));
       landmarks.push({
         id: 'landmark-citadel',
         kind: 'citadel',
         name: layoutStyle.citadelLabel || 'ACROPOLIS',
         subtitle: fort.name,
         point: citadel,
-        radius: Math.max(20, Math.min(54, walledRadius * 0.14)),
+        radius: citRadius,
+        polygon: buildOrganicLandmarkPolygon(citadel, citRadius, terrain, rng, 12, orientAngle, 'citadel'),
         originEra: eraId,
         status: 'active'
       });
@@ -1930,6 +2518,7 @@
           subtitle: 'Extramural Burial Grounds & Tombs',
           point: necroPt,
           radius: necroR,
+          polygon: buildOrganicLandmarkPolygon(necroPt, necroR, terrain, rng, 10, orientAngle, 'necropolis'),
           originEra: eraId,
           status: 'active'
         });
@@ -1958,40 +2547,137 @@
     }
 
     // 7. Rail Corridors & Termini (Industrial Era+, pop >= 1,500)
+    // Extend cleanly to the exact square map boundary along dry regional corridors (or causeway on islands).
     const railways = [];
     if ((eraId === 'industrial' || eraId === 'modern') && manifest.summary.population >= 1500) {
-      const wr = terrain.meta.worldRadius;
-      const railLinesWanted = manifest.summary.population >= 45000 ? 2 : 1;
+      const pop = manifest.summary.population;
+      const isIsland = terrain.meta.features.includes('island');
+      const railLinesWanted =
+        eraId === 'modern'
+          ? pop >= 250000
+            ? 3
+            : pop >= 35000
+              ? 2
+              : 1
+          : pop >= 300000
+            ? 3
+            : pop >= 45000
+              ? 2
+              : 1;
       const baseLandRoutes = externalRoutes.filter((r) => r.type !== 'sea_lane' && r.points.length >= 2);
-      for (let rIdx = 0; rIdx < railLinesWanted; rIdx++) {
-        // Pick a dry corridor angle offset from the sea/citadel so the terminus sits neatly at the urban rim
-        const routeRef = baseLandRoutes[rIdx];
-        let railAng = routeRef
-          ? Math.atan2(routeRef.points[routeRef.points.length - 1].y - civic.y, routeRef.points[routeRef.points.length - 1].x - civic.x) + (rIdx === 0 ? 0.24 : -0.28)
-          : orientAngle + Math.PI * (0.25 + rIdx * 0.9);
+      const usedRailAngles = [];
 
-        const edgePt = pullToDryLand(
-          { x: civic.x + Math.cos(railAng) * wr * 0.96, y: civic.y + Math.sin(railAng) * wr * 0.96 },
-          civic,
-          terrain,
-          1.2
-        );
-        const stationDist = Math.max(65, Math.min(walledRadius * 0.78, urbanRadius * 0.68));
+      const angDiff = (a, b) => {
+        let d = Math.abs(a - b) % (Math.PI * 2);
+        if (d > Math.PI) d = Math.PI * 2 - d;
+        return d;
+      };
+
+      const isDryCorridor = (testAng, stationR) => {
+        const bPt = rayToMapBorder(civic, testAng, wr, 0.996);
+        if (terrain.sampleElevation(bPt.x, bPt.y) <= 0.6 || terrain.isInRiver(bPt.x, bPt.y)) return false;
+        const stPt = { x: civic.x + Math.cos(testAng) * stationR, y: civic.y + Math.sin(testAng) * stationR };
+        // Ensure outer approach doesn't cut across open sea or a lake (river crossings are bridged cleanly)
+        for (const frac of [0.35, 0.65, 0.85]) {
+          const sp = G.lerpVec(stPt, bPt, frac);
+          if (terrain.sampleElevation(sp.x, sp.y) <= 0.2) return false;
+        }
+        return true;
+      };
+
+      const stationDistBase =
+        eraId === 'modern'
+          ? Math.max(70, Math.min(walledRadius * 0.56, urbanRadius * 0.44))
+          : Math.max(65, Math.min(walledRadius * 0.78, urbanRadius * 0.64));
+
+      for (let rIdx = 0; rIdx < railLinesWanted; rIdx++) {
+        const routeRef = baseLandRoutes[rIdx];
+        const preferredAng = routeRef
+          ? Math.atan2(routeRef.points[0].y - civic.y, routeRef.points[0].x - civic.x) + (rIdx % 2 === 0 ? 0.2 : -0.22)
+          : orientAngle + Math.PI * (0.25 + (rIdx * 2) / Math.max(2, railLinesWanted));
+
+        let chosenAng = null;
+        // Scan outward from preferredAng for a dry map-edge corridor well-separated from existing rail lines
+        for (let step = 0; step <= 26 && chosenAng === null; step++) {
+          const offsets = step === 0 ? [0] : [step * 0.12, -step * 0.12];
+          for (const off of offsets) {
+            const testAng = preferredAng + off;
+            if (usedRailAngles.some((u) => angDiff(u, testAng) < 1.0)) continue;
+            if (isDryCorridor(testAng, stationDistBase)) {
+              chosenAng = testAng;
+              break;
+            }
+          }
+        }
+        // Fallback: relax intermediate-water check (e.g. island rail causeway or coastal trestle)
+        if (chosenAng === null) {
+          for (let step = 0; step <= 26 && chosenAng === null; step++) {
+            const offsets = step === 0 ? [0] : [step * 0.12, -step * 0.12];
+            for (const off of offsets) {
+              const testAng = preferredAng + off;
+              if (usedRailAngles.some((u) => angDiff(u, testAng) < 0.9)) continue;
+              const bPt = rayToMapBorder(civic, testAng, wr, 0.996);
+              if (isIsland || terrain.sampleElevation(bPt.x, bPt.y) > 0.2) {
+                chosenAng = testAng;
+                break;
+              }
+            }
+          }
+        }
+        if (chosenAng === null) chosenAng = preferredAng;
+        usedRailAngles.push(chosenAng);
+
+        const edgePt = rayToMapBorder(civic, chosenAng, wr, 0.996);
         const stationPt = pullToDryLand(
-          { x: civic.x + Math.cos(railAng) * stationDist, y: civic.y + Math.sin(railAng) * stationDist },
+          { x: civic.x + Math.cos(chosenAng) * stationDistBase, y: civic.y + Math.sin(chosenAng) * stationDistBase },
           civic,
           terrain,
           1.4
         );
+
         if (G.dist(edgePt, stationPt) > 60) {
-          // Gentle-curve rail alignment (low wobble — steam trains need broad curves!)
-          const pts = traceTerrainRoad(edgePt, stationPt, terrain, rng, 0.03);
-          const neighborName = (routeRef && routeRef.neighbor && routeRef.neighbor.name) || (rIdx === 0 ? 'Main Trunk' : 'Branch');
+          // Gentle-curve rail alignment (broad curves for trains), pinned strictly to edgePt at the map border
+          const pts = traceTerrainRoad(edgePt, stationPt, terrain, rng, 0.025);
+          pts[0] = edgePt;
+          pts[pts.length - 1] = stationPt;
+
+          // Build a proper rail bridge/viaduct wherever a rail corridor crosses the river
+          const railCrossings = findRiverCrossingsOnPolyline(pts, terrain);
+          for (const h of railCrossings) {
+            const alreadyBridged = bridges.some((b) => G.dist(b.center, h.point) < b.width * 1.6 + 18);
+            if (!alreadyBridged && terrain.sampleElevation(h.point.x, h.point.y) >= 0.2) {
+              const hs = h.width * 0.72;
+              bridges.push({
+                id: `bridge-${bridges.length}`,
+                name: eraId === 'modern' ? 'Concrete Rail Viaduct' : 'Iron Truss Rail Bridge',
+                center: h.point,
+                a: G.add(h.point, G.scale(h.normal, -hs)),
+                b: G.add(h.point, G.scale(h.normal, hs)),
+                width: Math.max(8, Math.min(14, h.width * 0.3)),
+                originEra: eraId,
+                status: 'active'
+              });
+            }
+          }
+
+          const neighborName = (routeRef && routeRef.neighbor && routeRef.neighbor.name) || (rIdx === 0 ? 'Main' : rIdx === 1 ? 'Regional' : 'Freight');
+          const lineSuffix =
+            eraId === 'modern'
+              ? rIdx === 0
+                ? 'High-Speed Rail Corridor'
+                : rIdx === 1
+                  ? 'Regional Commuter Line'
+                  : 'Intermodal Freight Line'
+              : rIdx === 0
+                ? 'Main Railway Line'
+                : rIdx === 1
+                  ? 'Branch Railway Line'
+                  : 'Industrial Freight Spur';
           railways.push({
             id: `rail-${rIdx}`,
-            name: rIdx === 0 ? `${neighborName} Main Railway Line` : `${neighborName} Branch Line`,
+            name: `${neighborName} ${lineSuffix}`,
             points: pts,
-            stationPoint: pts[pts.length - 1],
+            stationPoint: stationPt,
             originEra: eraId,
             status: 'active'
           });

@@ -16,7 +16,7 @@
       'Star-fortified trace italienne bastions, grand Baroque piazzas, noble palazzi, chartered printing houses, coffeehouse salons, opera theatres, universities, and standing musketeer garrisons.',
     densityMultiplier: 1.05,
     layoutStyle: {
-      roadPattern: 'hippodamian_grid',
+      roadPattern: 'organic_european_web',
       centerLabel: 'GRAND PIAZZA',
       citadelLabel: 'STAR CITADEL',
       axes: ['CORSO MAGGIORE', 'GRAND BOULEVARD'],
@@ -343,7 +343,7 @@
       'Towering stone-base Tenshu castle keep ringed by moats and samurai compounds, bustling chonin merchant wards, woodblock print shops, kabuki playhouses, tea houses, and rice exchanges.',
     densityMultiplier: 1.15,
     layoutStyle: {
-      roadPattern: 'citadel_bazaar_radial',
+      roadPattern: 'asian_patchwork_metro',
       centerLabel: 'NIHONBASHI MARKET',
       citadelLabel: 'TENSHU CASTLE',
       axes: ['TOKAIDO HIGHWAY', 'CASTLE CAUSEWAY'],

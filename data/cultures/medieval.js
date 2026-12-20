@@ -16,7 +16,7 @@
       'Organic winding guild streets converging on a cobbled Market Square and stone Cathedral, guarded by a feudal Castle Keep, half-timbered townhouses, and crenellated curtain walls.',
     densityMultiplier: 1.0,
     layoutStyle: {
-      roadPattern: 'organic_contour_oppidum',
+      roadPattern: 'organic_european_web',
       centerLabel: 'MARKET SQUARE',
       citadelLabel: 'CASTLE KEEP',
       axes: ['HIGH STREET', 'CHURCHGATE WAY'],
@@ -92,11 +92,11 @@
       'Heir to Classical urbanism: colonnaded imperial avenues (Mese), domed basilicas, vaulted cisterns, fortified kastron citadels, silk workshops, and bustling maritime emporia.',
     densityMultiplier: 1.12,
     layoutStyle: {
-      roadPattern: 'hippodamian_grid',
+      roadPattern: 'organic_european_web',
       centerLabel: 'FORUM / MESE',
       citadelLabel: 'KASTRON',
       axes: ['MESE AVENUE', 'HARBOR COLONNADE'],
-      wallShape: 'rectilinear_chamfered'
+      wallShape: 'contour_polygon'
     },
     tierLabels: {
       vicus: 'Chorion (Village)',
@@ -178,7 +178,7 @@
       centerLabel: 'GRAND SOUQ',
       citadelLabel: 'QASBAH',
       axes: ['QASBAH ROAD', 'CARAVAN GATEWAY'],
-      wallShape: 'circular_or_octagonal'
+      wallShape: 'contour_polygon'
     },
     tierLabels: {
       vicus: 'Qarya (Oasis / Farming Village)',

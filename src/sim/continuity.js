@@ -185,6 +185,36 @@
   }
 
   /**
+   * Compute a culture-invariant reference urban radius (meters) for terrain sizing.
+   * Early eras (Classical/Medieval/Early Modern) keep the classic 155/ha baseline;
+   * Industrial and Modern eras account for lower suburban sprawl densities so the map
+   * has generous countryside headroom and full-length rail corridors.
+   */
+  function computeEraReferenceRadius(eraId, population) {
+    const pop = Math.max(50, Number(population) || 3500);
+    const classicR = Math.max(70, Math.sqrt(((pop / 155) * 10000) / Math.PI));
+    if (eraId !== 'industrial' && eraId !== 'modern') {
+      return classicR;
+    }
+    const era = CityGen.getEra(eraId);
+    if (!era || !Array.isArray(era.settlementTiers) || era.settlementTiers.length === 0) {
+      return classicR;
+    }
+    let tier = era.settlementTiers[era.settlementTiers.length - 1];
+    for (const t of era.settlementTiers) {
+      if (pop <= t.maxPop) {
+        tier = t;
+        break;
+      }
+    }
+    // Use a culture-invariant 0.78 sprawl factor so switching cultures within the same era
+    // preserves the exact same immutable terrain while preventing suburban overflow.
+    const effDensity = Math.max(25, (tier.densityPerHa || 120) * 0.78);
+    const eraR = Math.max(70, Math.sqrt(((pop / effDensity) * 10000) / Math.PI));
+    return Math.max(classicR, eraR);
+  }
+
+  /**
    * Run the complete headless simulation stack for a single era snapshot.
    * Accepts an optional pre-built immutable `terrain` + `geoLabels`, plus optional
    * `historicSkeleton` and `inheritedSurnames` when evolving from an earlier era.
@@ -206,14 +236,17 @@
     const region = CityGen.sim.generateRegionalContext(manifest);
 
     // Reuse immutable terrain pixel-for-pixel if provided!
-    // Reference radius keyed to targetPopulation (independent of culture/era) for stable immutable geography
-    const refRadius = Math.max(70, Math.sqrt((((targetPop || manifest.summary.population) / 155) * 10000) / Math.PI));
+    // Reference radius keyed to era & targetPopulation (independent of culture) for stable immutable geography
+    const popForTerrain = targetPop || manifest.summary.population;
+    const refRadius = computeEraReferenceRadius(params.eraId || 'classical', popForTerrain);
+    const peakUrbanRadius = Math.max(refRadius, Number(options.peakUrbanRadiusMeters) || refRadius);
     const terrain =
       options.terrain ||
       CityGen.sim.generateTerrain({
         seed: params.seed,
         terrainFeatures: manifest.meta.terrainFeatures,
-        referenceRadiusMeters: refRadius
+        referenceRadiusMeters: refRadius,
+        peakUrbanRadiusMeters: peakUrbanRadius
       });
 
     const layout = CityGen.sim.generateLayout({
@@ -824,7 +857,20 @@
     const originalSettlementName = (baseScene.buildingData && baseScene.buildingData.settlementName) || baseMeta.seed;
     const evolvedSettlementName = evolveSettlementName(originalSettlementName, targetCultureId, rng);
 
-    // 6. Generate the Evolved Medieval Snapshot reusing immutable terrain & geoLabels!
+    // 6. Generate the Evolved Snapshot reusing immutable terrain & geoLabels!
+    // If the city has grown past the inherited map's headroom (e.g. manually advancing Classical -> Modern),
+    // seamlessly expand worldRadius around the exact same siteRadius & noiseScale so the historic core stays fixed!
+    const neededPeakR = computeEraReferenceRadius(targetEraId, targetPop);
+    let evolvedTerrain = baseScene.terrain;
+    if (evolvedTerrain && evolvedTerrain.meta.worldRadius < neededPeakR * 2.45) {
+      evolvedTerrain = CityGen.sim.generateTerrain({
+        seed: baseMeta.seed,
+        terrainFeatures: baseMeta.terrainFeatures,
+        referenceRadiusMeters: evolvedTerrain.meta.urbanRadius,
+        peakUrbanRadiusMeters: Math.max(neededPeakR, evolvedTerrain.meta.peakUrbanRadius || evolvedTerrain.meta.urbanRadius)
+      });
+    }
+
     const evolvedScene = generateCitySnapshot(
       {
         seed: baseMeta.seed,
@@ -837,7 +883,7 @@
         role: targetRole
       },
       {
-        terrain: baseScene.terrain,
+        terrain: evolvedTerrain,
         geoLabels: baseScene.geoLabels,
         originalSettlementName,
         settlementNameOverride: evolvedSettlementName,
@@ -982,17 +1028,30 @@
         pops[i] = Math.max(350, Math.min(Math.round(maxEraPop * 0.65), Math.round(pops[i + 1] * shrink)));
       }
 
+      // Size immutable worldRadius to accommodate the largest era in the timeline (e.g. Modern sprawl)
+      // while anchoring river/coast/acropolis to the founding era's site radius!
+      let peakUrbanRadiusMeters = 70;
+      for (let i = 0; i < chain.length; i++) {
+        const r = computeEraReferenceRadius(chain[i], pops[i]);
+        if (r > peakUrbanRadiusMeters) peakUrbanRadiusMeters = r;
+      }
+
       const snapshots = [];
-      let prevScene = generateCitySnapshot({
-        seed: params.seed,
-        eraId: chain[0],
-        cultureId: cultures[0],
-        settlementAge: 'established',
-        heritage: params.heritage || 'auto',
-        targetPopulation: pops[0],
-        terrainFeatures: params.terrainFeatures,
-        role: params.role || 'auto'
-      });
+      let prevScene = generateCitySnapshot(
+        {
+          seed: params.seed,
+          eraId: chain[0],
+          cultureId: cultures[0],
+          settlementAge: 'established',
+          heritage: params.heritage || 'auto',
+          targetPopulation: pops[0],
+          terrainFeatures: params.terrainFeatures,
+          role: params.role || 'auto'
+        },
+        {
+          peakUrbanRadiusMeters
+        }
+      );
       snapshots.push(prevScene);
 
       for (let i = 1; i < chain.length; i++) {
@@ -1059,6 +1118,7 @@
   CityGen.sim.getNextEraId = getNextEraId;
   CityGen.sim.getDefaultSuccessorCulture = getDefaultSuccessorCulture;
   CityGen.sim.getDefaultPredecessorCulture = getDefaultPredecessorCulture;
+  CityGen.sim.computeEraReferenceRadius = computeEraReferenceRadius;
   CityGen.sim.generateCitySnapshot = generateCitySnapshot;
   CityGen.sim.evolveSettlementToEra = evolveSettlementToEra;
   CityGen.sim.generateEraTimeline = generateEraTimeline;
