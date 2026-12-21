@@ -1209,10 +1209,13 @@
       hydrateBuilding(buildingId);
       const resIds = residentsByBuilding.get(buildingId) || [];
       const staffIds = staffByBuilding.get(buildingId) || [];
-      return {
-        residents: resIds.map((id) => peopleById.get(id)).filter(Boolean),
-        staff: staffIds.map((id) => peopleById.get(id)).filter(Boolean)
-      };
+      const res = resIds.map((id) => peopleById.get(id)).filter(Boolean);
+      const st = staffIds.map((id) => peopleById.get(id)).filter(Boolean);
+      if (typeof popApi._applyPersonOverride === 'function') {
+        for (let i = 0; i < res.length; i++) popApi._applyPersonOverride(res[i]);
+        for (let i = 0; i < st.length; i++) popApi._applyPersonOverride(st[i]);
+      }
+      return { residents: res, staff: st };
     }
 
     /**
@@ -1229,6 +1232,9 @@
       for (const edge of raw) {
         const target = peopleById.get(edge.targetId);
         if (!target) continue;
+        if (typeof popApi._applyPersonOverride === 'function') {
+          popApi._applyPersonOverride(target);
+        }
         const entry = { person: target, label: edge.label };
         if (edge.kind === 'family') out.family.push(entry);
         else if (edge.kind === 'coworker') out.coworkers.push(entry);
@@ -1238,7 +1244,7 @@
       return out;
     }
 
-    return {
+    const popApi = {
       mode,
       eagerThreshold: EAGER_POP_THRESHOLD,
       notables,
@@ -1247,8 +1253,10 @@
       hydratedBuildings,
       getBuildingOccupants,
       getPersonRelations,
-      hydrateBuilding
+      hydrateBuilding,
+      _applyPersonOverride: null
     };
+    return popApi;
   }
 
   CityGen.sim = CityGen.sim || {};

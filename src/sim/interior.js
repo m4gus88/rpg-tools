@@ -3690,6 +3690,8 @@
         religion: person.religion || '',
         hook: person.hook || '',
         employmentStatus: person.employmentStatus,
+        gmStatus: person.gmStatus || 'active',
+        gmNotes: person.gmNotes || '',
         isNotable: Boolean(person.isNotable),
         gx: Number((chosen.x + 0.5 + ((chosen.occupants.length * 1.1) % Math.max(1, chosen.w - 1))).toFixed(2)),
         gy: Number((chosen.y + 0.5 + (Math.floor(chosen.occupants.length / 2) % Math.max(1, chosen.h - 1))).toFixed(2))
@@ -3760,6 +3762,8 @@
       cultureId,
       originEra,
       status: building.status || 'active',
+      gmStatus: building.gmStatus || 'active',
+      gmNotes: building.gmNotes || '',
       repurposedFrom: building.repurposedFrom || null,
       historicalNote: building.historicalNote || null,
       history: Array.isArray(building.history) ? building.history : [],

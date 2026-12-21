@@ -1627,3 +1627,179 @@ body {
     grid-template-columns: 260px minmax(0, 1fr) 330px;
   }
 }
+
+
+/* =========================================================
+   GM Overrides, Campaign Status Pills & Entity Notes Editor
+   ========================================================= */
+.inspector-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gm-status-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+.gm-status-pill.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gm-status-pill.is-info {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.gm-status-pill.is-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.gm-status-pill.is-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.gm-status-pill.is-muted {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.gm-note-pill,
+.gm-edited-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.link-row.is-deceased strong {
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.gm-override-card {
+  border-color: #e6dfd1;
+  background: #fdfcf9;
+}
+
+.gm-override-card.is-overridden {
+  border-color: #d97706;
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.gm-override-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.gm-override-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+}
+
+.gm-status-select {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-medium);
+  background: #ffffff;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.gm-notes-preview {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #78350f;
+}
+
+.gm-editor-details {
+  margin-top: 4px;
+}
+
+.gm-editor-toggle {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  user-select: none;
+  padding: 2px 0;
+}
+
+.gm-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.gm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gm-field-full {
+  grid-column: 1 / -1;
+}
+
+.gm-field-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.gm-input,
+.gm-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px;
+  font-family: inherit;
+  font-size: 12px;
+  border: 1px solid var(--border-medium);
+  border-radius: 5px;
+  background: #ffffff;
+  color: var(--ink-primary);
+}
+
+.gm-textarea {
+  resize: vertical;
+  min-height: 54px;
+}
+
+.gm-editor-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}

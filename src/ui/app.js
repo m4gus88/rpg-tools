@@ -151,6 +151,46 @@
     let currentState = null;
     let currentSearch = null;
     let hideNonMatches = false;
+    let activeSelection = null;
+    let currentOverrides = CityGen.overrides ? CityGen.overrides.createEmptyStore() : { byEra: {} };
+
+    function persistActiveSession() {
+      if (!currentState || !CityGen.storage || typeof CityGen.storage.saveActiveSession !== 'function') return;
+      CityGen.storage.saveActiveSession(
+        CityGen.storage.buildSavePayload(currentState, {
+          themeId: viewport.themeId,
+          layers: viewport.layers,
+          foundingEraId: currentTimeline && currentTimeline.foundingEraId,
+          gmOverrides: currentOverrides
+        })
+      );
+    }
+
+    function applyGmOverrideAndRefresh(entityType, entityId, patch, isReset) {
+      if (!currentState || !CityGen.overrides) return;
+      const eraId = currentState.manifest.meta.eraId;
+      if (isReset) {
+        CityGen.overrides.resetOverride(currentOverrides, eraId, entityType, entityId);
+      } else {
+        CityGen.overrides.setOverride(currentOverrides, eraId, entityType, entityId, patch);
+      }
+      CityGen.overrides.applyOverridesToScene(currentState, currentOverrides);
+      viewport.render();
+      const prevCat = filterCategorySelect.value;
+      const prevDist = filterDistrictSelect.value;
+      syncFilterDropdowns();
+      filterCategorySelect.value = prevCat;
+      if (Array.from(filterDistrictSelect.options).some((o) => o.value === prevDist)) {
+        filterDistrictSelect.value = prevDist;
+      }
+      if (entityType === 'city' || !activeSelection) {
+        showCityOverview();
+      } else {
+        openSelection(activeSelection.type, activeSelection.item, false);
+      }
+      persistActiveSession();
+      showIoStatus(isReset ? 'Restored generated baseline.' : 'GM override & notes saved.');
+    }
 
     // Populate eras
     const eras = CityGen.listEras();
@@ -274,6 +314,7 @@
       const prevCat = filterCategorySelect.value || 'all';
       const cats = [
         { id: 'all', label: 'All Categories' },
+        { id: 'gm_notes', label: '★ GM Notes & Overrides' },
         { id: 'people', label: 'Citizens (People)' },
         { id: 'factions', label: 'Factions, Guilds & Gangs' }
       ];
@@ -369,6 +410,7 @@
     function openSelection(type, item, shouldFocus) {
       if (!currentState) return;
       if (!item) {
+        activeSelection = null;
         if (currentSearch && currentSearch.isActive) {
           applySearchFilter(true);
         } else {
@@ -376,6 +418,7 @@
         }
         return;
       }
+      activeSelection = { type, item };
       if (type === 'faction') {
         const blds = currentState.buildingData.buildings;
         const hqBld = item.hqBuildingId ? blds.find((b) => b.id === item.hqBuildingId) : null;
@@ -409,7 +452,11 @@
         currentState.buildingData,
         {
           backLabel: hasActiveSearch ? '← Back to Search Results' : '← Back to City Overview',
+          gmOverrides: currentOverrides,
+          onSaveOverride: (et, eid, patch) => applyGmOverrideAndRefresh(et, eid, patch, false),
+          onResetOverride: (et, eid) => applyGmOverrideAndRefresh(et, eid, null, true),
           onBack: () => {
+            activeSelection = null;
             viewport.clearSelection();
             if (currentSearch && currentSearch.isActive) {
               applySearchFilter(true);
@@ -428,6 +475,7 @@
 
     function showCityOverview() {
       if (!currentState) return;
+      activeSelection = null;
       viewport.clearSelection();
       CityGen.ui.renderInspector(
         inspectorContent,
@@ -438,6 +486,9 @@
         currentState.layout,
         currentState.buildingData,
         {
+          gmOverrides: currentOverrides,
+          onSaveOverride: (et, eid, patch) => applyGmOverrideAndRefresh(et, eid, patch, false),
+          onResetOverride: (et, eid) => applyGmOverrideAndRefresh(et, eid, null, true),
           onNavigate: (navType, navItem) => {
             if (navType === 'geo') {
               viewport.selectAndFocus('geo', navItem);
@@ -560,14 +611,7 @@
       } catch (_) {
         // ignore storage restrictions on file://
       }
-      if (currentState && CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
-        CityGen.storage.saveActiveSession(
-          CityGen.storage.buildSavePayload(currentState, {
-            themeId: viewport.themeId,
-            layers: viewport.layers
-          })
-        );
-      }
+      persistActiveSession();
     }
 
     document.querySelectorAll('.theme-switcher [data-theme]').forEach((btn) => {
@@ -694,6 +738,9 @@
       const prevCam = preserveCamera ? Object.assign({}, viewport.camera) : null;
       currentTimeline.activeIndex = index;
       currentState = currentTimeline.snapshots[index];
+      if (CityGen.overrides) {
+        CityGen.overrides.applyOverridesToScene(currentState, currentOverrides);
+      }
       CityGen.currentState = currentState;
       CityGen.currentTimeline = currentTimeline;
 
@@ -717,18 +764,13 @@
         searchStatusBar.hidden = true;
       }
 
-      if (CityGen.storage && typeof CityGen.storage.saveActiveSession === 'function') {
-        CityGen.storage.saveActiveSession(
-          CityGen.storage.buildSavePayload(currentState, {
-            themeId: viewport.themeId,
-            layers: viewport.layers,
-            foundingEraId: currentTimeline.foundingEraId
-          })
-        );
-      }
+      persistActiveSession();
     }
 
-    function generateAndRender() {
+    function generateAndRender(genOpts) {
+      if ((!genOpts || !genOpts.keepOverrides) && CityGen.overrides) {
+        currentOverrides = CityGen.overrides.createEmptyStore();
+      }
       const eraId = eraSelect.value;
       const bounds = getEraPopBounds(eraId);
       const pop = Math.max(bounds.min, Math.min(bounds.max, Math.round(Number(popInput.value) || bounds.defaultPop)));
@@ -974,7 +1016,10 @@
         }
       }
 
-      generateAndRender();
+      if (CityGen.overrides) {
+        currentOverrides = CityGen.overrides.normalizeStore(payload.gmOverrides);
+      }
+      generateAndRender({ keepOverrides: true });
       if (!opts || !opts.silent) {
         showIoStatus(`Loaded "${payload.name}" (${p.seed}).`);
       }
@@ -1046,7 +1091,9 @@
       try {
         const payload = CityGen.storage.buildSavePayload(currentState, {
           themeId: viewport.themeId,
-          layers: viewport.layers
+          layers: viewport.layers,
+          foundingEraId: currentTimeline && currentTimeline.foundingEraId,
+          gmOverrides: currentOverrides
         });
         await CityGen.storage.saveCityToLibrary(payload);
         await refreshLibraryCount();
@@ -1157,7 +1204,9 @@
         if (!currentState || !CityGen.storage || !CityGen.exporter) return;
         const payload = CityGen.storage.buildSavePayload(currentState, {
           themeId: viewport.themeId,
-          layers: viewport.layers
+          layers: viewport.layers,
+          foundingEraId: currentTimeline && currentTimeline.foundingEraId,
+          gmOverrides: currentOverrides
         });
         const fname = `${CityGen.exporter.slugify(payload.name)}.city.json`;
         CityGen.exporter.triggerDownload(fname, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
@@ -1443,9 +1492,14 @@
             `
             : '';
 
+        const gmNoteFpHtml = activeFloorplan.gmNotes
+          ? `<div class="gm-notes-preview"><strong>GM Notes:</strong> ${escapeHtmlLocal(activeFloorplan.gmNotes).replace(/\n/g, '<br>')}</div>`
+          : '';
+
         fpSidebar.innerHTML = `
           ${selCardHtml}
           <div class="io-section-label">${escapeHtmlLocal(floor.label)} · ${escapeHtmlLocal(floor.subtitle || '')}</div>
+          ${gmNoteFpHtml}
           ${histNoteHtml}
           ${facNotes}
           ${embeddedCards}

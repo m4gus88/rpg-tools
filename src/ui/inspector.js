@@ -139,6 +139,214 @@
     `;
   }
 
+  function renderStatusBadge(entityType, gmStatus) {
+    if (!gmStatus || gmStatus === 'active' || !CityGen.overrides) return '';
+    const meta = CityGen.overrides.getStatusMeta(entityType, gmStatus);
+    if (!meta || meta.id === 'active') return '';
+    return `<span class="gm-status-pill is-${escapeHtml(meta.tone || 'warn')}">${escapeHtml(meta.label)}</span>`;
+  }
+
+  function renderNoteBadge(gmNotes) {
+    if (!gmNotes || !String(gmNotes).trim()) return '';
+    return `<span class="gm-note-pill" title="Has GM Notes">Note</span>`;
+  }
+
+  /**
+   * Render the universal GM Status, Override & Notes card for any generated entity.
+   * Supports instant 1-click Status switching, always-visible GM Notes preview,
+   * expandable field overrides, and 1-click Reset to Generated baseline.
+   */
+  function renderGmEditorCard(entityType, entityId, item, currentPatch, opts) {
+    if (!CityGen.overrides || !entityType || !entityId) return '';
+    const options = opts || {};
+    const statuses = CityGen.overrides.listStatuses(entityType);
+    const activeStatus = (currentPatch && currentPatch.gmStatus) || (item && item.gmStatus) || 'active';
+    const activeNotes = (currentPatch && currentPatch.gmNotes) || (item && item.gmNotes) || '';
+    const isOverridden = Boolean(currentPatch);
+    const base = (item && item._gmBase) || item || {};
+
+    const statusOpts = statuses
+      .map(
+        (s) =>
+          `<option value="${escapeHtml(s.id)}"${s.id === activeStatus ? ' selected' : ''}>${escapeHtml(s.label)}</option>`
+      )
+      .join('');
+
+    const inputRow = (name, label, value, placeholder, inputType) => `
+      <label class="gm-field">
+        <span class="gm-field-label">${escapeHtml(label)}</span>
+        <input type="${inputType || 'text'}" class="gm-input" data-gm-field="${escapeHtml(name)}" value="${escapeHtml(value === undefined || value === null ? '' : String(value))}" placeholder="${escapeHtml(placeholder || '')}" />
+      </label>
+    `;
+
+    const selectRow = (name, label, value, pairs) => `
+      <label class="gm-field">
+        <span class="gm-field-label">${escapeHtml(label)}</span>
+        <select class="gm-input" data-gm-field="${escapeHtml(name)}">
+          ${pairs.map(([v, lbl]) => `<option value="${escapeHtml(v)}"${v === value ? ' selected' : ''}>${escapeHtml(lbl)}</option>`).join('')}
+        </select>
+      </label>
+    `;
+
+    const areaRow = (name, label, value, placeholder, rows) => `
+      <label class="gm-field gm-field-full">
+        <span class="gm-field-label">${escapeHtml(label)}</span>
+        <textarea class="gm-textarea" data-gm-field="${escapeHtml(name)}" rows="${rows || 3}" placeholder="${escapeHtml(placeholder || '')}">${escapeHtml(value || '')}</textarea>
+      </label>
+    `;
+
+    let fieldsHtml = '';
+    if (entityType === 'city') {
+      const curName = (item && item.settlementName) || '';
+      fieldsHtml = inputRow('name', 'Settlement Name', curName, base.settlementName || 'Settlement Name');
+    } else if (entityType === 'building') {
+      const cats = [
+        ['residential', 'Residential'], ['civic', 'Civic'], ['religious', 'Religious'],
+        ['trade', 'Trade / Commerce'], ['craft', 'Craft / Industry'], ['food', 'Food / Provisions'],
+        ['hospitality', 'Hospitality'], ['military', 'Military / Watch'], ['maritime', 'Maritime'], ['extractive', 'Extractive']
+      ];
+      fieldsHtml =
+        inputRow('name', 'Building Name', item.name, base.name) +
+        inputRow('typeName', 'Type / Label', item.typeName, base.typeName) +
+        selectRow('category', 'Map Category (Color)', item.category || 'residential', cats) +
+        inputRow('workers', 'Staff / Workers', item.workers, String(base.workers || 0), 'number') +
+        inputRow('households', 'Households', item.households, String(base.households || 0), 'number') +
+        areaRow('historicalNote', 'Description / History Note', item.historicalNote || '', 'Optional public architectural description...', 2);
+    } else if (entityType === 'person') {
+      const emps = [
+        ['employed', 'Employed'], ['dependent', 'Dependent'], ['unemployed', 'Unemployed'], ['underworld', 'Underworld / Criminal']
+      ];
+      fieldsHtml =
+        inputRow('name', 'Full Name', item.name, base.name) +
+        inputRow('occupation', 'Occupation / Role', item.occupation, base.occupation) +
+        inputRow('age', 'Age', item.age, String(base.age || 30), 'number') +
+        inputRow('socialClass', 'Social Class', item.socialClass || '', base.socialClass || '') +
+        inputRow('cultureName', 'Cultural Background', item.cultureName || '', base.cultureName || '') +
+        inputRow('religion', 'Religion / Faith', item.religion || '', base.religion || '') +
+        selectRow('employmentStatus', 'Employment', item.employmentStatus || 'employed', emps) +
+        areaRow('hook', 'Story Hook / Personality', item.hook || '', 'Plot hook, rumor, or motivation...', 2);
+    } else if (entityType === 'district') {
+      const tiers = [['high', 'High Wealth'], ['middle', 'Middle'], ['working', 'Working'], ['poor', 'Poor'], ['rural', 'Rural']];
+      fieldsHtml =
+        inputRow('name', 'District Name', item.name, base.name) +
+        selectRow('wealthTier', 'Wealth Tier', item.wealthTier || 'working', tiers) +
+        areaRow('summary', 'District Summary', item.summary || '', 'Atmosphere, landmarks, local character...', 2);
+    } else if (entityType === 'faction') {
+      const infs = [['Dominant', 'Dominant'], ['Strong', 'Strong'], ['Moderate', 'Moderate'], ['Minor', 'Minor']];
+      fieldsHtml =
+        inputRow('name', 'Faction Name', item.name, base.name) +
+        inputRow('typeLabel', 'Organization Type', item.typeLabel || '', base.typeLabel || '') +
+        selectRow('influence', 'Influence Level', item.influence || 'Moderate', infs) +
+        areaRow('agenda', 'Public Agenda', item.agenda || '', 'Stated goals...', 2) +
+        areaRow('secret', 'Secret / GM Hook', item.secret || '', 'Hidden motive or conspiracy...', 2);
+    } else if (entityType === 'landmark') {
+      fieldsHtml =
+        inputRow('name', 'Landmark Name', item.name, base.name) +
+        inputRow('subtitle', 'Subtitle / Function', item.subtitle || '', base.subtitle || '');
+    } else if (entityType === 'road') {
+      const rd = item.details || {};
+      fieldsHtml =
+        inputRow('name', 'Street / Road Name', item.name || item.label || '', base.name || '') +
+        inputRow('surface', 'Surface Material', rd.surface || '', 'Cobblestones, asphalt, packed dirt...') +
+        inputRow('condition', 'Condition', rd.condition || '', 'Well-kept, rutted, flooded...');
+    } else if (entityType === 'gate' || entityType === 'bridge') {
+      const det = item.details || {};
+      fieldsHtml =
+        inputRow('name', entityType === 'gate' ? 'Gate Name' : 'Bridge Name', item.name || '', base.name || '') +
+        inputRow('condition', 'Condition / Watch Note', det.condition || '', 'Heavily guarded, toll raised, cracked piers...');
+    } else if (entityType === 'wall') {
+      const wd = item.wallDetails || {};
+      fieldsHtml =
+        inputRow('material', 'Construction Material', wd.material || '', 'Cut ashlar stone, timber palisade...') +
+        inputRow('condition', 'Condition', wd.condition || '', 'Well-maintained, breached on north face...');
+    } else if (entityType === 'ruin') {
+      fieldsHtml =
+        inputRow('name', 'Ruin Name', item.name || '', base.name || '') +
+        areaRow('note', 'Ruin Description', item.note || '', 'Current state & legends...', 2);
+    }
+
+    const notesDisplayHtml = activeNotes
+      ? `<div class="gm-notes-preview"><strong>GM Notes:</strong> ${escapeHtml(activeNotes).replace(/\n/g, '<br>')}</div>`
+      : '';
+
+    return `
+      <section class="section-card gm-override-card${isOverridden ? ' is-overridden' : ''}" data-gm-editor-root="${escapeHtml(entityType)}" data-gm-entity-id="${escapeHtml(entityId)}">
+        <div class="gm-override-head">
+          <div class="gm-override-title">
+            <span>GM Status &amp; Overrides</span>
+            ${isOverridden ? '<span class="gm-edited-pill">Edited</span>' : ''}
+          </div>
+          <select class="gm-status-select" data-gm-quick-status aria-label="Entity Campaign Status" title="Set Campaign Status">
+            ${statusOpts}
+          </select>
+        </div>
+        ${notesDisplayHtml}
+        <details class="gm-editor-details"${options.openByDefault ? ' open' : ''}>
+          <summary class="gm-editor-toggle">✎ Edit Fields &amp; GM Notes</summary>
+          <div class="gm-editor-grid">
+            ${fieldsHtml}
+            ${areaRow('gmNotes', 'GM Private Notes (saved with city)', activeNotes, 'Secrets, session events, encounter prep, loot, NPC voice...', 3)}
+          </div>
+          <div class="gm-editor-actions">
+            <button type="button" class="btn btn-primary btn-xs" data-gm-save>Save Override</button>
+            ${isOverridden ? '<button type="button" class="btn btn-secondary btn-xs" data-gm-reset>Reset to Generated</button>' : ''}
+          </div>
+        </details>
+      </section>
+    `;
+  }
+
+  function wireGmEditorEvents(container, callbacks) {
+    const onSaveOverride = callbacks && callbacks.onSaveOverride;
+    const onResetOverride = callbacks && callbacks.onResetOverride;
+    if (typeof onSaveOverride !== 'function') return;
+
+    container.querySelectorAll('[data-gm-editor-root]').forEach((card) => {
+      const entityType = card.getAttribute('data-gm-editor-root');
+      const entityId = card.getAttribute('data-gm-entity-id');
+      const quickSelect = card.querySelector('[data-gm-quick-status]');
+
+      const collectPatch = () => {
+        const patch = {};
+        if (quickSelect) {
+          patch.gmStatus = quickSelect.value;
+        }
+        card.querySelectorAll('[data-gm-field]').forEach((inp) => {
+          const key = inp.getAttribute('data-gm-field');
+          if (!key) return;
+          if (inp.type === 'number') {
+            if (inp.value !== '' && Number.isFinite(Number(inp.value))) {
+              patch[key] = Number(inp.value);
+            }
+          } else {
+            patch[key] = inp.value;
+          }
+        });
+        return patch;
+      };
+
+      if (quickSelect) {
+        quickSelect.addEventListener('change', () => {
+          onSaveOverride(entityType, entityId, collectPatch());
+        });
+      }
+
+      const saveBtn = card.querySelector('[data-gm-save]');
+      if (saveBtn) {
+        saveBtn.addEventListener('click', () => {
+          onSaveOverride(entityType, entityId, collectPatch());
+        });
+      }
+
+      const resetBtn = card.querySelector('[data-gm-reset]');
+      if (resetBtn && typeof onResetOverride === 'function') {
+        resetBtn.addEventListener('click', () => {
+          onResetOverride(entityType, entityId);
+        });
+      }
+    });
+  }
+
   function renderSelectionInspector(
     container,
     subtitleEl,
@@ -178,6 +386,16 @@
     if (badgeEl) {
       badgeEl.textContent = type.charAt(0).toUpperCase() + type.slice(1);
     }
+
+    const gmOverrides = callbacks && callbacks.gmOverrides ? callbacks.gmOverrides : null;
+    const eraId = manifest && manifest.meta ? manifest.meta.eraId : 'classical';
+    const entityKeyId = item.id || (type === 'wall' ? 'city-wall' : '');
+    const currentPatch =
+      gmOverrides && CityGen.overrides
+        ? CityGen.overrides.getOverride(gmOverrides, eraId, type, entityKeyId)
+        : null;
+    const gmCardHtml = renderGmEditorCard(type, entityKeyId, item, currentPatch);
+    const statusPillHtml = renderStatusBadge(type, item.gmStatus);
 
     let bodyHtml = '';
 
@@ -460,9 +678,9 @@
                 ? ` <span class="mod-pill">${escapeHtml(p.cultureName || p.cultureId)}</span>`
                 : '';
             return `
-              <button type="button" class="link-row" data-nav-person="${escapeHtml(p.id)}">
+              <button type="button" class="link-row${p.gmStatus === 'dead' ? ' is-deceased' : ''}" data-nav-person="${escapeHtml(p.id)}">
                 <span>
-                  <strong>${escapeHtml(p.name)}</strong>${flag}${culturePill}
+                  <strong>${escapeHtml(p.name)}</strong>${flag}${culturePill} ${renderStatusBadge('person', p.gmStatus)}${renderNoteBadge(p.gmNotes)}
                   <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')} · ${escapeHtml(p.religion || '')}</span>
                 </span>
                 <span class="mono" style="font-size:10.5px;color:#64748b">${p.homeBuildingId === item.id ? 'Lives here' : 'Commutes'}</span>
@@ -824,11 +1042,15 @@
     }
 
     container.innerHTML = `
-      <div>
+      <div class="inspector-top-bar">
         <button type="button" id="inspector-back-btn" class="back-btn">${escapeHtml(backLabel)}</button>
+        ${statusPillHtml}
       </div>
       ${bodyHtml}
+      ${gmCardHtml}
     `;
+
+    wireGmEditorEvents(container, callbacks);
 
     const backBtn = document.getElementById('inspector-back-btn');
     if (backBtn && typeof onBack === 'function') {
@@ -1143,6 +1365,78 @@
         `
         : '';
 
+    const gmOverrides = callbacks && callbacks.gmOverrides ? callbacks.gmOverrides : null;
+    const cityPatch =
+      gmOverrides && CityGen.overrides
+        ? CityGen.overrides.getOverride(gmOverrides, meta.eraId, 'city', 'city')
+        : null;
+    const cityGmCardHtml = renderGmEditorCard('city', 'city', buildingData || { settlementName: cityName }, cityPatch);
+
+    const gmLogEntries =
+      gmOverrides && CityGen.overrides
+        ? CityGen.overrides.collectAnnotatedEntries(
+            { manifest, layout, buildingData, populationData, factionData },
+            gmOverrides
+          )
+        : [];
+    const gmTrackerHtml =
+      gmLogEntries.length > 0
+        ? `
+          <section class="section-card">
+            <h3 class="section-title">
+              <span>GM Campaign Log &amp; Overrides</span>
+              <span class="mono" style="font-weight:500">${fmt(gmLogEntries.length)}</span>
+            </h3>
+            <div class="stat-list">
+              ${gmLogEntries
+                .map((e) => {
+                  const navAttr =
+                    e.type === 'city'
+                      ? ''
+                      : e.type === 'building'
+                        ? `data-nav-building="${escapeHtml(e.id)}"`
+                        : e.type === 'person' && e.item
+                          ? `data-nav-person="${escapeHtml(e.id)}"`
+                          : e.type === 'district'
+                            ? `data-nav-district="${escapeHtml(e.id)}"`
+                            : e.type === 'faction'
+                              ? `data-nav-faction="${escapeHtml(e.id)}"`
+                              : e.type === 'landmark'
+                                ? `data-nav-landmark="${escapeHtml(e.id)}"`
+                                : e.type === 'road'
+                                  ? `data-nav-road="${escapeHtml(e.id)}"`
+                                  : e.type === 'gate'
+                                    ? `data-nav-gate="${escapeHtml(e.id)}"`
+                                    : e.type === 'bridge'
+                                      ? `data-nav-bridge="${escapeHtml(e.id)}"`
+                                      : e.type === 'wall'
+                                        ? `data-nav-wall="city-wall"`
+                                        : e.type === 'ruin'
+                                          ? `data-nav-ruin="${escapeHtml(e.id)}"`
+                                          : '';
+                  const stPill = renderStatusBadge(e.type, e.gmStatus);
+                  const notePreview = e.gmNotes
+                    ? escapeHtml(e.gmNotes.length > 72 ? `${e.gmNotes.slice(0, 72)}…` : e.gmNotes)
+                    : escapeHtml(e.subtitle || e.type);
+                  if (!navAttr) {
+                    return `<div class="stat-row"><span><strong>${escapeHtml(e.name)}</strong> ${stPill}<span class="result-sub">${notePreview}</span></span><span class="mono" style="font-size:10px;color:#64748b">${escapeHtml(e.type)}</span></div>`;
+                  }
+                  return `
+                    <button type="button" class="link-row${e.gmStatus === 'dead' || e.gmStatus === 'destroyed' ? ' is-deceased' : ''}" ${navAttr}>
+                      <span>
+                        <strong>${escapeHtml(e.name)}</strong> ${stPill}${renderNoteBadge(e.gmNotes)}
+                        <span class="result-sub">${notePreview}</span>
+                      </span>
+                      <span class="mono" style="font-size:10px;color:#64748b">${escapeHtml(e.type)}</span>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </section>
+        `
+        : '';
+
     const notablesHtml =
       populationData && Array.isArray(populationData.notables) && populationData.notables.length > 0
         ? `
@@ -1155,9 +1449,9 @@
               ${populationData.notables
                 .map(
                   (p) => `
-                  <button type="button" class="link-row" data-nav-person="${escapeHtml(p.id)}">
+                  <button type="button" class="link-row${p.gmStatus === 'dead' ? ' is-deceased' : ''}" data-nav-person="${escapeHtml(p.id)}">
                     <span>
-                      <strong>${escapeHtml(p.name)}</strong>${p.employmentStatus === 'underworld' ? ' <span class="mod-pill is-down">Underworld</span>' : ''}
+                      <strong>${escapeHtml(p.name)}</strong>${p.employmentStatus === 'underworld' ? ' <span class="mod-pill is-down">Underworld</span>' : ''} ${renderStatusBadge('person', p.gmStatus)}${renderNoteBadge(p.gmNotes)}
                       <span class="result-sub">${escapeHtml(p.occupation)} · ${escapeHtml(p.socialClass || '')}</span>
                     </span>
                     <span class="mono" style="font-size:10.5px;color:#64748b">Age ${p.age}</span>
@@ -1344,6 +1638,10 @@
         `;
       })()}
 
+      ${cityGmCardHtml}
+
+      ${gmTrackerHtml}
+
       ${factionsHtml}
 
       ${notablesHtml}
@@ -1438,8 +1736,45 @@
       ${modifiersHtml}
     `;
 
+    wireGmEditorEvents(container, callbacks);
+
     const onNavigate = callbacks && callbacks.onNavigate;
     if (typeof onNavigate === 'function') {
+      container.querySelectorAll('[data-nav-landmark]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const lid = btn.getAttribute('data-nav-landmark');
+          const lm = layout && layout.landmarks && layout.landmarks.find((x) => x.id === lid);
+          if (lm) onNavigate('landmark', lm);
+        });
+      });
+      container.querySelectorAll('[data-nav-road]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rid = btn.getAttribute('data-nav-road');
+          const r = layout && layout.roads && layout.roads.find((x) => x.id === rid);
+          if (r) onNavigate('road', r);
+        });
+      });
+      container.querySelectorAll('[data-nav-gate]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gid = btn.getAttribute('data-nav-gate');
+          const g = layout && layout.fortifications && layout.fortifications.gates.find((x) => x.id === gid);
+          if (g) onNavigate('gate', g);
+        });
+      });
+      container.querySelectorAll('[data-nav-bridge]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const brid = btn.getAttribute('data-nav-bridge');
+          const br = layout && layout.bridges && layout.bridges.find((x) => x.id === brid);
+          if (br) onNavigate('bridge', br);
+        });
+      });
+      container.querySelectorAll('[data-nav-wall]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (layout && layout.fortifications) {
+            onNavigate('wall', Object.assign({ id: 'city-wall' }, layout.fortifications));
+          }
+        });
+      });
       container.querySelectorAll('[data-nav-district]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const did = btn.getAttribute('data-nav-district');

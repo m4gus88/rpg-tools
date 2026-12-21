@@ -8,7 +8,7 @@
 (function (CityGen) {
   'use strict';
 
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
   const DB_NAME = 'CityGenLibraryDB';
   const DB_VERSION = 1;
   const STORE_NAME = 'cities';
@@ -31,13 +31,23 @@
       opts.id ||
       `city-${m.meta.seedHash || '0'}-${m.meta.eraId}-${foundingEraId}-${m.meta.cultureId}-${m.meta.settlementAge}-${m.meta.heritageId || 'auto'}-${m.meta.requestedPopulation}`;
 
+    const rawOverrides = opts.gmOverrides || state.gmOverrides || null;
+    const gmOverrides = CityGen.overrides
+      ? CityGen.overrides.normalizeStore(rawOverrides)
+      : rawOverrides || { byEra: {} };
+    const cityNotes =
+      typeof opts.gmNotes === 'string' && opts.gmNotes.trim()
+        ? opts.gmNotes
+        : (state.buildingData && state.buildingData.gmNotes) || '';
+
     return {
       schemaVersion: SCHEMA_VERSION,
-      appVersion: '0.6a',
+      appVersion: '0.7a',
       id,
       name: opts.name || settlementName,
       savedAt: opts.savedAt || new Date().toISOString(),
-      gmNotes: typeof opts.gmNotes === 'string' ? opts.gmNotes : '',
+      gmNotes: cityNotes,
+      gmOverrides,
       params: {
         seed: m.meta.seed,
         eraId: m.meta.eraId,
@@ -86,6 +96,25 @@
       ? p.terrainFeatures.filter((t) => typeof t === 'string')
       : ['hills', 'river'];
 
+    const gmOverrides = CityGen.overrides
+      ? CityGen.overrides.normalizeStore(raw.gmOverrides)
+      : raw.gmOverrides && typeof raw.gmOverrides === 'object'
+        ? raw.gmOverrides
+        : { byEra: {} };
+    // Migrate legacy v1 top-level gmNotes cleanly into city override bucket if present
+    if (typeof raw.gmNotes === 'string' && raw.gmNotes.trim() && CityGen.overrides) {
+      const existingCity = CityGen.overrides.getOverride(gmOverrides, eraId, 'city', 'city');
+      if (!existingCity || !existingCity.gmNotes) {
+        CityGen.overrides.setOverride(
+          gmOverrides,
+          eraId,
+          'city',
+          'city',
+          Object.assign({}, existingCity || {}, { gmNotes: raw.gmNotes.trim() })
+        );
+      }
+    }
+
     const normalized = {
       schemaVersion: Number(raw.schemaVersion) || SCHEMA_VERSION,
       appVersion: String(raw.appVersion || '0.5b'),
@@ -93,6 +122,7 @@
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : p.seed,
       savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : new Date().toISOString(),
       gmNotes: typeof raw.gmNotes === 'string' ? raw.gmNotes : '',
+      gmOverrides,
       params: {
         seed: p.seed.trim(),
         eraId,

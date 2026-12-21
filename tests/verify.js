@@ -13,6 +13,7 @@ const assert = require('assert');
 require('../src/core/namespace.js');
 require('../src/core/rng.js');
 require('../src/core/geom.js');
+require('../src/core/overrides.js');
 require('../data/eras/classical.js');
 require('../data/eras/medieval.js');
 require('../data/eras/early_modern.js');
@@ -2609,6 +2610,163 @@ test('Zero Parallel-Overlapping Roads Audit across organic European, Asian, Pers
     assert.strictEqual(parallelOverlaps, 0, `${eraId}/${cultureId} (${pop}) had ${parallelOverlaps} parallel-overlapping road pairs!`);
   }
   console.log(`  [ROAD-DEDUP] Verified 0 parallel-overlapping road pairs across all ${cases.length} era/culture patterns`);
+});
+
+test('Tier 1 GM Overrides, Entity Campaign Status & Notes: live sync, lazy NPC hydration, search, v2 JSON persistence & Markdown export', () => {
+  const snap = CityGen.sim.generateCitySnapshot({
+    seed: 'GM-OVERRIDE-3K',
+    eraId: 'medieval',
+    cultureId: 'feudal_west',
+    settlementAge: 'established',
+    targetPopulation: 2500,
+    terrainFeatures: ['hills', 'river'],
+    role: 'trade_hub'
+  });
+  const eraId = snap.manifest.meta.eraId;
+  const store = CityGen.overrides.createEmptyStore();
+
+  const origCityName = snap.buildingData.settlementName;
+  const b0 = snap.buildingData.buildings[0];
+  const origBName = b0.name;
+  const p0 = snap.populationData.notables[0];
+  const origPName = p0.name;
+  const d0 = snap.layout.districts[0];
+  const f0 = snap.factionData.factions[0];
+  const lm0 = snap.layout.landmarks[0];
+
+  // Apply overrides & campaign statuses across entity types
+  CityGen.overrides.setOverride(store, eraId, 'city', 'city', {
+    name: 'Shadowhaven',
+    gmStatus: 'besieged',
+    gmNotes: 'Northern armies encamped two leagues out.'
+  });
+  CityGen.overrides.setOverride(store, eraId, 'building', b0.id, {
+    name: 'The Burned Lantern',
+    category: 'hospitality',
+    gmStatus: 'destroyed',
+    gmNotes: 'Secret cellar hatch leads to smugglers tunnel.'
+  });
+  CityGen.overrides.setOverride(store, eraId, 'person', p0.id, {
+    name: 'Lord Aldric the Fallen',
+    occupation: 'Former Bailiff',
+    gmStatus: 'dead',
+    gmNotes: 'Poisoned during the autumn council banquet.'
+  });
+  CityGen.overrides.setOverride(store, eraId, 'district', d0.id, {
+    name: 'Ashen Quarter',
+    gmStatus: 'lockdown',
+    gmNotes: 'Curfew enforced after dusk.'
+  });
+  CityGen.overrides.setOverride(store, eraId, 'faction', f0.id, {
+    name: 'Crimson Crows',
+    gmStatus: 'underground',
+    gmNotes: 'Secretly backing the southern rebels.'
+  });
+  CityGen.overrides.setOverride(store, eraId, 'landmark', lm0.id, {
+    name: 'Shattered Square',
+    gmStatus: 'damaged',
+    gmNotes: 'Barricades erected around the central fountain.'
+  });
+
+  CityGen.overrides.applyOverridesToScene(snap, store);
+
+  assert.strictEqual(snap.buildingData.settlementName, 'Shadowhaven');
+  assert.strictEqual(snap.buildingData.gmStatus, 'besieged');
+  assert.strictEqual(b0.name, 'The Burned Lantern');
+  assert.strictEqual(b0.category, 'hospitality');
+  assert.strictEqual(b0.gmStatus, 'destroyed');
+  assert.strictEqual(p0.name, 'Lord Aldric the Fallen');
+  assert.strictEqual(p0.gmStatus, 'dead');
+  assert.strictEqual(d0.name, 'Ashen Quarter');
+  assert.strictEqual(f0.name, 'Crimson Crows');
+  assert.strictEqual(lm0.name, 'Shattered Square');
+
+  // Search must find overridden names, GM notes keywords, status keywords, and gm_notes filter!
+  const resNotes = CityGen.sim.searchCity(snap, { query: 'smugglers tunnel', category: 'all' });
+  assert.ok(resNotes.matchedBuildings.some((b) => b.id === b0.id), 'Search must match building GM notes');
+  const resDead = CityGen.sim.searchCity(snap, { query: 'dead', category: 'people' });
+  assert.ok(resDead.matchedPeople.some((p) => p.id === p0.id), 'Search must match NPC status keyword "dead"');
+  const resGmFilter = CityGen.sim.searchCity(snap, { query: '', category: 'gm_notes' });
+  assert.ok(resGmFilter.matchedBuildings.some((b) => b.id === b0.id), 'gm_notes filter must include annotated building');
+  assert.ok(resGmFilter.matchedPeople.some((p) => p.id === p0.id), 'gm_notes filter must include dead NPC');
+  assert.ok(resGmFilter.matchedFactions.some((f) => f.id === f0.id), 'gm_notes filter must include annotated faction');
+  assert.ok(resGmFilter.matchedLandmarks.some((l) => l.id === lm0.id), 'gm_notes filter must include annotated landmark');
+
+  // Floorplan must carry building GM notes and dead occupant token status
+  const fp = CityGen.sim.generateFloorplan({
+    building: b0,
+    manifest: snap.manifest,
+    occupants: { staff: [p0], residents: [] }
+  });
+  assert.strictEqual(fp.gmStatus, 'destroyed');
+  assert.ok(fp.gmNotes.includes('smugglers tunnel'));
+  const allToks = fp.floors.flatMap((fl) => fl.rooms.flatMap((rm) => rm.occupants || []));
+  assert.ok(allToks.some((t) => t.id === p0.id && t.gmStatus === 'dead'), 'Floorplan occupant token must carry gmStatus=dead');
+
+  // v2 Save/Load round-trip preserves gmOverrides + Markdown export includes GM Campaign Notes section
+  const payload = CityGen.storage.buildSavePayload(snap, { gmOverrides: store });
+  assert.strictEqual(payload.schemaVersion, 2);
+  const check = CityGen.storage.validateSavePayload(JSON.parse(JSON.stringify(payload)));
+  assert.strictEqual(check.ok, true);
+  assert.strictEqual(check.payload.gmOverrides.byEra[eraId].person[p0.id].gmStatus, 'dead');
+  assert.strictEqual(check.payload.gmOverrides.byEra[eraId].building[b0.id].name, 'The Burned Lantern');
+
+  // Legacy v1 top-level gmNotes migration check
+  const v1Check = CityGen.storage.validateSavePayload({
+    schemaVersion: 1,
+    gmNotes: 'Legacy campaign note',
+    params: payload.params
+  });
+  assert.strictEqual(v1Check.ok, true);
+  assert.strictEqual(v1Check.payload.gmOverrides.byEra[eraId].city.city.gmNotes, 'Legacy campaign note');
+
+  const md = CityGen.exporter.generateMarkdownNotes(snap);
+  assert.ok(md.includes('## GM Campaign Notes & Overrides'), 'Markdown export must include GM Campaign Notes & Overrides section');
+  assert.ok(md.includes('The Burned Lantern') && md.includes('Dead / Deceased') && md.includes('smugglers tunnel'));
+
+  // Lazy-hydrated 40k metropolis NPC override survival check
+  const bigSnap = CityGen.sim.generateCitySnapshot({
+    seed: 'GM-LAZY-40K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    targetPopulation: 40000,
+    terrainFeatures: ['plains', 'river'],
+    role: 'capital'
+  });
+  assert.strictEqual(bigSnap.populationData.mode, 'lazy');
+  const unhydratedBld = bigSnap.buildingData.buildings.find((b) => !bigSnap.populationData.hydratedBuildings.has(b.id) && b.households > 0);
+  const firstPassOccs = bigSnap.populationData.getBuildingOccupants(unhydratedBld.id);
+  const targetNpc = firstPassOccs.residents[0] || firstPassOccs.staff[0];
+  // Re-generate fresh 40k scene (unhydrated) and apply override BEFORE hydrating that building!
+  const bigSnap2 = CityGen.sim.generateCitySnapshot({
+    seed: 'GM-LAZY-40K',
+    eraId: 'classical',
+    cultureId: 'roman',
+    targetPopulation: 40000,
+    terrainFeatures: ['plains', 'river'],
+    role: 'capital'
+  });
+  const bigStore = CityGen.overrides.createEmptyStore();
+  CityGen.overrides.setOverride(bigStore, 'classical', 'person', targetNpc.id, {
+    name: 'Marcus the Scarred',
+    gmStatus: 'injured',
+    gmNotes: 'Hiding in the attic after a tavern brawl.'
+  });
+  CityGen.overrides.applyOverridesToScene(bigSnap2, bigStore);
+  assert.strictEqual(bigSnap2.populationData.hydratedBuildings.has(unhydratedBld.id), false, 'Building must still be lazily unhydrated before click');
+  const lazyOccs = bigSnap2.populationData.getBuildingOccupants(unhydratedBld.id);
+  const hydratedTarget = lazyOccs.residents.concat(lazyOccs.staff).find((x) => x.id === targetNpc.id);
+  assert.ok(hydratedTarget && hydratedTarget.name === 'Marcus the Scarred' && hydratedTarget.gmStatus === 'injured', 'Lazy NPC hydration must apply saved GM override & status');
+
+  // Reset to generated baseline works cleanly
+  CityGen.overrides.resetOverride(store, eraId, 'building', b0.id);
+  CityGen.overrides.resetOverride(store, eraId, 'city', 'city');
+  CityGen.overrides.applyOverridesToScene(snap, store);
+  assert.strictEqual(b0.name, origBName, 'Resetting building override must restore generated name');
+  assert.strictEqual(b0.gmStatus, undefined, 'Resetting building override must clear gmStatus');
+  assert.strictEqual(snap.buildingData.settlementName, origCityName, 'Resetting city override must restore generated city name');
+
+  console.log('  [GM-OVERRIDES] Verified entity overrides, Dead/Destroyed/Injured statuses, lazy NPC hydration, search, v2 save round-trip, Markdown export & reset');
 });
 
 console.log(`\nAll ${passed} automated tests passed!`);

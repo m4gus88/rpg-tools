@@ -1528,15 +1528,52 @@
         const palette = theme.buildings[b.category] || theme.buildings.residential;
         const isSel = b.id === selectedId;
         const isHov = b.id === hoveredId;
+        let fillCol = isSel ? theme.selectedBuildingFill : isHov ? theme.hoverBuildingFill : palette.fill;
+        let strokeCol = isSel || isHov ? theme.selectedBuildingStroke : palette.stroke;
+        if (!isSel && !isHov) {
+          if (b.gmStatus === 'destroyed') {
+            fillCol = theme.isDark ? '#334155' : '#475569';
+            strokeCol = '#dc2626';
+          } else if (b.gmStatus === 'damaged') {
+            strokeCol = '#d97706';
+          } else if (b.gmStatus === 'abandoned') {
+            fillCol = theme.dimBuildingFill;
+          }
+        }
         this._drawSingleBuilding(
           ctx,
           b,
-          isSel ? theme.selectedBuildingFill : isHov ? theme.hoverBuildingFill : palette.fill,
-          isSel || isHov ? theme.selectedBuildingStroke : palette.stroke,
-          isSel ? baseLineW * 2.4 : isHov ? baseLineW * 1.8 : baseLineW,
+          fillCol,
+          strokeCol,
+          isSel ? baseLineW * 2.4 : isHov ? baseLineW * 1.8 : b.gmStatus === 'destroyed' || b.gmStatus === 'damaged' ? baseLineW * 1.6 : baseLineW,
           false,
           theme
         );
+        // Subtle destroyed X rubble mark or GM note indicator dot on map
+        if (b.gmStatus === 'destroyed') {
+          const rx = Math.min(b.width, b.depth) * 0.34;
+          ctx.save();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = Math.max(1.2, 1.8 / this.camera.zoom);
+          ctx.beginPath();
+          ctx.moveTo(b.x - rx, b.y - rx);
+          ctx.lineTo(b.x + rx, b.y + rx);
+          ctx.moveTo(b.x + rx, b.y - rx);
+          ctx.lineTo(b.x - rx, b.y + rx);
+          ctx.stroke();
+          ctx.restore();
+        } else if (b.gmNotes && b.gmNotes.trim()) {
+          const dotR = Math.max(2.6, 4.2 / this.camera.zoom);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2 / this.camera.zoom;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       // Pass 2: Matching buildings drawn ON TOP with vivid contrast + glow halo

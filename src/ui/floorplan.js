@@ -1588,10 +1588,12 @@
           }
           ctx.beginPath();
           ctx.arc(tx, ty, tokR, 0, Math.PI * 2);
-          ctx.fillStyle = occ.employmentStatus === 'underworld' ? pal.tokenCrim : pal.tokenFill;
+          const isDeadTok = occ.gmStatus === 'dead';
+          const isInjuredTok = occ.gmStatus === 'injured' || occ.gmStatus === 'imprisoned';
+          ctx.fillStyle = isDeadTok ? '#64748b' : occ.employmentStatus === 'underworld' ? pal.tokenCrim : pal.tokenFill;
           ctx.fill();
-          ctx.strokeStyle = isSel ? '#ffffff' : pal.textHalo;
-          ctx.lineWidth = isSel ? 2.6 : 2;
+          ctx.strokeStyle = isSel ? '#ffffff' : isDeadTok ? '#dc2626' : isInjuredTok ? '#f59e0b' : pal.textHalo;
+          ctx.lineWidth = isSel || isDeadTok || isInjuredTok ? 2.6 : 2;
           ctx.stroke();
 
           ctx.fillStyle = pal.tokenText;
@@ -1599,6 +1601,16 @@
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(occ.initials || '?', tx, ty + 0.5);
+          if (isDeadTok) {
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(tx - tokR * 0.68, ty - tokR * 0.68);
+            ctx.lineTo(tx + tokR * 0.68, ty + tokR * 0.68);
+            ctx.moveTo(tx + tokR * 0.68, ty - tokR * 0.68);
+            ctx.lineTo(tx - tokR * 0.68, ty + tokR * 0.68);
+            ctx.stroke();
+          }
           ctx.restore();
         }
       }

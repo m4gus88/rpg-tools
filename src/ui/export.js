@@ -661,7 +661,10 @@
       lines.push('## Factions, Guilds & Gangs');
       lines.push('');
       for (const f of factionData.factions) {
-        lines.push(`### ${f.name} _(${f.typeLabel} · ${f.influence})_`);
+        const stTag = f.gmStatus && f.gmStatus !== 'active' && CityGen.overrides
+          ? ` · **Status: ${CityGen.overrides.getStatusMeta('faction', f.gmStatus).label}**`
+          : '';
+        lines.push(`### ${f.name} _(${f.typeLabel} · ${f.influence}${stTag})_`);
         lines.push(`- **Headquarters:** ${f.hqBuildingName || 'None'} (${f.turfDistrictName || 'City-wide'})`);
         lines.push(`- **Leader:** ${f.leaderName || 'Council'}`);
         lines.push(`- **Public Agenda:** ${f.agenda}`);
@@ -673,6 +676,10 @@
           lines.push(`> [!warning]- GM Secret`);
           lines.push(`> ${f.secret}`);
         }
+        if (f.gmNotes) {
+          lines.push(`> [!note] GM Notes`);
+          lines.push(`> ${f.gmNotes.replace(/\n/g, '\n> ')}`);
+        }
         lines.push('');
       }
     }
@@ -682,10 +689,14 @@
       lines.push('## Notable Citizens & Leadership');
       lines.push('');
       for (const p of populationData.notables) {
-        lines.push(`- **${p.name}** — *${p.occupation}* (${p.cultureName || m.meta.cultureShortName}, ${p.religion || 'Civic Cult'}, ${p.socialClass}, Age ${p.age})`);
+        const stBadge = p.gmStatus && p.gmStatus !== 'active' && CityGen.overrides
+          ? ` **[${CityGen.overrides.getStatusMeta('person', p.gmStatus).label}]**`
+          : '';
+        lines.push(`- **${p.name}**${stBadge} — *${p.occupation}* (${p.cultureName || m.meta.cultureShortName}, ${p.religion || 'Civic Cult'}, ${p.socialClass}, Age ${p.age})`);
         lines.push(`  - **Home:** ${p.homeName} (${p.streetName || ''}, ${p.districtName || ''}) | **Workplace:** ${p.workplaceName}`);
         if (p.traits && p.traits.length) lines.push(`  - **Traits:** ${p.traits.join(', ')}`);
         if (p.hook) lines.push(`  - **Hook:** ${p.hook}`);
+        if (p.gmNotes) lines.push(`  - **GM Notes:** ${p.gmNotes}`);
       }
       lines.push('');
     }
@@ -744,6 +755,23 @@
         lines.push('| :--- | :--- | :--- | :--- | :--- |');
         for (const nb of region.neighbors) {
           lines.push(`| **${nb.name}** (${nb.neighborType}) | ${nb.cultureShortName}${nb.isForeign ? ' (Foreign)' : ''} | ${nb.compass}, ${nb.distanceDays}d (${nb.routeLabel}) | ${nb.relationship} | ${nb.sends} / ${nb.receives} |`);
+        }
+        lines.push('');
+      }
+    }
+
+    // GM Campaign Notes, Overrides & Status Changes
+    if (CityGen.overrides && state.gmOverrides) {
+      const entries = CityGen.overrides.collectAnnotatedEntries(state, state.gmOverrides);
+      if (entries.length > 0) {
+        lines.push('## GM Campaign Notes & Overrides');
+        lines.push('');
+        for (const e of entries) {
+          const stTxt = e.gmStatus && e.gmStatus !== 'active' ? ` — **Status: ${e.statusMeta.label}**` : '';
+          lines.push(`- **${e.name}** _(${e.type}${e.subtitle ? ` · ${e.subtitle}` : ''})_${stTxt}`);
+          if (e.gmNotes) {
+            lines.push(`  > ${e.gmNotes.replace(/\n/g, '\n  > ')}`);
+          }
         }
         lines.push('');
       }
